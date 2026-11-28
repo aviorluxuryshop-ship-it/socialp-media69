@@ -1,0 +1,150 @@
+// Shared server helpers: auth (one password for the founder, one bearer token for
+// agents in other chats) and the office database, a single private JSON blob.
+import crypto from 'node:crypto';
+import { get, put } from '@vercel/blob';
+
+const DB_PATH = 'office/db.json';
+const COOKIE = 'office_session';
+const SESSION_DAYS = 30;
+
+export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200 };
+
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const safeEqual = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+
+function secret() {
+  const s = process.env.OFFICE_SECRET;
+  if (!s) throw new Error('OFFICE_SECRET is not set');
+  return s;
+}
+
+export function checkPassword(input) {
+  const pw = process.env.OFFICE_PASSWORD;
+  return Boolean(pw) && typeof input === 'string' && safeEqual(input, pw);
+}
+
+function sign(exp) {
+  return crypto.createHmac('sha256', secret()).update(`office:${exp}`).digest('base64url');
+}
+
+export function sessionCookie() {
+  const exp = Date.now() + SESSION_DAYS * 864e5;
+  const value = `${exp}.${sign(exp)}`;
+  return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+}
+
+export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+function readCookie(req) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === COOKIE) return v.join('=');
+  }
+  return '';
+}
+
+// Returns 'founder' (browser session), 'agent' (bearer token from a Claude chat) or null.
+// Agents send OFFICE_AGENT_TOKEN, or the office password itself, as a bearer token;
+// in Claude cloud sessions the network proxy adds that header, the chat never sees it.
+export function whoIs(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    const given = auth.slice(7).trim();
+    const token = process.env.OFFICE_AGENT_TOKEN;
+    const pw = process.env.OFFICE_PASSWORD;
+    if ((token && safeEqual(given, token)) || (pw && safeEqual(given, pw))) return 'agent';
+  }
+  const c = readCookie(req);
+  const [exp, sig] = c.split('.');
+  if (exp && sig && Number(exp) > Date.now()) {
+    try {
+      if (safeEqual(sig, sign(exp))) return 'founder';
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function send(res, status, body) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+export async function readBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const text = Buffer.concat(chunks).toString('utf8');
+  return text ? JSON.parse(text) : {};
+}
+
+export function emptyDb() {
+  return {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    founderName: '',
+    agents: {},
+    activity: [],
+    reports: [],
+    inbox: [],
+    projects: [],
+    metrics: {},
+  };
+}
+
+export async function loadDb() {
+  const r = await get(DB_PATH, { access: 'private', useCache: false });
+  if (!r || r.statusCode !== 200) return { db: emptyDb(), etag: null };
+  const text = await new Response(r.stream).text();
+  return { db: { ...emptyDb(), ...JSON.parse(text) }, etag: r.blob.etag };
+}
+
+async function saveDb(db, etag) {
+  db.updatedAt = new Date().toISOString();
+  const opts = {
+    access: 'private',
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: 'application/json',
+    cacheControlMaxAge: 60,
+  };
+  if (etag) opts.ifMatch = etag;
+  await put(DB_PATH, JSON.stringify(db), opts);
+}
+
+// Read, apply mutate(db), write back; retries when another writer got in first.
+export async function updateDb(mutate) {
+  let lastErr;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { db, etag } = await loadDb();
+    const result = mutate(db);
+    try {
+      await saveDb(db, etag);
+      return { db, result };
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err && err.message);
+      if (!/precondition|etag|412|conflict/i.test(msg)) throw err;
+      await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+export const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+
+export function clip(value, max) {
+  if (value === undefined || value === null) return undefined;
+  return String(value).slice(0, max);
+}
+
+export function cap(list, max) {
+  if (list.length > max) list.length = max;
+  return list;
+}

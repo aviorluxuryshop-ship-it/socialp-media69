@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#06070a">
+  <title>Socialp Media Office</title>
+  <meta name="description" content="Socialp Media Web Design Office: ajanlar, raporlar ve gelen kutusu.">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..800&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/",
+      "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+    }
+  }
+  </script>
+</head>
+<body data-mode="night" data-stage="gate">
+  <a class="skip" href="#panel">İçeriğe geç</a>
+  <div id="world" class="world" aria-hidden="false"></div>
+  <div class="veil" id="veil" aria-hidden="true"></div>
+
+  <!-- Arrival: the city at night, the password, then "Ofise git". -->
+  <section class="gate" id="gate" aria-labelledby="gate-title">
+    <div class="gate-inner">
+      <img class="gate-mark" src="/assets/socialp-mark.png" alt="Socialp Media" width="768" height="292">
+      <h1 class="gate-title" id="gate-title">Web Design Office</h1>
+      <p class="gate-lede" id="gate-lede">Ajanların seni bekliyor.</p>
+
+      <form class="gate-form" id="login-form" autocomplete="on" novalidate>
+        <label class="field-label" for="password">Ofis şifresi</label>
+        <div class="field">
+          <input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="login-error">
+          <button class="field-toggle" type="button" id="pw-toggle" aria-label="Şifreyi göster" aria-pressed="false">Göster</button>
+        </div>
+        <p class="field-error" id="login-error" role="alert" aria-live="assertive"></p>
+        <button class="btn btn-primary" type="submit" id="login-btn">Giriş yap</button>
+      </form>
+
+      <div class="gate-go" id="gate-go" hidden>
+        <button class="btn btn-primary btn-go" type="button" id="go-btn">Ofise git</button>
+        <button class="btn-link" type="button" id="logout-gate">Çıkış yap</button>
+      </div>
+    </div>
+    <p class="gate-foot">Sadece kurucu girebilir.</p>
+  </section>
+
+  <!-- The office interface, shown after the arrival. -->
+  <div class="hud" id="hud" hidden>
+    <header class="ident">
+      <img class="ident-mark" src="/assets/socialp-mark.png" alt="Socialp Media" width="768" height="292">
+      <div class="ident-text">
+        <p class="ident-name">Web Design Office</p>
+        <p class="ident-meta"><span class="live-dot" aria-hidden="true"></span><span id="ident-count">24 ajan, 7 departman</span></p>
+      </div>
+    </header>
+
+    <div class="topbar">
+      <button class="chip" type="button" id="clock-chip" aria-label="Ofis ışığını değiştir">
+        <span class="chip-time" id="clock-time">--:--</span>
+        <span class="chip-mode" id="clock-mode">Gündüz</span>
+      </button>
+      <button class="chip chip-icon" type="button" id="home-btn" aria-label="Tüm ofisi göster" title="Tüm ofisi göster">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <button class="chip chip-icon" type="button" id="logout-btn" aria-label="Çıkış yap" title="Çıkış yap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+
+    <!-- Right panel: brief, reports, messages, activity, projects. -->
+    <aside class="panel" id="panel" aria-label="Ofis paneli">
+      <button class="panel-grip" type="button" id="panel-grip" aria-label="Paneli aç veya kapat" aria-expanded="true"></button>
+      <nav class="tabs" role="tablist" aria-label="Panel bölümleri">
+        <button role="tab" class="tab" id="tab-brief" aria-controls="view" aria-selected="true" data-view="brief">Brifing</button>
+        <button role="tab" class="tab" id="tab-reports" aria-controls="view" aria-selected="false" data-view="reports">Raporlar</button>
+        <button role="tab" class="tab" id="tab-inbox" aria-controls="view" aria-selected="false" data-view="inbox">Mesajlar <span class="badge" id="inbox-badge" hidden></span></button>
+        <button role="tab" class="tab" id="tab-activity" aria-controls="view" aria-selected="false" data-view="activity">Akış</button>
+        <button role="tab" class="tab" id="tab-projects" aria-controls="view" aria-selected="false" data-view="projects">Projeler</button>
+      </nav>
+      <div class="view" id="view" role="tabpanel" tabindex="0" aria-live="polite"></div>
+    </aside>
+
+    <!-- Agent or department card, opened from the floor. -->
+    <section class="card" id="card" hidden aria-live="polite"></section>
+
+    <!-- Command bar: write to the office; the note goes to the right agent. -->
+    <form class="command" id="command" autocomplete="off">
+      <label class="sr-only" for="command-input">Ofise yaz</label>
+      <div class="command-row">
+        <input id="command-input" type="text" maxlength="4000" placeholder="Ofise yaz: Instagram haftalık analizini ver">
+        <button class="command-send" type="submit" aria-label="Gönder">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+      </div>
+      <div class="suggest" id="suggest">
+        <button type="button" data-text="Günlük rapor ver">Günlük rapor</button>
+        <button type="button" data-text="Instagram haftalık analizini ver">Instagram haftalık</button>
+        <button type="button" data-text="TikTok haftalık analizini ver">TikTok haftalık</button>
+        <button type="button" data-text="Web sitelerinin durumunu kontrol et">Sitelerin durumu</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Ofis için JavaScript gerekli.</p></noscript>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>
