@@ -60,6 +60,20 @@ const OPS = {
     return item;
   },
 
+  // Correct a report already filed (agents only): any of title, summary, body, metrics.
+  'report.update'(db, d, at) {
+    const r = db.reports.find((x) => x.id === d.id);
+    if (!r) throw new Error('Rapor bulunamadı.');
+    if (d.title !== undefined) r.title = clip(d.title, 200);
+    if (d.summary !== undefined) r.summary = clip(d.summary, 600);
+    if (d.body !== undefined) r.body = clip(d.body, 20000);
+    if (Array.isArray(d.metrics)) {
+      r.metrics = d.metrics.slice(0, 12).map((m) => ({ label: clip(m.label, 60), value: clip(m.value, 40), delta: clip(m.delta, 40) }));
+    }
+    r.updatedAt = at;
+    return r;
+  },
+
   'metrics.set'(db, d, at) {
     const platform = clip(d.platform, 30);
     if (!platform) throw new Error('platform gerekli');
