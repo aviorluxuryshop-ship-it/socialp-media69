@@ -1,6 +1,7 @@
 // Socialp Media Web Design Office: interface logic.
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
+import { startRegistration, startAuthentication, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -468,7 +469,9 @@ function openAgentCard(id) {
     ${open.length ? `<p class="card-sec">Üzerindeki işler</p><ul class="list">${open.map((m) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(m.text)}</p></div><span class="status status-${esc(m.status)}">${esc(INBOX_STATUS[m.status])}</span></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<p class="card-sec">Son işleri</p><ul class="list">${recent.map((x) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(x.title)}</p>${x.project ? `<p class="row-meta">${esc(x.project)}</p>` : ''}</div><span class="row-time">${esc(ago(x.at))}</span></li>`).join('')}</ul>` : ''}
     ${a.human
-      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>`
+      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>
+         <p class="card-sec">Passkey</p>
+         <button class="btn-link" type="button" data-add-passkey>Bu cihaza ya da başka bir cihaza passkey ekle</button>`
       : `<form class="card-form" data-agent-form="${esc(id)}"><label class="sr-only" for="agent-msg">${esc(a.name)} ajanına yaz</label><input id="agent-msg" maxlength="4000" placeholder="${esc(a.name)} ajanına yaz"><button type="submit">Gönder</button></form>`}
   `;
   card.hidden = false;
@@ -636,12 +639,71 @@ function setCommand(open) {
 }
 window.addEventListener('resize', () => { if (document.body.dataset.stage === 'office') syncInsets(); });
 
+// ------------------------------------------------------------------ passkey gate
+
+function gateError(text) { $('#gate-error').textContent = text || ''; }
+
+function passkeyMessage(err) {
+  if (err && err.name === 'NotAllowedError') return 'Passkey onayı iptal edildi ya da süresi doldu.';
+  if (err && err.name === 'InvalidStateError') return 'Bu cihazda zaten bir ofis passkey\'i var.';
+  return (err && err.message) || 'Passkey işlemi yapılamadı.';
+}
+
+async function signedInGate() {
+  gateError('');
+  $('#gate-login').hidden = true;
+  $('#setup-form').hidden = true;
+  await refresh({ quiet: true });
+  $('#gate-go').hidden = false;
+  $('#gate-lede').textContent = `Hoş geldin${state.db && state.db.founderName ? `, ${state.db.founderName}` : ''}. Ofis hazır.`;
+  $('#go-btn').focus();
+}
+
+async function passkeyLogin() {
+  const btn = $('#passkey-btn');
+  btn.disabled = true;
+  gateError('');
+  try {
+    const { options } = await api('/api/passkey', { method: 'POST', body: { action: 'login-options' } });
+    const response = await startAuthentication({ optionsJSON: options });
+    await api('/api/passkey', { method: 'POST', body: { action: 'login-verify', response } });
+    await signedInGate();
+  } catch (err) {
+    gateError(passkeyMessage(err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function passkeyRegister({ setupCode, name } = {}) {
+  const { options } = await api('/api/passkey', { method: 'POST', body: { action: 'register-options', setupCode } });
+  const response = await startRegistration({ optionsJSON: options });
+  await api('/api/passkey', { method: 'POST', body: { action: 'register-verify', response, name } });
+}
+
+async function initGate() {
+  if (!browserSupportsWebAuthn()) {
+    $('#gate-login').hidden = true;
+    gateError('Bu tarayıcı passkey desteklemiyor.');
+    return;
+  }
+  let status = { registered: true };
+  try { status = await api('/api/passkey'); } catch { /* assume registered */ }
+  if (!status.registered) {
+    $('#gate-login').hidden = true;
+    $('#setup-form').hidden = false;
+    $('#gate-lede').textContent = 'İlk kurulum: kurulum kodunu yaz, bu cihazda passkey oluştur.';
+    $('#setup-code').focus();
+  } else {
+    $('#passkey-btn').focus();
+  }
+}
+
 // ------------------------------------------------------------------ boot
 
 async function enterOffice() {
   const go = $('#go-btn');
   go.disabled = true;
-  try { await api('/api/login', { method: 'POST', body: {} }); await refresh({ quiet: true }); } catch { /* open office */ }
   $('#gate').classList.add('is-leaving');
   const veil = $('#veil');
   await world.goToOffice({ onVeil: () => veil.classList.add('is-on') });
@@ -662,6 +724,24 @@ async function enterOffice() {
 }
 
 function bind() {
+  $('#passkey-btn').addEventListener('click', passkeyLogin);
+  $('#setup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('#setup-code');
+    const btn = $('#setup-btn');
+    if (!input.value.trim()) { gateError('Kurulum kodunu yaz.'); input.focus(); return; }
+    btn.disabled = true;
+    gateError('');
+    try {
+      await passkeyRegister({ setupCode: input.value.trim(), name: 'İlk cihaz' });
+      input.value = '';
+      await signedInGate();
+    } catch (err) {
+      gateError(err.status === 401 ? 'Kurulum kodu yanlış.' : passkeyMessage(err));
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $('#go-btn').addEventListener('click', enterOffice);
   const logout = async () => {
     try { await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may already be gone */ }
@@ -757,6 +837,15 @@ function bind() {
   // Floor card
   $('#card').addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) return closeCard();
+    const add = e.target.closest('[data-add-passkey]');
+    if (add) {
+      add.disabled = true;
+      passkeyRegister({ name: navigator.platform || 'Cihaz' })
+        .then(() => toast('Passkey eklendi.'))
+        .catch((err) => toast(passkeyMessage(err), 6000))
+        .finally(() => { add.disabled = false; });
+      return;
+    }
     const row = e.target.closest('[data-open-agent]');
     if (row) openAgentCard(row.dataset.openAgent);
   });
@@ -837,7 +926,7 @@ async function boot() {
     console.error(err);
     toast('3D sahne yüklenemedi. Tarayıcın WebGL desteklemiyor olabilir.', 8000);
   }
-  $('#go-btn').focus();
+  initGate();
   // Seed the "known" set so the first poll does not replay old items.
   if (state.db) {
     state.known = knownIds(state.db);

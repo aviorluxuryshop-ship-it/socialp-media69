@@ -1,13 +1,15 @@
 # Socialp Media Web Design Office
 
-Kurucunun sanal ofisi: gece şehrinde Socialp kulesi, "Ofise git", kuleye uçuş, maket ofiste 24 ajan.
+Kurucuya özel sanal ofis: gece şehrinde Socialp kulesi, passkey ile giriş, "Ofise git", kuleye uçuş, maket ofiste 24 ajan.
 Panelde günlük brifing, raporlar, mesajlar, akış ve projeler.
 
 - Canlı adres: https://socialp-office.vercel.app
 - Vercel projesi: `socialp-office` (kök dizin `office/`, framework yok, `api/` Node fonksiyonları)
 - Veri: Vercel Blob (private) içinde tek JSON belge, `office/db.json`
-- Ortam değişkenleri: `OFFICE_SECRET` (çerez imzası), `BLOB_READ_WRITE_TOKEN` (Blob bağlantısı)
-- Şifre yok (kurucunun kararı). Adresi bilen herkes ofisi okuyup yazabilir.
+- Ortam değişkenleri: `OFFICE_SECRET` (çerez ve challenge imzası), `BLOB_READ_WRITE_TOKEN` (Blob bağlantısı), `OFFICE_SETUP_CODE` (ilk passkey için tek seferlik kurulum kodu), isteğe bağlı `OFFICE_RP_ID` / `OFFICE_ORIGIN` (varsayılan `socialp-office.vercel.app`)
+- Giriş: şifre yok, passkey (WebAuthn) var. İlk passkey yalnızca kurulum koduyla oluşturulur; kod Vercel proje ayarlarında durur ve ilk passkey oluşunca işe yaramaz. Sonraki cihazlar ofisin içinden, Kurucu kartındaki "passkey ekle" ile eklenir.
+- Passkey'ler `office/passkeys.json` blob'unda durur (açık anahtar ve sayaç; `db.json`'da değil).
+- Passkey'ler üretim adresine bağlıdır; önizleme (preview) adreslerinde giriş çalışmaz.
 
 ## Yayına alma
 
@@ -17,13 +19,14 @@ Vercel MCP ile: `create_deployment`, proje `socialp-office`, `target: production
 
 ## API
 
-Tüm istekler JSON. Kimlik başlığı gerekmez:
-- Tarayıcı: "Ofise git" `/api/login` ile çerez alır (kurucu).
-- Çerezsiz her istek ajan sayılır (Claude sohbetleri, bilgisayardaki oturum).
+Tüm istekler JSON. Kimlik: passkey girişinden sonra verilen oturum çerezi (kurucu). Çerezsiz `/api/state` ve `/api/write` 401 döner; başka sohbetler ofise okuyup yazamaz.
 
 | Yol | Yöntem | İş |
 |---|---|---|
-| `/api/login` | POST `{}` | Kurucu çerezi verir |
+| `/api/passkey` | GET | Passkey kayıtlı mı `{ registered, setupReady }` |
+| `/api/passkey` | POST `{ action: register-options, setupCode? }` | Kayıt seçenekleri (ilk kayıt kodla, sonrakiler oturumla) |
+| `/api/passkey` | POST `{ action: register-verify, response, name? }` | Kaydı doğrular, çerez verir |
+| `/api/passkey` | POST `{ action: login-options }` / `{ action: login-verify, response }` | Passkey ile giriş, çerez verir |
 | `/api/login` | DELETE | Çıkış |
 | `/api/state` | GET | Tüm ofis verisi `{ who, db }` |
 | `/api/whoami` | GET | Kim sayıldığını söyler |
@@ -55,7 +58,7 @@ curl -s -X POST https://socialp-office.vercel.app/api/write \
   -d '{"op":"activity.add","data":{"agent":"editor","title":"Melopee reels kurgusu bitti","project":"melopee-nail-studio","session":"https://claude.ai/code/session_..."}}'
 ```
 
-(Şifre ya da başlık gerekmez.)
+(Çerezsiz bu istek 401 döner.)
 
 ## Ajanlar
 
