@@ -1,5 +1,5 @@
 // Socialp Media Web Design Office: interface logic.
-import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE } from '/lib/roster.js';
+import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -187,7 +187,11 @@ function agentStatuses() {
     }
     out[a.id] = st;
   }
-  for (const m of db.inbox) if (['yeni', 'iletildi', 'yapiliyor'].includes(m.status)) out[m.agent] = 'working';
+  for (const m of db.inbox) {
+    if (!['yeni', 'iletildi', 'yapiliyor'].includes(m.status)) continue;
+    if (m.steps) for (const st of m.steps) out[st.agent] = st.status === 'tamam' ? 'done' : 'working';
+    else out[m.agent] = 'working';
+  }
   out.kurucu = 'idle';
   return out;
 }
@@ -305,29 +309,63 @@ function viewReports() {
   `;
 }
 
+// Work given to the office. Each row says whether it is done; tapping it opens
+// the chat where the work is being done.
 function viewInbox() {
   const db = state.db;
   const items = db.inbox.filter((m) => m.status !== 'arsiv');
   return `
-    <h2 class="v-title">Mesajlar</h2>
-    <p class="v-sub">Ofise yazdıkların. Her not ilgili ajana gider; işi yapan sohbet cevabını buraya yazar.</p>
+    <h2 class="v-title">İşler</h2>
+    <p class="v-sub">Verdiğin işler. Satıra dokununca işi yapan sohbet açılır.</p>
     ${items.length ? `<ul class="list">${items.map((m) => {
       const session = safeUrl(m.session);
-      return `<li class="row">
+      const done = m.status === 'tamam';
+      const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+      const last = (m.replies || []).slice(-1)[0];
+      return `<li class="row task${session ? ' is-link' : ''}" ${session ? `data-href="${esc(session)}" tabindex="0" role="link" aria-label="${esc(m.text)}: sohbete git"` : ''}>
         ${avatar(m.agent)}
         <div>
           <p class="row-title">${esc(m.text)}</p>
-          <p class="row-meta">${esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''} <span class="status status-${esc(m.status)}">${esc(INBOX_STATUS[m.status] || m.status)}</span></p>
-          ${(m.replies || []).map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}
+          <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
+          ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
+          <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
+          ${last ? `<p class="reply"><span class="reply-who">${esc(agentName(last.agent))}, ${esc(ago(last.at))}</span>${esc(last.text)}</p>` : ''}
+          ${!session ? '<p class="row-meta">Sohbet henüz açılmadı; postacı bir sonraki turda açacak.</p>' : ''}
           <div class="row-actions">
-            ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Sohbete git</a>` : ''}
-            ${m.status !== 'tamam' ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Tamamlandı</button>` : ''}
+            ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
             <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
           </div>
         </div>
         <span class="row-time">${esc(ago(m.at))}</span>
       </li>`;
-    }).join('')}</ul>` : `<p class="v-empty">Henüz mesaj yok. Aşağıdaki çubuğa ne istediğini yaz; doğru ajan seçilip işe başlar.</p>`}
+    }).join('')}</ul>` : `<p class="v-empty">Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.</p>`}
+  `;
+}
+
+// Conversation with the agents: greetings, thanks, questions. Not work.
+function viewChat() {
+  const db = state.db;
+  const items = (db.chat || []).slice(-120);
+  const body = items.length ? items.map((c) => {
+    const me = c.from === 'kurucu';
+    return `<li class="msg ${me ? 'is-me' : ''}">
+      ${me ? '' : avatar(c.from)}
+      <div class="msg-body">
+        ${me ? '' : `<p class="msg-who">${esc(agentName(c.from))}</p>`}
+        <p class="msg-text">${esc(c.text)}</p>
+        <p class="msg-time">${esc(clockTime(c.at))}${me && !c.answered ? ', cevap bekleniyor' : ''}</p>
+      </div>
+    </li>`;
+  }).join('') : '<li class="v-empty">Henüz konuşma yok. "Günaydın" yaz, ofis karşılık versin.</li>';
+  return `
+    <h2 class="v-title">Mesajlar</h2>
+    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır.</p>
+    <ul class="chat" id="chat-list">${body}</ul>
+    <form class="chat-form" data-chat-form>
+      <label class="sr-only" for="chat-input">Ajanlara yaz</label>
+      <input id="chat-input" maxlength="2000" placeholder="Ajanlara yaz" autocomplete="off">
+      <button type="submit">Gönder</button>
+    </form>
   `;
 }
 
@@ -378,7 +416,7 @@ function viewProjects() {
   `;
 }
 
-const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, activity: viewActivity, projects: viewProjects };
+const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
 
 function renderView() {
   if (!state.db) return;
@@ -413,7 +451,7 @@ function openAgentCard(id) {
   const rec = db.agents[id];
   const st = agentStatuses()[id];
   const recent = db.activity.filter((x) => x.agent === id).slice(0, 3);
-  const open = db.inbox.filter((m) => m.agent === id && ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
+  const open = db.inbox.filter((m) => (m.agent === id || (m.agents || []).includes(id)) && ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
   const statusText = a.human ? 'Ofiste' : st === 'working' ? 'Çalışıyor' : st === 'blocked' ? 'Senden bilgi bekliyor' : st === 'done' ? 'Son işi teslim etti' : 'Hazır, iş bekliyor';
   const card = $('#card');
   card.innerHTML = `
@@ -488,7 +526,7 @@ async function refresh({ quiet = false } = {}) {
     const data = await api('/api/state');
     const prev = state.known;
     state.db = data.db;
-    const ids = new Set([...data.db.reports.map((r) => r.id), ...data.db.activity.map((a) => a.id), ...data.db.inbox.flatMap((m) => (m.replies || []).map((r) => `${m.id}:${r.at}`))]);
+    const ids = knownIds(data.db);
     if (prev && !quiet) {
       const newReports = data.db.reports.filter((r) => !prev.has(r.id));
       const newActs = data.db.activity.filter((a) => !prev.has(a.id));
@@ -496,6 +534,8 @@ async function refresh({ quiet = false } = {}) {
       newReports.slice(0, 2).forEach((r, i) => setTimeout(() => { fly(r.agent, 'kurucu', 'Yeni rapor'); toast(`${agentName(r.agent)}: ${r.title}`); }, i * 900));
       newActs.slice(0, 3).forEach((a, i) => setTimeout(() => fly(a.agent, 'kurucu', 'Teslim'), 400 + i * 700));
       newReplies.slice(0, 2).forEach(({ m, r }) => toast(`${agentName(r.agent)} cevap yazdı: ${r.text.slice(0, 90)}`));
+      const newChat = (data.db.chat || []).filter((c) => !prev.has(c.id) && c.from !== 'kurucu' && !c.auto);
+      newChat.slice(0, 3).forEach((c, i) => setTimeout(() => { world && world.say(c.from, c.text); toast(`${agentName(c.from)}: ${c.text.slice(0, 90)}`); }, i * 800));
     }
     state.known = ids;
     applyStatuses();
@@ -509,14 +549,50 @@ async function refresh({ quiet = false } = {}) {
   }
 }
 
-async function sendNote(text, { agent, ref } = {}) {
+function knownIds(db) {
+  return new Set([
+    ...db.reports.map((r) => r.id), ...db.activity.map((a) => a.id),
+    ...db.inbox.flatMap((m) => (m.replies || []).map((r) => `${m.id}:${r.at}`)),
+    ...(db.chat || []).map((c) => c.id),
+  ]);
+}
+
+// Talk, not work: goes to the chat. A greeting turns the whole office round.
+async function sendChat(text, { to } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return null;
   try {
+    const res = await api('/api/write', { method: 'POST', body: { op: 'chat.add', data: { text: clean, to } } });
+    const out = res.results[0];
+    if (out.greeting && world) world.greet(out.replies);
+    await refresh({ quiet: true });
+    state.known = knownIds(state.db);
+    if (state.view === 'chat') { renderView(); scrollChat(); }
+    return out;
+  } catch (err) {
+    toast(`Gönderilemedi: ${err.message}`);
+    return null;
+  }
+}
+
+function scrollChat() {
+  const v = $('#view');
+  v.scrollTop = v.scrollHeight;
+}
+
+async function sendNote(text, { agent, ref } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return null;
+  if (!ref && greetingKind(clean)) {
+    const out = await sendChat(clean, { to: agent });
+    return out ? { chat: true, ...out } : null;
+  }
+  try {
     const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref } } });
     const msg = res.results[0];
-    fly('kurucu', msg.agent, `${founderName()}'dan yeni iş`);
-    toast(`${agentName(msg.agent)} işi aldı. ${msg.session ? 'İlgili sohbete iletilecek.' : 'Postacı bir sonraki turda sohbete taşıyacak.'}`);
+    const team = msg.agents && msg.agents.length ? msg.agents : [msg.agent];
+    team.forEach((a, i) => setTimeout(() => fly('kurucu', a, i === 0 && team.length > 1 ? 'Ekip işi' : `${founderName()}'dan yeni iş`), i * 450));
+    toast(`${team.length > 1 ? `${team.map(agentName).join(', ')} birlikte` : agentName(msg.agent)} işi aldı. ${msg.session ? 'İlgili sohbete iletilecek.' : 'Postacı bir sonraki turda sohbete taşıyacak.'}`);
     await refresh({ quiet: true });
     return msg;
   } catch (err) {
@@ -655,6 +731,7 @@ function bind() {
     state.openReport = null;
     if (state.view === 'inbox') store.set('office.inboxSeen', String(Date.now()));
     renderView();
+    if (state.view === 'chat') scrollChat();
   });
   $('.tabs').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -670,8 +747,31 @@ function bind() {
   $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
   $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
+  // Chat form inside the Mesajlar view
+  $('#view').addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-chat-form]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input');
+    const text = input.value;
+    if (!text.trim()) return;
+    input.disabled = true;
+    const out = await sendChat(text);
+    if (out) { renderView(); scrollChat(); }
+    const again = $('#chat-input');
+    if (again) again.focus();
+  });
+  // A task row opens the chat where the work is done.
+  const openTask = (row) => { const href = row && row.dataset.href; if (href) window.open(href, '_blank', 'noopener'); };
+  $('#view').addEventListener('keydown', (e) => {
+    const row = e.target.closest('.task.is-link');
+    if (row && (e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); openTask(row); }
+  });
+
   // Panel content actions
   $('#view').addEventListener('click', async (e) => {
+    const taskRow = e.target.closest('.task.is-link');
+    if (taskRow && !e.target.closest('button, a')) { openTask(taskRow); return; }
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
@@ -765,7 +865,7 @@ function bind() {
     input.disabled = false;
     if (msg) {
       input.value = '';
-      state.view = 'inbox';
+      state.view = msg.chat ? 'chat' : 'inbox';
       store.set('office.inboxSeen', String(Date.now()));
       renderView();
       setCommand(false);
@@ -809,7 +909,7 @@ async function boot() {
   $('#password').focus();
   // Seed the "known" set so the first poll does not replay old items.
   if (state.db) {
-    state.known = new Set([...state.db.reports.map((r) => r.id), ...state.db.activity.map((a) => a.id), ...state.db.inbox.flatMap((m) => (m.replies || []).map((r) => `${m.id}:${r.at}`))]);
+    state.known = knownIds(state.db);
   }
 }
 

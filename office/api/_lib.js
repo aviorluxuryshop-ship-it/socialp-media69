@@ -7,7 +7,7 @@ const DB_PATH = 'office/db.json';
 const COOKIE = 'office_session';
 const SESSION_HOURS = 12;
 
-export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200 };
+export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200, chat: 400 };
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
@@ -129,6 +129,7 @@ export function emptyDb() {
     activity: [],
     reports: [],
     inbox: [],
+    chat: [],
     projects: [],
     metrics: {},
   };

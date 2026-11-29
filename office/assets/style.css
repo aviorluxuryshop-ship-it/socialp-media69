@@ -561,3 +561,48 @@ body[data-mode='night'] .status-tamam, body[data-mode='evening'] .status-tamam {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Speech bubble over an agent's head, shown when they answer a greeting. */
+.bubble {
+  pointer-events: none;
+  max-width: 180px; padding: 7px 11px; border-radius: 12px 12px 12px 4px;
+  background: #ffffff; color: #141416; font-size: 12px; font-weight: 500; line-height: 1.35;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: translateY(6px) scale(0.96);
+  transition: opacity 0.3s var(--ease-out), transform 0.3s var(--ease-out);
+}
+.bubble.is-on { opacity: 1; transform: none; }
+
+/* Tasks: done or not done, tap to open the chat doing it. */
+.task.is-link { cursor: pointer; }
+.task.is-link:hover .row-title { text-decoration: underline; text-underline-offset: 3px; }
+.task-state { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; }
+.task-state.is-done { color: #2f7a55; }
+.task-state.is-open { color: var(--accent-text); }
+.task-state span { font-weight: 500; color: var(--text-dim); }
+body[data-mode='night'] .task-state.is-done, body[data-mode='evening'] .task-state.is-done { color: #6fd0a0; }
+
+/* Chat with the agents. */
+.chat { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.msg { display: flex; gap: 10px; align-items: flex-end; }
+.msg.is-me { justify-content: flex-end; }
+.msg-body { max-width: 78%; padding: 9px 12px; border-radius: 14px 14px 14px 4px; background: var(--field); }
+.msg.is-me .msg-body { border-radius: 14px 14px 4px 14px; background: var(--text); color: var(--surface-solid); }
+.msg-who { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+.msg-text { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.msg-time { margin: 3px 0 0; font-size: 11px; opacity: 0.6; }
+.chat-form { position: sticky; bottom: -28px; display: flex; gap: 8px; padding: 10px 0 0; background: linear-gradient(to top, var(--surface-solid) 70%, transparent); }
+.chat-form input { flex: 1; height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--field); color: var(--text); font-size: 14px; }
+.chat-form input:focus { outline: 2px solid var(--text); outline-offset: 0; }
+.chat-form button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--text); color: var(--surface-solid); font-weight: 600; font-size: 14px; }
+
+/* Team task steps: one after another, so nobody edits over someone else. */
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-dim); }
+.step-mark { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; flex: none; }
+.step.is-tamam { color: #2f7a55; }
+.step.is-tamam .step-mark { background: currentColor; }
+.step.is-yapiliyor { color: var(--accent-text); }
+.step.is-yapiliyor .step-mark { background: currentColor; animation: pulse 2s ease-in-out infinite; }
+.step-note { width: 100%; padding-left: 16px; color: var(--text-faint); }
+body[data-mode='night'] .step.is-tamam, body[data-mode='evening'] .step.is-tamam { color: #6fd0a0; }

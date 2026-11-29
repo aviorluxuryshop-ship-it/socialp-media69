@@ -1,10 +1,10 @@
 import { whoIs, updateDb, send, readBody, newId, clip, cap, LIMITS } from './_lib.js';
-import { AGENT_BY_ID, routeMessage } from '../lib/roster.js';
+import { AGENT_BY_ID, routeTeam, greetingKind, greetingReplies } from '../lib/roster.js';
 
 // One endpoint, many small operations. The founder (browser) may write notes to
 // the inbox and close them; agents (other Claude chats, bearer token) may write
 // everything: activity, reports, metrics, project status, replies.
-const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name']);
+const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name', 'chat.add']);
 
 const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
 const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
@@ -123,7 +123,13 @@ const OPS = {
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
     const ref = d.ref && d.ref.id ? { type: clip(d.ref.type, 20) || 'activity', id: clip(d.ref.id, 60) } : undefined;
     const source = findRef(db, ref);
-    const routed = d.agent && AGENT_BY_ID[d.agent] ? d.agent : source && source.agent ? source.agent : routeMessage(text);
+    // One desk or a small team. A named agent or the author of the referenced
+    // work leads; otherwise the text decides, and related desks join with a step each.
+    const team = routeTeam(text);
+    const named = d.agent && AGENT_BY_ID[d.agent] ? d.agent : source && source.agent ? source.agent : null;
+    const routed = named || team.lead;
+    const agents = named ? [named, ...team.agents.filter((a) => a !== named && a !== 'asistan')].slice(0, 3) : team.agents;
+    const steps = agents.length > 1 ? agents.map((a) => ({ agent: a, status: 'bekliyor' })) : undefined;
     const item = {
       id: newId('msg'), at,
       text,
@@ -131,12 +137,14 @@ const OPS = {
       ref,
       session: source && source.session ? source.session : undefined,
       project: source && source.project ? source.project : clip(d.project, 80),
+      agents,
+      steps,
       status: 'yeni',
       replies: [],
     };
     db.inbox.unshift(item);
     cap(db.inbox, LIMITS.inbox);
-    touchAgent(db, routed, 'working', `Yeni iş: ${text.slice(0, 80)}`, at);
+    for (const a of agents) touchAgent(db, a, 'working', a === routed ? `Yeni iş: ${text.slice(0, 80)}` : `Ekipte: ${text.slice(0, 70)}`, at);
     return item;
   },
 
@@ -144,7 +152,20 @@ const OPS = {
     const m = db.inbox.find((x) => x.id === d.id);
     if (!m) throw new Error('Mesaj bulunamadı.');
     if (d.status && INBOX_STATUSES.has(d.status)) m.status = d.status;
+    if (m.status === 'tamam' && m.steps) for (const st of m.steps) st.status = 'tamam';
     if (who === 'agent') {
+      // A team step: { agent, status: bekliyor | yapiliyor | tamam, note }
+      if (d.step && m.steps) {
+        const st = m.steps.find((x) => x.agent === d.step.agent);
+        if (st) {
+          if (['bekliyor', 'yapiliyor', 'tamam'].includes(d.step.status)) st.status = d.step.status;
+          if (d.step.note) st.note = clip(d.step.note, 300);
+          st.at = at;
+          touchAgent(db, st.agent, st.status === 'tamam' ? 'done' : 'working', st.note || m.text.slice(0, 80), at);
+          if (m.steps.every((x) => x.status === 'tamam')) m.status = 'tamam';
+          else if (m.status === 'yeni' || m.status === 'iletildi') m.status = 'yapiliyor';
+        }
+      }
       if (d.session) m.session = clip(d.session, 300);
       if (d.agent && AGENT_BY_ID[d.agent]) m.agent = d.agent;
       if (d.reply) {
@@ -156,6 +177,32 @@ const OPS = {
     }
     m.updatedAt = at;
     return m;
+  },
+
+  // Conversation, not work. A greeting from the founder is answered at once by a
+  // few agents; any other line waits for the postman to answer it in an agent's voice.
+  'chat.add'(db, d, at, who) {
+    const text = clip(d.text, 2000);
+    if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
+    db.chat = db.chat || [];
+    const from = who === 'founder' ? 'kurucu' : agentId(d.agent);
+    const to = d.to && AGENT_BY_ID[d.to] ? d.to : undefined;
+    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60) };
+    db.chat.push(msg);
+    const kind = from === 'kurucu' ? greetingKind(text) : null;
+    let replies = [];
+    if (kind) {
+      replies = greetingReplies(kind, Date.parse(at)).map((r, i) => ({
+        id: newId('chat'), at: new Date(Date.parse(at) + 600 + i * 700).toISOString(), from: r.agent, text: r.text, replyTo: msg.id, auto: true,
+      }));
+      db.chat.push(...replies);
+      msg.answered = true;
+    } else if (from !== 'kurucu' && msg.replyTo) {
+      const q = db.chat.find((x) => x.id === msg.replyTo);
+      if (q) q.answered = true;
+    }
+    if (db.chat.length > LIMITS.chat) db.chat.splice(0, db.chat.length - LIMITS.chat);
+    return { message: msg, greeting: kind, replies };
   },
 
   'founder.name'(db, d) {
