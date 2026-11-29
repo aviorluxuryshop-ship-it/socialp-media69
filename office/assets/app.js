@@ -187,7 +187,11 @@ function agentStatuses() {
     }
     out[a.id] = st;
   }
-  for (const m of db.inbox) if (['yeni', 'iletildi', 'yapiliyor'].includes(m.status)) out[m.agent] = 'working';
+  for (const m of db.inbox) {
+    if (!['yeni', 'iletildi', 'yapiliyor'].includes(m.status)) continue;
+    if (m.steps) for (const st of m.steps) out[st.agent] = st.status === 'tamam' ? 'done' : 'working';
+    else out[m.agent] = 'working';
+  }
   out.kurucu = 'idle';
   return out;
 }
@@ -322,7 +326,8 @@ function viewInbox() {
         ${avatar(m.agent)}
         <div>
           <p class="row-title">${esc(m.text)}</p>
-          <p class="row-meta">${esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
+          <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
+          ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
           <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
           ${last ? `<p class="reply"><span class="reply-who">${esc(agentName(last.agent))}, ${esc(ago(last.at))}</span>${esc(last.text)}</p>` : ''}
           ${!session ? '<p class="row-meta">Sohbet henüz açılmadı; postacı bir sonraki turda açacak.</p>' : ''}
@@ -446,7 +451,7 @@ function openAgentCard(id) {
   const rec = db.agents[id];
   const st = agentStatuses()[id];
   const recent = db.activity.filter((x) => x.agent === id).slice(0, 3);
-  const open = db.inbox.filter((m) => m.agent === id && ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
+  const open = db.inbox.filter((m) => (m.agent === id || (m.agents || []).includes(id)) && ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
   const statusText = a.human ? 'Ofiste' : st === 'working' ? 'Çalışıyor' : st === 'blocked' ? 'Senden bilgi bekliyor' : st === 'done' ? 'Son işi teslim etti' : 'Hazır, iş bekliyor';
   const card = $('#card');
   card.innerHTML = `
@@ -585,8 +590,9 @@ async function sendNote(text, { agent, ref } = {}) {
   try {
     const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref } } });
     const msg = res.results[0];
-    fly('kurucu', msg.agent, `${founderName()}'dan yeni iş`);
-    toast(`${agentName(msg.agent)} işi aldı. ${msg.session ? 'İlgili sohbete iletilecek.' : 'Postacı bir sonraki turda sohbete taşıyacak.'}`);
+    const team = msg.agents && msg.agents.length ? msg.agents : [msg.agent];
+    team.forEach((a, i) => setTimeout(() => fly('kurucu', a, i === 0 && team.length > 1 ? 'Ekip işi' : `${founderName()}'dan yeni iş`), i * 450));
+    toast(`${team.length > 1 ? `${team.map(agentName).join(', ')} birlikte` : agentName(msg.agent)} işi aldı. ${msg.session ? 'İlgili sohbete iletilecek.' : 'Postacı bir sonraki turda sohbete taşıyacak.'}`);
     await refresh({ quiet: true });
     return msg;
   } catch (err) {

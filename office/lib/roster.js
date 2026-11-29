@@ -46,10 +46,10 @@ export const AGENTS = [
     keywords: ['kurgu', 'montaj', 'edit', 'kes', 'gecis', 'video', 'reels', 'reel'] },
   { id: 'ses', dept: 'kurgu', name: 'Ses Tasarımcısı', initials: 'ST',
     role: 'Müziği seçer, whoosh, hit ve riser gibi ses efektlerini kurguya yerleştirir.',
-    keywords: ['ses', 'muzik', 'efekt', 'sfx', 'whoosh', 'sarki', 'ritim'] },
+    keywords: ['ses', 'muzik', 'muzig', 'efekt', 'sfx', 'whoosh', 'sarki', 'ritim'] },
   { id: 'renk', dept: 'kurgu', name: 'Renk Uzmanı', initials: 'RU',
     role: 'Çekimlere marka tonunda renk düzenlemesi yapar.',
-    keywords: ['renk', 'ton', 'grade', 'lut', 'karanlik', 'soluk', 'parlak'] },
+    keywords: ['renk', 'rengi', 'ton', 'grade', 'lut', 'karanlik', 'soluk', 'parlak'] },
   { id: 'kalite', dept: 'kurgu', name: 'Kalite Kontrol', initials: 'KK',
     role: 'Teslimden önce her videoyu kare kare kontrol eder.',
     keywords: ['kontrol et', 'kalite', 'kare kare', 'teslim oncesi'] },
@@ -79,7 +79,7 @@ export const AGENTS = [
 
   { id: 'webtasarim', dept: 'web', name: 'Web Tasarımcısı', initials: 'WT',
     role: 'Şablon galerilerinden referans alıp site tasarımı yapar.',
-    keywords: ['site tasarimi', 'tasarim', 'sablon', 'tema', 'arayuz', 'gorunum'] },
+    keywords: ['site tasarimi', 'tasarim', 'tasarla', 'sablon', 'tema', 'arayuz', 'gorunum'] },
   { id: 'webgelistirici', dept: 'web', name: 'Web Geliştirici', initials: 'WG',
     role: 'Siteleri kodlar ve Vercel\'de yayına alır.',
     keywords: ['site', 'sitesi', 'sitesin', 'web', 'sayfa', 'menu', 'vercel', 'domain', 'yayina al', 'canli', 'buton', 'form'] },
@@ -187,4 +187,44 @@ export function greetingReplies(kind, seed = Date.now()) {
   const lines = REPLIES[kind] || REPLIES.selam;
   const start = Math.floor(rnd() * lines.length);
   return picks.map((agent, i) => ({ agent, text: lines[(start + i) % lines.length] }));
+}
+
+// ---------------------------------------------------------------- teams
+// A task that touches more than one desk gets a small team: a lead and up to
+// two helpers, each with their own step. Steps run one after another, in this
+// order, so two agents never edit the same thing at the same time.
+const ORDER = ['referans', 'trend', 'kanca', 'senaryo', 'gorsel', 'kapak', 'karusel', 'editor', 'renk', 'ses', 'kalite', 'caption',
+  'webtasarim', 'webgelistirici', 'sitebekcisi', 'planlayici', 'dm', 'istatistik', 'reklam', 'teklif', 'musteri', 'arsivci', 'gecevardiyasi', 'asistan'];
+
+// When only one desk matches a "make something" task, these partners join it.
+const CHAINS = {
+  editor: ['ses', 'kalite'],
+  senaryo: ['kanca', 'editor'],
+  kanca: ['senaryo'],
+  karusel: ['caption'],
+  kapak: ['gorsel'],
+  webtasarim: ['webgelistirici'],
+  webgelistirici: ['sitebekcisi'],
+  reklam: ['istatistik'],
+  teklif: ['musteri'],
+  planlayici: ['caption'],
+};
+const MAKE = /\b(yap|hazirla|olustur|cek|kurgula|tasarla|uret|kur|yaz|ac|yeni)\w*/;
+
+export function routeTeam(text) {
+  const t = fold(text);
+  const scored = [];
+  for (const a of AGENTS) {
+    if (a.human || a.id === 'asistan') continue;
+    let score = 0;
+    for (const k of a.keywords) if (t.includes(k)) score += k.length;
+    if (score > 0) scored.push({ id: a.id, score });
+  }
+  scored.sort((x, y) => y.score - x.score);
+  let team = scored.slice(0, 3).map((x) => x.id);
+  if (!team.length) team = ['asistan'];
+  if (team.length === 1 && CHAINS[team[0]] && MAKE.test(t)) team = [team[0], ...CHAINS[team[0]]].slice(0, 3);
+  const lead = team[0];
+  const ordered = [...team].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  return { lead, agents: ordered };
 }

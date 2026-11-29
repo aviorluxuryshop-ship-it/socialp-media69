@@ -595,3 +595,14 @@ body[data-mode='night'] .task-state.is-done, body[data-mode='evening'] .task-sta
 .chat-form input { flex: 1; height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--field); color: var(--text); font-size: 14px; }
 .chat-form input:focus { outline: 2px solid var(--text); outline-offset: 0; }
 .chat-form button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--text); color: var(--surface-solid); font-weight: 600; font-size: 14px; }
+
+/* Team task steps: one after another, so nobody edits over someone else. */
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-dim); }
+.step-mark { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; flex: none; }
+.step.is-tamam { color: #2f7a55; }
+.step.is-tamam .step-mark { background: currentColor; }
+.step.is-yapiliyor { color: var(--accent-text); }
+.step.is-yapiliyor .step-mark { background: currentColor; animation: pulse 2s ease-in-out infinite; }
+.step-note { width: 100%; padding-left: 16px; color: var(--text-faint); }
+body[data-mode='night'] .step.is-tamam, body[data-mode='evening'] .step.is-tamam { color: #6fd0a0; }

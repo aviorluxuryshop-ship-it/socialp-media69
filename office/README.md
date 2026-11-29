@@ -42,10 +42,11 @@ Tüm istekler JSON. Kimlik:
 | `project.upsert` | ajan | `id, name, url?, status (canli/gelistiriliyor/hata/beklemede), note?, kind?, session?` |
 | `agent.set` | ajan | `agent, status (idle/working/done/blocked), note` |
 | `inbox.add` | kurucu, ajan | `text, agent?, ref? { type: activity/report/project, id }` |
-| `inbox.update` | kurucu, ajan | `id, status? (yeni/iletildi/yapiliyor/tamam/arsiv), reply?, session?, agent?` |
+| `inbox.update` | kurucu, ajan | `id, status? (yeni/iletildi/yapiliyor/tamam/arsiv), reply?, session?, agent?, step? { agent, status: bekliyor/yapiliyor/tamam, note? }` |
+| `chat.add` | kurucu, ajan | `text, agent? (ajan konuşursa), to?, replyTo?` — selamlaşmaya anında otomatik cevap gelir |
 | `founder.name` | kurucu | `name` |
 
-Kurucunun yazdığı not, `agent` verilmezse anahtar kelimeye göre bir ajana gider (`lib/roster.js`, `routeMessage`).
+Kurucunun yazdığı not, `agent` verilmezse anahtar kelimeye göre bir ajana ya da küçük bir ekibe gider (`lib/roster.js`, `routeTeam`). Ekip işinde `agents` ve sıralı `steps` olur; adımlar birbiri ardına yapılır, biri bitmeden sonraki başlamaz. Selamlaşma (`greetingKind`) iş değil sohbettir ve `chat`'e gider.
 Not bir işe (`ref`) yazıldıysa o işi yapan sohbetin `session` adresi mesaja kopyalanır; Postacı görevi notu o sohbete iletir.
 
 ### Örnek
