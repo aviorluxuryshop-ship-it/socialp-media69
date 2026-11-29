@@ -80,17 +80,8 @@ function readCookie(req) {
   return '';
 }
 
-// Returns 'founder' (browser session), 'agent' (bearer token from a Claude chat) or null.
-// Agents send OFFICE_AGENT_TOKEN, or the office password itself, as a bearer token;
-// in Claude cloud sessions the network proxy adds that header, the chat never sees it.
+// Returns 'founder' (browser session cookie) or 'agent' (anything else).
 export async function whoIs(req) {
-  const auth = String(req.headers.authorization || '').trim();
-  if (auth) {
-    // Accept "Bearer <secret>", "<scheme> <secret>" or the bare secret.
-    const given = auth.includes(' ') ? auth.slice(auth.lastIndexOf(' ') + 1) : auth;
-    const token = process.env.OFFICE_AGENT_TOKEN;
-    if ((token && safeEqual(given, token)) || (await checkPassword(given))) return 'agent';
-  }
   const c = readCookie(req);
   const [exp, sig] = c.split('.');
   if (exp && sig && Number(exp) > Date.now()) {
@@ -100,7 +91,9 @@ export async function whoIs(req) {
       return null;
     }
   }
-  return null;
+  // No password any more (the founder's choice): anyone without a founder cookie
+  // is treated as an agent, so Claude chats on any machine can write directly.
+  return 'agent';
 }
 
 export function send(res, status, body) {

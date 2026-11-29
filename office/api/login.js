@@ -1,7 +1,4 @@
-import { checkPassword, sessionCookie, clearCookie, send, readBody } from './_lib.js';
-
-// Slows down password guessing without needing a store for attempt counts.
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+import { sessionCookie, clearCookie, send, readBody } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method === 'DELETE') {
@@ -15,11 +12,7 @@ export default async function handler(req, res) {
   } catch {
     return send(res, 400, { error: 'İstek okunamadı.' });
   }
-  await pause(400);
-  if (!(await checkPassword(body.password))) {
-    await pause(800);
-    return send(res, 401, { error: 'Şifre yanlış. Tekrar dene.' });
-  }
+  // No password: the page signs the founder in directly.
   res.setHeader('Set-Cookie', sessionCookie());
   return send(res, 200, { ok: true });
 }

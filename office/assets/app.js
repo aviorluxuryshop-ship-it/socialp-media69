@@ -468,16 +468,7 @@ function openAgentCard(id) {
     ${open.length ? `<p class="card-sec">Üzerindeki işler</p><ul class="list">${open.map((m) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(m.text)}</p></div><span class="status status-${esc(m.status)}">${esc(INBOX_STATUS[m.status])}</span></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<p class="card-sec">Son işleri</p><ul class="list">${recent.map((x) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(x.title)}</p>${x.project ? `<p class="row-meta">${esc(x.project)}</p>` : ''}</div><span class="row-time">${esc(ago(x.at))}</span></li>`).join('')}</ul>` : ''}
     ${a.human
-      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>
-         <p class="card-sec">Ofis şifresi</p>
-         <form class="pw-form" data-password-form>
-           <label class="sr-only" for="pw-current">Mevcut şifre</label>
-           <input id="pw-current" type="password" autocomplete="current-password" placeholder="Mevcut şifre" required>
-           <label class="sr-only" for="pw-next">Yeni şifre</label>
-           <input id="pw-next" type="password" autocomplete="new-password" minlength="8" placeholder="Yeni şifre, en az 8 karakter" required>
-           <button type="submit">Şifreyi değiştir</button>
-           <p class="pw-note">Diğer sohbetler de ofise bu şifreyle yazar. Değiştirirsen Claude ortamındaki kaydı da güncelle.</p>
-         </form>`
+      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>`
       : `<form class="card-form" data-agent-form="${esc(id)}"><label class="sr-only" for="agent-msg">${esc(a.name)} ajanına yaz</label><input id="agent-msg" maxlength="4000" placeholder="${esc(a.name)} ajanına yaz"><button type="submit">Gönder</button></form>`}
   `;
   card.hidden = false;
@@ -647,16 +638,10 @@ window.addEventListener('resize', () => { if (document.body.dataset.stage === 'o
 
 // ------------------------------------------------------------------ boot
 
-function showGo() {
-  $('#login-form').hidden = true;
-  $('#gate-go').hidden = false;
-  $('#gate-lede').textContent = `Hoş geldin${state.db && state.db.founderName ? `, ${state.db.founderName}` : ''}. Ofis hazır.`;
-  $('#go-btn').focus();
-}
-
 async function enterOffice() {
   const go = $('#go-btn');
   go.disabled = true;
+  try { await api('/api/login', { method: 'POST', body: {} }); await refresh({ quiet: true }); } catch { /* open office */ }
   $('#gate').classList.add('is-leaving');
   const veil = $('#veil');
   await world.goToOffice({ onVeil: () => veil.classList.add('is-on') });
@@ -677,51 +662,12 @@ async function enterOffice() {
 }
 
 function bind() {
-  // Password form
-  $('#pw-toggle').addEventListener('click', () => {
-    const input = $('#password');
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    $('#pw-toggle').textContent = show ? 'Gizle' : 'Göster';
-    $('#pw-toggle').setAttribute('aria-pressed', String(show));
-    $('#pw-toggle').setAttribute('aria-label', show ? 'Şifreyi gizle' : 'Şifreyi göster');
-  });
-  $('#login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('#password');
-    const btn = $('#login-btn');
-    const errEl = $('#login-error');
-    if (!input.value) {
-      errEl.textContent = 'Şifreyi yaz.';
-      input.setAttribute('aria-invalid', 'true');
-      input.focus();
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Kontrol ediliyor';
-    errEl.textContent = '';
-    try {
-      await api('/api/login', { method: 'POST', body: { password: input.value } });
-      input.value = '';
-      input.removeAttribute('aria-invalid');
-      await refresh({ quiet: true });
-      showGo();
-    } catch (err) {
-      errEl.textContent = err.status === 401 ? 'Şifre yanlış. Tekrar dene.' : `Giriş yapılamadı: ${err.message}`;
-      input.setAttribute('aria-invalid', 'true');
-      input.select();
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Giriş yap';
-    }
-  });
   $('#go-btn').addEventListener('click', enterOffice);
   const logout = async () => {
     try { await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may already be gone */ }
     location.reload();
   };
   $('#logout-btn').addEventListener('click', logout);
-  $('#logout-gate').addEventListener('click', logout);
 
   // Tabs
   $('.tabs').addEventListener('click', (e) => {
@@ -823,20 +769,6 @@ function bind() {
     e.preventDefault();
     const form = e.target;
     const input = form.querySelector('input');
-    if (form.hasAttribute('data-password-form')) {
-      const [cur, next] = form.querySelectorAll('input');
-      const btn = form.querySelector('button');
-      if (next.value.length < 8) { toast('Yeni şifre en az 8 karakter olmalı.'); next.focus(); return; }
-      btn.disabled = true;
-      try {
-        await api('/api/password', { method: 'POST', body: { current: cur.value, next: next.value } });
-        cur.value = '';
-        next.value = '';
-        toast('Şifre değişti. Bir sonraki girişte yeni şifreyi kullan.', 6000);
-      } catch (err) { toast(err.message); }
-      btn.disabled = false;
-      return;
-    }
     if (form.hasAttribute('data-name-form')) {
       try {
         await api('/api/write', { method: 'POST', body: { op: 'founder.name', data: { name: input.value } } });
@@ -905,8 +837,7 @@ async function boot() {
     console.error(err);
     toast('3D sahne yüklenemedi. Tarayıcın WebGL desteklemiyor olabilir.', 8000);
   }
-  // The office asks for the password on every visit, signed in or not.
-  $('#password').focus();
+  $('#go-btn').focus();
   // Seed the "known" set so the first poll does not replay old items.
   if (state.db) {
     state.known = knownIds(state.db);
