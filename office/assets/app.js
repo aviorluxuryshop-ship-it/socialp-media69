@@ -321,6 +321,7 @@ function taskHaystack(m) {
     m.text, m.project, agentName(m.agent), ...(m.agents || []).map(agentName),
     ...(m.replies || []).map((r) => r.text), ...(m.steps || []).map((st) => st.note),
     ...(m.deliverables || []).map((d) => `${d.title} ${KIND[d.type]} ${d.url}`),
+    ...(m.attachments || []).map((a) => a.title),
   ].filter(Boolean).join(' \n '));
 }
 
@@ -411,6 +412,7 @@ function viewTask(m) {
     <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
     <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
     ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
+    ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
     <p class="card-sec">Teslim edilenler</p>
     ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="v-empty">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
     ${(m.replies || []).length ? `<p class="card-sec">Cevaplar</p>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
@@ -449,19 +451,29 @@ function viewChat() {
       ${me ? '' : avatar(c.from)}
       <div class="msg-body">
         ${me ? '' : `<p class="msg-who">${esc(agentName(c.from))}</p>`}
-        <p class="msg-text">${esc(c.text)}</p>
+        ${(c.attachments || []).length ? `<div class="m-atts">${c.attachments.map(attachHtml).join('')}</div>` : ''}
+        ${c.attachments && c.text === 'Ekteki dosyalar' ? '' : `<p class="msg-text">${esc(c.text)}</p>`}
+        ${c.task ? `<button class="mini-btn msg-task" type="button" data-goto-task="${esc(c.task)}">İş açıldı, İşler'de gör</button>` : ''}
         <p class="msg-time">${esc(clockTime(c.at))}${me && !c.answered ? ', cevap bekleniyor' : ''}</p>
       </div>
     </li>`;
   }).join('') : '<li class="v-empty">Henüz konuşma yok. "Günaydın" yaz, ofis karşılık versin.</li>';
   return `
     <h2 class="v-title">Mesajlar</h2>
-    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır.</p>
+    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır. Ataşla dosya, video ya da fotoğraf eklersen mesaj iş olarak açılır.</p>
     <ul class="chat" id="chat-list">${body}</ul>
-    <form class="chat-form" data-chat-form>
-      <label class="sr-only" for="chat-input">Ajanlara yaz</label>
-      <input id="chat-input" maxlength="2000" placeholder="Ajanlara yaz" autocomplete="off">
-      <button type="submit">Gönder</button>
+    <form class="chat-form" data-chat-form data-drop="chat">
+      <ul class="att-list" data-attach-list="chat"${attach.chat.length ? '' : ' hidden'}>${attachChips('chat')}</ul>
+      <div class="chat-row">
+        <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle">
+          <input type="file" multiple data-attach-input="chat" class="sr-only">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="sr-only">Dosya ekle</span>
+        </label>
+        <label class="sr-only" for="chat-input">Ajanlara yaz</label>
+        <input id="chat-input" maxlength="2000" placeholder="Yaz ya da dosya ekle" autocomplete="off">
+        <button type="submit">Gönder</button>
+      </div>
     </form>
   `;
 }
@@ -523,10 +535,14 @@ function renderView() {
   // Polling re-renders every 30 s: skip when nothing changed, so a playing video
   // or a half-typed search is not thrown away.
   if (html === lastViewHtml && view.childElementCount) { updateBadge(); return; }
-  const active = document.activeElement && document.activeElement.id === 'task-q' ? document.activeElement.selectionStart : null;
+  const ae = document.activeElement;
+  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input') ? { id: ae.id, at: ae.selectionStart } : null;
+  const chatDraft = $('#chat-input') ? $('#chat-input').value : '';
   lastViewHtml = html;
   view.innerHTML = html;
-  if (active !== null) { const q = $('#task-q'); if (q) { q.focus(); q.setSelectionRange(active, active); } }
+  const ci = $('#chat-input');
+  if (ci && chatDraft) ci.value = chatDraft;
+  if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.at, keep.at); } catch { /* type=search */ } } }
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
   updateBadge();
@@ -653,14 +669,126 @@ function knownIds(db) {
   ]);
 }
 
+// ------------------------------------------------------------------ attachments
+// Files the founder adds to a chat line or a task. Each is uploaded at once in
+// 4 MB parts (/api/upload) and sent as { type, url, title, size, mime }.
+const MAX_FILE = 150 * 1024 * 1024;
+const attach = { chat: [], cmd: [] };
+let attachSeq = 0;
+
+function fileType(mime, name) {
+  if (/^video\//.test(mime) || /\.(mp4|mov|webm|m4v)$/i.test(name)) return 'video';
+  if (/^image\//.test(mime) || /\.(png|jpe?g|gif|webp|avif|heic)$/i.test(name)) return 'image';
+  return 'file';
+}
+
+function fmtSize(n) {
+  if (!n) return '';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0).replace('.', ',')} MB`;
+}
+
+async function uploadFile(item, file) {
+  const meta = await api('/api/upload', { method: 'POST', body: { name: file.name, type: file.type, size: file.size } });
+  for (let n = 0; n < meta.parts; n += 1) {
+    const part = file.slice(n * meta.partSize, Math.min(file.size, (n + 1) * meta.partSize));
+    let ok = false;
+    for (let tryNo = 0; tryNo < 3 && !ok; tryNo += 1) {
+      const res = await fetch(`/api/upload?id=${encodeURIComponent(meta.id)}&part=${n}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: part, credentials: 'same-origin',
+      }).catch(() => null);
+      ok = !!(res && res.ok);
+    }
+    if (!ok) throw new Error(`${file.name} yüklenemedi.`);
+    item.progress = (n + 1) / meta.parts;
+    drawAttach(item.slot);
+  }
+  item.url = meta.url;
+  item.done = true;
+  drawAttach(item.slot);
+}
+
+function addFiles(slot, files) {
+  for (const file of [...files]) {
+    if (!file || !file.size) continue;
+    if (file.size > MAX_FILE) { toast(`${file.name} 150 MB sınırını aşıyor.`); continue; }
+    if (attach[slot].length >= 10) { toast('Bir mesaja en fazla 10 dosya eklenir.'); break; }
+    const type = fileType(file.type, file.name);
+    const item = {
+      key: `a${(attachSeq += 1)}`, slot, name: file.name, size: file.size, mime: file.type, type, progress: 0,
+      preview: type !== 'file' ? URL.createObjectURL(file) : '',
+    };
+    item.promise = uploadFile(item, file).catch((err) => { item.error = err.message || 'Yüklenemedi'; drawAttach(slot); });
+    attach[slot].push(item);
+  }
+  drawAttach(slot);
+}
+
+function removeAttach(slot, key) {
+  const i = attach[slot].findIndex((a) => a.key === key);
+  if (i < 0) return;
+  const [a] = attach[slot].splice(i, 1);
+  if (a.preview) URL.revokeObjectURL(a.preview);
+  drawAttach(slot);
+}
+
+function attachChips(slot) {
+  return attach[slot].map((a) => {
+    const pct = Math.round((a.progress || 0) * 100);
+    const thumb = a.type === 'image' ? `<img src="${esc(a.preview)}" alt="">`
+      : a.type === 'video' ? `<video src="${esc(a.preview)}" muted preload="metadata"></video>`
+      : '<span class="att-icon" aria-hidden="true">DOSYA</span>';
+    const status = a.error ? 'yüklenemedi' : a.done ? fmtSize(a.size) : `%${pct}`;
+    return `<li class="att${a.error ? ' is-error' : a.done ? ' is-done' : ''}">
+      <span class="att-thumb">${thumb}</span>
+      <span class="att-info"><span class="att-name">${esc(a.name)}</span><span class="att-status">${esc(status)}</span></span>
+      ${a.done || a.error ? '' : `<span class="att-bar" style="--p:${pct}%"></span>`}
+      <button type="button" class="att-x" data-att-remove="${esc(slot)}:${esc(a.key)}" aria-label="${esc(a.name)} kaldır">×</button>
+    </li>`;
+  }).join('');
+}
+
+function drawAttach(slot) {
+  const ul = document.querySelector(`[data-attach-list="${slot}"]`);
+  if (ul) { ul.innerHTML = attachChips(slot); ul.hidden = !attach[slot].length; }
+}
+
+// Waits for uploads, drops failed ones, empties the slot. null = nothing to send yet.
+async function takeAttach(slot) {
+  const items = attach[slot];
+  if (!items.length) return [];
+  if (items.some((a) => !a.done && !a.error)) toast('Dosyalar yükleniyor, bitince gönderilecek.');
+  await Promise.all(items.map((a) => a.promise));
+  const ok = items.filter((a) => a.done);
+  if (ok.length < items.length) toast(`${items.length - ok.length} dosya yüklenemedi, gönderilmedi.`);
+  attach[slot] = [];
+  for (const a of items) if (a.preview) URL.revokeObjectURL(a.preview);
+  drawAttach(slot);
+  return ok.map((a) => ({ type: a.type, url: a.url, title: a.name, size: a.size, mime: a.mime }));
+}
+
+function attachHtml(a) {
+  const url = fileUrl(a.url);
+  if (!url) return '';
+  const name = esc(a.title || 'Dosya');
+  if (a.type === 'image') return `<a class="m-att m-img" href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(url)}" alt="${name}"></a>`;
+  if (a.type === 'video') return `<video class="m-att m-video" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
+  return `<a class="m-att m-file" href="${esc(url)}&dl=1" target="_blank" rel="noopener"><span class="att-icon" aria-hidden="true">DOSYA</span><span>${name}<small>${esc(fmtSize(a.size))}</small></span></a>`;
+}
+
 // Talk, not work: goes to the chat. A greeting turns the whole office round.
-async function sendChat(text, { to } = {}) {
+async function sendChat(text, { to, attachments } = {}) {
   const clean = String(text || '').trim();
-  if (!clean) return null;
+  if (!clean && !(attachments && attachments.length)) return null;
   try {
-    const res = await api('/api/write', { method: 'POST', body: { op: 'chat.add', data: { text: clean, to } } });
+    const res = await api('/api/write', { method: 'POST', body: { op: 'chat.add', data: { text: clean, to, attachments } } });
     const out = res.results[0];
     if (out.greeting && world) world.greet(out.replies);
+    if (out.task) {
+      const team = out.task.agents && out.task.agents.length ? out.task.agents : [out.task.agent];
+      team.forEach((a, i) => setTimeout(() => fly('kurucu', a, 'Dosyalı iş'), i * 450));
+      toast(`${team.map(agentName).join(', ')} işi dosyalarıyla aldı. İşler'de görünür.`);
+    }
     await refresh({ quiet: true });
     state.known = knownIds(state.db);
     if (state.view === 'chat') { renderView(); scrollChat(); }
@@ -676,15 +804,16 @@ function scrollChat() {
   v.scrollTop = v.scrollHeight;
 }
 
-async function sendNote(text, { agent, ref } = {}) {
+async function sendNote(text, { agent, ref, attachments } = {}) {
   const clean = String(text || '').trim();
-  if (!clean) return null;
-  if (!ref && greetingKind(clean)) {
+  const files = attachments && attachments.length ? attachments : undefined;
+  if (!clean && !files) return null;
+  if (!ref && !files && greetingKind(clean)) {
     const out = await sendChat(clean, { to: agent });
     return out ? { chat: true, ...out } : null;
   }
   try {
-    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref } } });
+    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref, attachments: files } } });
     const msg = res.results[0];
     const team = msg.agents && msg.agents.length ? msg.agents : [msg.agent];
     team.forEach((a, i) => setTimeout(() => fly('kurucu', a, i === 0 && team.length > 1 ? 'Ekip işi' : `${founderName()}'dan yeni iş`), i * 450));
@@ -799,16 +928,62 @@ function bind() {
   $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
   $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
+  // Attachments: picker, remove, drag and drop, pasted images.
+  document.addEventListener('change', (e) => {
+    const slot = e.target.dataset && e.target.dataset.attachInput;
+    if (!slot) return;
+    addFiles(slot, e.target.files);
+    e.target.value = '';
+  });
+  document.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-att-remove]');
+    if (x) { const [slot, key] = x.dataset.attRemove.split(':'); removeAttach(slot, key); return; }
+    const g = e.target.closest('[data-goto-task]');
+    if (g) { state.view = 'inbox'; state.openTask = g.dataset.gotoTask; renderView(); $('#view').scrollTop = 0; }
+  });
+  const dropSlot = (e) => {
+    if (e.target.closest && e.target.closest('#command')) return 'cmd';
+    if (state.view === 'chat' && e.target.closest && e.target.closest('#view')) return 'chat';
+    return null;
+  };
+  document.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+    if (!dropSlot(e)) return;
+    e.preventDefault();
+    document.body.classList.add('is-dragging');
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('is-dragging'); });
+  document.addEventListener('drop', (e) => {
+    document.body.classList.remove('is-dragging');
+    const slot = dropSlot(e);
+    if (!slot || !e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    addFiles(slot, e.dataTransfer.files);
+  });
+  document.addEventListener('paste', (e) => {
+    const id = document.activeElement && document.activeElement.id;
+    const slot = id === 'chat-input' ? 'chat' : id === 'command-input' ? 'cmd' : null;
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    if (!slot || !files.length) return;
+    e.preventDefault();
+    addFiles(slot, files);
+  });
+
   // Chat form inside the Mesajlar view
   $('#view').addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-chat-form]');
     if (!form) return;
     e.preventDefault();
-    const input = form.querySelector('input');
+    const input = form.querySelector('#chat-input');
     const text = input.value;
-    if (!text.trim()) return;
+    if (!text.trim() && !attach.chat.length) return;
     input.disabled = true;
-    const out = await sendChat(text);
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    const files = await takeAttach('chat');
+    input.value = '';
+    const out = await sendChat(text, { attachments: files });
+    if (!out) { const again = $('#chat-input'); if (again) { again.disabled = false; again.value = text; } if (btn) btn.disabled = false; }
     if (out) { renderView(); scrollChat(); }
     const again = $('#chat-input');
     if (again) again.focus();
@@ -913,9 +1088,10 @@ function bind() {
     e.preventDefault();
     const input = $('#command-input');
     const text = input.value;
-    if (!text.trim()) { input.focus(); return; }
+    if (!text.trim() && !attach.cmd.length) { input.focus(); return; }
     input.disabled = true;
-    const msg = await sendNote(text);
+    const files = await takeAttach('cmd');
+    const msg = await sendNote(text, { attachments: files });
     input.disabled = false;
     if (msg) {
       input.value = '';

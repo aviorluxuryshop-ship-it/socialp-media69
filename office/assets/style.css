@@ -477,12 +477,12 @@ body[data-mode='night'] .status-tamam, body[data-mode='evening'] .status-tamam {
 .hud.panel-hidden .command { --dock-right: 0px; }
 .command-row {
   display: flex; align-items: center; gap: 6px;
-  height: 52px; padding: 4px 4px 4px 18px; border-radius: 999px;
+  height: 52px; padding: 4px 4px 4px 4px; border-radius: 999px;
   background: #0a0a0a; color: #f4f2ee;
 }
-.command-row input { flex: 1; height: 100%; border: 0; background: none; color: #f4f2ee; font-size: 15px; }
-.command-row input::placeholder { color: #85858b; }
-.command-row input:focus { outline: none; }
+.command-row #command-input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #f4f2ee; font-size: 15px; }
+.command-row #command-input::placeholder { color: #85858b; }
+.command-row #command-input:focus { outline: none; }
 .command-send {
   width: 44px; height: 44px; border-radius: 50%; border: 0; flex: none;
   display: grid; place-items: center; background: #f4f2ee; color: #0a0a0a;
@@ -591,10 +591,13 @@ body[data-mode='night'] .task-state.is-done, body[data-mode='evening'] .task-sta
 .msg-who { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
 .msg-text { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
 .msg-time { margin: 3px 0 0; font-size: 11px; opacity: 0.6; }
-.chat-form { position: sticky; bottom: -28px; display: flex; gap: 8px; padding: 10px 0 0; background: linear-gradient(to top, var(--surface-solid) 70%, transparent); }
-.chat-form input { flex: 1; height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--field); color: var(--text); font-size: 14px; }
-.chat-form input:focus { outline: 2px solid var(--text); outline-offset: 0; }
-.chat-form button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--text); color: var(--surface-solid); font-weight: 600; font-size: 14px; }
+.chat-form { position: sticky; bottom: -28px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 0; background: linear-gradient(to top, var(--surface-solid) 70%, transparent); }
+.chat-row { display: flex; gap: 8px; align-items: center; }
+.chat-row #chat-input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--field); color: var(--text); font-size: 14px; }
+.chat-row #chat-input:focus { outline: 2px solid var(--text); outline-offset: 0; }
+.chat-row > button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--text); color: var(--surface-solid); font-weight: 600; font-size: 14px; }
+.chat-row > button:disabled { opacity: 0.5; }
+.chat-row .attach-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--field); color: var(--text); }
 
 /* Team task steps: one after another, so nobody edits over someone else. */
 .steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
@@ -635,3 +638,37 @@ body[data-mode='night'] .step.is-tamam, body[data-mode='evening'] .step.is-tamam
 .dl-by { margin: 0; font-size: 12px; color: var(--text-dim); flex: 1; }
 .dl .mini-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .row-actions a.mini-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Attachments: paperclip, upload chips, files inside chat bubbles and tasks. */
+.attach-btn {
+  flex: none; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; color: #c9c7c2; position: relative;
+}
+.attach-btn:hover { color: currentColor; background: rgba(255, 255, 255, 0.08); }
+.attach-btn:focus-within { outline: 2px solid currentColor; outline-offset: 1px; }
+.attach-btn svg { width: 20px; height: 20px; }
+.att-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.att-list[hidden] { display: none; }
+.att {
+  position: relative; flex: none; display: flex; align-items: center; gap: 8px;
+  width: 200px; padding: 6px 28px 6px 6px; border-radius: 12px; background: var(--field); color: var(--text); overflow: hidden;
+}
+.att.is-error { box-shadow: inset 0 0 0 1px var(--accent, #c2151f); }
+.att-thumb { flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: rgba(0, 0, 0, 0.25); }
+.att-thumb img, .att-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.att-icon { font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em; opacity: 0.75; }
+.att-info { min-width: 0; display: grid; }
+.att-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att-status { font-size: 11px; opacity: 0.65; }
+.att-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--p); background: currentColor; transition: width 0.2s; }
+.att-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 16px; line-height: 1; opacity: 0.7; }
+.att-x:hover { opacity: 1; background: rgba(127, 127, 127, 0.2); }
+.m-atts { display: grid; gap: 6px; margin: 2px 0 6px; }
+.m-att { display: block; border-radius: 10px; overflow: hidden; max-width: 100%; }
+.m-img img { display: block; max-width: 100%; max-height: 260px; object-fit: cover; }
+.m-video { width: 100%; max-height: 300px; background: #000; }
+.m-file { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(127, 127, 127, 0.16); color: inherit; text-decoration: none; font-size: 13px; }
+.m-file small { display: block; font-size: 11px; opacity: 0.65; }
+.m-atts-task { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.msg-task { margin-top: 6px; }
+body.is-dragging #view, body.is-dragging #command { outline: 2px dashed currentColor; outline-offset: -6px; }

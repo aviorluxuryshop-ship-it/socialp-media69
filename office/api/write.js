@@ -25,6 +25,21 @@ function deliverable(x, at, from) {
   return { type, url: clip(url, 500), title: clip(x.title, 160) || '', poster: clip(x.poster, 500), agent: agentId(x.agent || from), at };
 }
 
+// Files the founder attaches to a task or a chat line (uploaded via /api/upload).
+function attachments(list, at) {
+  if (!Array.isArray(list)) return undefined;
+  const out = [];
+  for (const x of list.slice(0, 10)) {
+    const item = deliverable({ ...x, type: DELIVERABLE_TYPES.has(x && x.type) ? x.type : 'file' }, at, 'kurucu');
+    if (!item) continue;
+    delete item.agent;
+    item.size = Number(x.size) > 0 ? Math.round(Number(x.size)) : undefined;
+    item.mime = clip(x.mime, 100);
+    out.push(item);
+  }
+  return out.length ? out : undefined;
+}
+
 function findRef(db, ref) {
   if (!ref || !ref.id) return null;
   const pool = ref.type === 'report' ? db.reports : ref.type === 'project' ? db.projects : db.activity;
@@ -130,7 +145,8 @@ const OPS = {
   // A note from the founder. Routed to an agent by keywords unless one is named;
   // if it points at an earlier item, the chat that made that item inherits it.
   'inbox.add'(db, d, at) {
-    const text = clip(d.text, 4000);
+    const files = attachments(d.attachments, at);
+    const text = clip(d.text, 4000) || (files ? 'Ekteki dosyalar' : '');
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
     const ref = d.ref && d.ref.id ? { type: clip(d.ref.type, 20) || 'activity', id: clip(d.ref.id, 60) } : undefined;
     const source = findRef(db, ref);
@@ -150,6 +166,7 @@ const OPS = {
       project: source && source.project ? source.project : clip(d.project, 80),
       agents,
       steps,
+      attachments: files,
       status: 'yeni',
       replies: [],
     };
@@ -200,14 +217,23 @@ const OPS = {
 
   // Conversation, not work. A greeting from the founder is answered at once by a
   // few agents; any other line waits for the postman to answer it in an agent's voice.
+  // A founder line with files is work: it also opens a task (msg.task) for the postman.
   'chat.add'(db, d, at, who) {
-    const text = clip(d.text, 2000);
+    const files = attachments(d.attachments, at);
+    const text = clip(d.text, 2000) || (files ? 'Ekteki dosyalar' : '');
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
     db.chat = db.chat || [];
     const from = who === 'founder' ? 'kurucu' : agentId(d.agent);
     const to = d.to && AGENT_BY_ID[d.to] ? d.to : undefined;
-    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60) };
+    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60), attachments: files };
     db.chat.push(msg);
+    if (files && from === 'kurucu') {
+      const task = OPS['inbox.add'](db, { text, agent: to, attachments: d.attachments }, at);
+      msg.task = task.id;
+      msg.answered = true;
+      if (db.chat.length > LIMITS.chat) db.chat.splice(0, db.chat.length - LIMITS.chat);
+      return { message: msg, greeting: null, replies: [], task };
+    }
     const kind = from === 'kurucu' ? greetingKind(text) : null;
     let replies = [];
     if (kind) {
