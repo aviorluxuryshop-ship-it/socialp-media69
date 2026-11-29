@@ -798,14 +798,17 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   // The interface covers part of the screen (the panel on the right, the sheet at
   // the bottom on phones). A view offset moves the optical centre into the part
   // that stays visible, so the office is framed there and not behind the panel.
-  let inset = { right: 0, bottom: 0 };
+  let inset = { left: 0, right: 0, bottom: 0 };
   function applyView() {
     const w = host.clientWidth;
     const h = host.clientHeight;
-    const R = active === 'office' ? inset.right : 0;
-    const B = active === 'office' ? inset.bottom : 0;
-    camera.aspect = (w + R) / (h + B);
-    if (R || B) camera.setViewOffset(w + R, h + B, R, B, w, h);
+    const on = active === 'office';
+    // Positive dx: more is covered on the right, so the centre moves left.
+    const dx = on ? inset.right - inset.left : 0;
+    const B = on ? inset.bottom : 0;
+    const fullW = w + Math.abs(dx);
+    camera.aspect = fullW / (h + B);
+    if (dx || B) camera.setViewOffset(fullW, h + B, dx > 0 ? dx : 0, B, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
@@ -981,7 +984,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   }
 
   function setInsets(next) {
-    inset = { right: Math.max(0, next.right || 0), bottom: Math.max(0, next.bottom || 0) };
+    inset = { left: Math.max(0, next.left || 0), right: Math.max(0, next.right || 0), bottom: Math.max(0, next.bottom || 0) };
     applyView();
   }
 

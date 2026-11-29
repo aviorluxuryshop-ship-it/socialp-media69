@@ -440,6 +440,7 @@ function openAgentCard(id) {
       : `<form class="card-form" data-agent-form="${esc(id)}"><label class="sr-only" for="agent-msg">${esc(a.name)} ajanına yaz</label><input id="agent-msg" maxlength="4000" placeholder="${esc(a.name)} ajanına yaz"><button type="submit">Gönder</button></form>`}
   `;
   card.hidden = false;
+  syncInsets();
 }
 
 function openDeptCard(deptId) {
@@ -467,12 +468,14 @@ function openDeptCard(deptId) {
     </li>`).join('')}</ul>
   `;
   card.hidden = false;
+  syncInsets();
 }
 
 function closeCard() {
   state.card = null;
   $('#card').hidden = true;
   world && world.highlight(null);
+  syncInsets();
 }
 
 // ------------------------------------------------------------------ data
@@ -539,8 +542,9 @@ function tickClock() {
 function syncInsets() {
   if (!world) return;
   const panel = $('#panel');
+  const card = $('#card');
   if (window.innerWidth <= 820) world.setInsets({ right: 0, bottom: 132 });
-  else world.setInsets({ right: panel.offsetWidth + 28, bottom: 0 });
+  else world.setInsets({ left: card.hidden ? 0 : card.offsetWidth + 28, right: panel.offsetWidth + 28, bottom: 0 });
 }
 window.addEventListener('resize', () => { if (document.body.dataset.stage === 'office') syncInsets(); });
 
@@ -782,13 +786,17 @@ async function boot() {
     toast('3D sahne yüklenemedi. Tarayıcın WebGL desteklemiyor olabilir.', 8000);
   }
   try {
-    await api('/api/state').then((d) => {
+    const s = await api('/api/session');
+    if (s.signedIn) {
+      const d = await api('/api/state');
       state.db = d.db;
       state.known = null;
       showGo();
-    });
+    } else {
+      $('#password').focus();
+    }
   } catch (err) {
-    if (err.status !== 401) $('#login-error').textContent = 'Sunucuya ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.';
+    $('#login-error').textContent = 'Sunucuya ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.';
     $('#password').focus();
   }
   // Seed the "known" set so the first poll does not replay old items.
