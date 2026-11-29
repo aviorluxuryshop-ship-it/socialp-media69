@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     return send(res, 400, { error: 'İstek okunamadı.' });
   }
   await pause(400);
-  if (!checkPassword(body.password)) {
+  if (!(await checkPassword(body.password))) {
     await pause(800);
     return send(res, 401, { error: 'Şifre yanlış. Tekrar dene.' });
   }

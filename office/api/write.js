@@ -166,7 +166,7 @@ const OPS = {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
-  const who = whoIs(req);
+  const who = await whoIs(req);
   if (!who) return send(res, 401, { error: 'Giriş gerekli.' });
   let body;
   try {

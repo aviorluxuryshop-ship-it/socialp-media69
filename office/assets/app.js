@@ -427,7 +427,16 @@ function openAgentCard(id) {
     ${open.length ? `<p class="card-sec">Üzerindeki işler</p><ul class="list">${open.map((m) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(m.text)}</p></div><span class="status status-${esc(m.status)}">${esc(INBOX_STATUS[m.status])}</span></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<p class="card-sec">Son işleri</p><ul class="list">${recent.map((x) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(x.title)}</p>${x.project ? `<p class="row-meta">${esc(x.project)}</p>` : ''}</div><span class="row-time">${esc(ago(x.at))}</span></li>`).join('')}</ul>` : ''}
     ${a.human
-      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>`
+      ? `<form class="card-form" data-name-form><label class="sr-only" for="founder-name">Adın</label><input id="founder-name" maxlength="40" placeholder="Ofiste görünecek adın" value="${esc(db.founderName || '')}"><button type="submit">Kaydet</button></form>
+         <p class="card-sec">Ofis şifresi</p>
+         <form class="pw-form" data-password-form>
+           <label class="sr-only" for="pw-current">Mevcut şifre</label>
+           <input id="pw-current" type="password" autocomplete="current-password" placeholder="Mevcut şifre" required>
+           <label class="sr-only" for="pw-next">Yeni şifre</label>
+           <input id="pw-next" type="password" autocomplete="new-password" minlength="8" placeholder="Yeni şifre, en az 8 karakter" required>
+           <button type="submit">Şifreyi değiştir</button>
+           <p class="pw-note">Diğer sohbetler de ofise bu şifreyle yazar. Değiştirirsen Claude ortamındaki kaydı da güncelle.</p>
+         </form>`
       : `<form class="card-form" data-agent-form="${esc(id)}"><label class="sr-only" for="agent-msg">${esc(a.name)} ajanına yaz</label><input id="agent-msg" maxlength="4000" placeholder="${esc(a.name)} ajanına yaz"><button type="submit">Gönder</button></form>`}
   `;
   card.hidden = false;
@@ -692,6 +701,20 @@ function bind() {
     e.preventDefault();
     const form = e.target;
     const input = form.querySelector('input');
+    if (form.hasAttribute('data-password-form')) {
+      const [cur, next] = form.querySelectorAll('input');
+      const btn = form.querySelector('button');
+      if (next.value.length < 8) { toast('Yeni şifre en az 8 karakter olmalı.'); next.focus(); return; }
+      btn.disabled = true;
+      try {
+        await api('/api/password', { method: 'POST', body: { current: cur.value, next: next.value } });
+        cur.value = '';
+        next.value = '';
+        toast('Şifre değişti. Bir sonraki girişte yeni şifreyi kullan.', 6000);
+      } catch (err) { toast(err.message); }
+      btn.disabled = false;
+      return;
+    }
     if (form.hasAttribute('data-name-form')) {
       try {
         await api('/api/write', { method: 'POST', body: { op: 'founder.name', data: { name: input.value } } });

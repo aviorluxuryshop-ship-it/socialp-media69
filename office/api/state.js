@@ -2,7 +2,7 @@ import { whoIs, loadDb, send } from './_lib.js';
 
 // Whole office state for the signed-in founder or an agent with the bearer token.
 export default async function handler(req, res) {
-  const who = whoIs(req);
+  const who = await whoIs(req);
   if (!who) return send(res, 401, { error: 'Giriş gerekli.' });
   try {
     const { db } = await loadDb();

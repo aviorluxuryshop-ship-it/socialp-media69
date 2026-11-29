@@ -18,9 +18,43 @@ function secret() {
   return s;
 }
 
-export function checkPassword(input) {
+// The password the founder sets inside the office lives as a scrypt hash in its
+// own private blob (never in db.json, which /api/state returns). Until one is set,
+// OFFICE_PASSWORD from the Vercel environment is the password.
+const AUTH_PATH = 'office/auth.json';
+let authCache = { at: 0, value: undefined };
+
+async function storedAuth() {
+  if (authCache.value !== undefined && Date.now() - authCache.at < 30000) return authCache.value;
+  let value = null;
+  try {
+    const r = await get(AUTH_PATH, { access: 'private', useCache: false });
+    if (r && r.statusCode === 200) value = JSON.parse(await new Response(r.stream).text());
+  } catch {
+    value = null;
+  }
+  authCache = { at: Date.now(), value };
+  return value;
+}
+
+const scrypt = (pw, salt) => new Promise((resolve, reject) =>
+  crypto.scrypt(String(pw), salt, 32, (err, key) => (err ? reject(err) : resolve(key.toString('base64url')))));
+
+export async function checkPassword(input) {
+  if (typeof input !== 'string' || !input) return false;
+  const auth = await storedAuth();
+  if (auth && auth.hash && auth.salt) return safeEqual(await scrypt(input, auth.salt), auth.hash);
   const pw = process.env.OFFICE_PASSWORD;
-  return Boolean(pw) && typeof input === 'string' && safeEqual(input, pw);
+  return Boolean(pw) && safeEqual(input, pw);
+}
+
+export async function setPassword(next) {
+  const salt = crypto.randomBytes(16).toString('base64url');
+  const value = { salt, hash: await scrypt(next, salt), at: new Date().toISOString() };
+  await put(AUTH_PATH, JSON.stringify(value), {
+    access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
+  });
+  authCache = { at: Date.now(), value };
 }
 
 function sign(exp) {
@@ -47,14 +81,13 @@ function readCookie(req) {
 // Returns 'founder' (browser session), 'agent' (bearer token from a Claude chat) or null.
 // Agents send OFFICE_AGENT_TOKEN, or the office password itself, as a bearer token;
 // in Claude cloud sessions the network proxy adds that header, the chat never sees it.
-export function whoIs(req) {
+export async function whoIs(req) {
   const auth = String(req.headers.authorization || '').trim();
   if (auth) {
     // Accept "Bearer <secret>", "<scheme> <secret>" or the bare secret.
     const given = auth.includes(' ') ? auth.slice(auth.lastIndexOf(' ') + 1) : auth;
     const token = process.env.OFFICE_AGENT_TOKEN;
-    const pw = process.env.OFFICE_PASSWORD;
-    if ((token && safeEqual(given, token)) || (pw && safeEqual(given, pw))) return 'agent';
+    if ((token && safeEqual(given, token)) || (await checkPassword(given))) return 'agent';
   }
   const c = readCookie(req);
   const [exp, sig] = c.split('.');
