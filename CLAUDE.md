@@ -28,3 +28,7 @@ Her sohbette uyulacak kurallar:
 2. Kullanıcı "ofise rapor ver", "haftalık rapor", "Instagram/TikTok haftalık analiz" derse: veriyi topla (Instagram/TikTok için vidIQ araçları, siteler için Vercel, iş geçmişi için `/api/state`), `report.add` ile ofise yaz (`period`: gunluk | haftalik | aylik | ozel, `scope`: genel | instagram | tiktok | web | reklam). Platform verisini ayrıca `metrics.set` ile güncelle. Uydurma sayı yazma; veri yoksa raporda açıkça söyle.
 3. Kullanıcı "ofisi kontrol et" derse ya da bu sohbete ofisten bir not iletilirse: `/api/state` içindeki `inbox` mesajlarını oku; işi yap, `inbox.update` ile durumu (`yapiliyor`, `tamam`) ve kısa cevabı (`reply`) yaz.
 4. Bir web projesi yayına alınınca ya da durumu değişince `project.upsert` ile Projeler listesini güncelle.
+
+Zamanlanmış görevler (Crome ortamında, her çalışmada yeni oturum):
+- "Ofis günlük brifing": her gün 07:42 İstanbul, günlük brifingi yazar; pazartesi haftalık raporu da yazar.
+- "Ofis postacısı": 09:13'ten 23:13'e iki saatte bir, kurucunun sitede yazdığı yeni notları ilgili sohbete iletir ya da yeni oturum açar.
