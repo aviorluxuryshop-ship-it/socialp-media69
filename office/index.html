@@ -83,7 +83,8 @@
       <nav class="tabs" role="tablist" aria-label="Panel bölümleri">
         <button role="tab" class="tab" id="tab-brief" aria-controls="view" aria-selected="true" data-view="brief">Brifing</button>
         <button role="tab" class="tab" id="tab-reports" aria-controls="view" aria-selected="false" data-view="reports">Raporlar</button>
-        <button role="tab" class="tab" id="tab-inbox" aria-controls="view" aria-selected="false" data-view="inbox">Mesajlar <span class="badge" id="inbox-badge" hidden></span></button>
+        <button role="tab" class="tab" id="tab-inbox" aria-controls="view" aria-selected="false" data-view="inbox">İşler <span class="badge" id="inbox-badge" hidden></span></button>
+        <button role="tab" class="tab" id="tab-chat" aria-controls="view" aria-selected="false" data-view="chat">Mesajlar</button>
         <button role="tab" class="tab" id="tab-activity" aria-controls="view" aria-selected="false" data-view="activity">Akış</button>
         <button role="tab" class="tab" id="tab-projects" aria-controls="view" aria-selected="false" data-view="projects">Projeler</button>
       </nav>
@@ -109,7 +110,7 @@
     <form class="command" id="command" autocomplete="off" hidden>
       <label class="sr-only" for="command-input">Ofise yaz</label>
       <div class="command-row">
-        <input id="command-input" type="text" maxlength="4000" placeholder="Örn. Instagram haftalık analizini ver">
+        <input id="command-input" type="text" maxlength="4000" placeholder="İş ver ya da selam yaz">
         <button class="command-send" type="submit" aria-label="Gönder">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         </button>

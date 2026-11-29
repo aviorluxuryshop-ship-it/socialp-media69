@@ -52,7 +52,7 @@ export const AGENTS = [
     keywords: ['renk', 'ton', 'grade', 'lut', 'karanlik', 'soluk', 'parlak'] },
   { id: 'kalite', dept: 'kurgu', name: 'Kalite Kontrol', initials: 'KK',
     role: 'Teslimden önce her videoyu kare kare kontrol eder.',
-    keywords: ['kontrol', 'hata', 'yanlis', 'begenmedim', 'kalite', 'duzelt'] },
+    keywords: ['kontrol et', 'kalite', 'kare kare', 'teslim oncesi'] },
 
   { id: 'karusel', dept: 'tasarim', name: 'Karusel Tasarımcısı', initials: 'KT',
     role: 'Haftanın karusellerini tasarlar.',
@@ -82,7 +82,7 @@ export const AGENTS = [
     keywords: ['site tasarimi', 'tasarim', 'sablon', 'tema', 'arayuz', 'gorunum'] },
   { id: 'webgelistirici', dept: 'web', name: 'Web Geliştirici', initials: 'WG',
     role: 'Siteleri kodlar ve Vercel\'de yayına alır.',
-    keywords: ['site', 'web', 'sayfa', 'vercel', 'domain', 'yayina al', 'canli'] },
+    keywords: ['site', 'sitesi', 'sitesin', 'web', 'sayfa', 'menu', 'vercel', 'domain', 'yayina al', 'canli', 'buton', 'form'] },
   { id: 'sitebekcisi', dept: 'web', name: 'Site Bekçisi', initials: 'SB',
     role: 'Yayındaki müşteri sitelerinin açık ve hızlı olduğunu kontrol eder.',
     keywords: ['acilmiyor', 'coktu', 'yavas', 'calismiyor', 'erisilemiyor', 'hiz'] },
@@ -130,4 +130,61 @@ export function routeMessage(text) {
     if (score > best.score) best = { id: a.id, score };
   }
   return best.id;
+}
+
+// ---------------------------------------------------------------- small talk
+// A short greeting or thanks is conversation, not work: it goes to the chat, the
+// whole office turns to the founder and waves, and a few agents answer.
+const GREETINGS = [
+  { kind: 'selamun', re: /\b(selam(u|ı)n ?aleyk(u|ü)m|selamunaleykum|s\.?a\.?)\b/ },
+  { kind: 'gunaydin', re: /\bg(u|ü)nayd(i|ı)n\b/ },
+  { kind: 'iyiaksam', re: /\biyi ak(s|ş)amlar\b/ },
+  { kind: 'iyigece', re: /\biyi geceler\b/ },
+  { kind: 'iyicalisma', re: /\biyi (c|ç)al(i|ı)(s|ş)malar\b/ },
+  { kind: 'kolaygelsin', re: /\bkolay gelsin\b/ },
+  { kind: 'tesekkur', re: /\b(te(s|ş)ekk(u|ü)r(ler)?|sa(g|ğ) ?ol(un)?|eline sa(g|ğ)l(i|ı)k|ellerinize sa(g|ğ)l(i|ı)k)\b/ },
+  { kind: 'nasilsin', re: /\b(nas(i|ı)ls(i|ı)n(i|ı)z|nas(i|ı)ls(i|ı)n|naber|ne haber)\b/ },
+  { kind: 'selam', re: /\b(selam|merhaba|hey|sa)\b/ },
+];
+
+export function greetingKind(text) {
+  const t = fold(text).replace(/[^a-z0-9\s.]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.split(' ').length > 8) return null;
+  const hit = GREETINGS.find((g) => g.re.test(t));
+  if (!hit) return null;
+  // Only greeting words and friendly filler may remain; anything else is a task
+  // ("web sitesini düzelt, selam" is work, not small talk).
+  let rest = t;
+  for (const g of GREETINGS) rest = rest.replace(new RegExp(g.re.source, 'g'), ' ');
+  const FILLER = new Set(['millet', 'arkadaslar', 'ekip', 'herkese', 'hepinize', 'herkes', 'abi', 'kanka', 'dostlar', 'beyler', 'cocuklar', 'ofis', 've', 'size', 'de', 'da', 'sizlere', 'iyi', 'gunler', 'hayirli', 'sabahlar', 'canim', 'ekibim', 'ajanlar']);
+  const left = rest.split(' ').filter((w) => w && !FILLER.has(w.replace(/\./g, '')));
+  return left.length ? null : hit.kind;
+}
+
+const REPLIES = {
+  selamun: ['Aleyküm selam!', 'Ve aleyküm selam, hoş geldin.', 'Aleyküm selam, buyur.'],
+  gunaydin: ['Günaydın!', 'Günaydın, kahven hazır.', 'Günaydın, bugün de hızlıyız.', 'Günaydın, brifing panelde.'],
+  iyiaksam: ['İyi akşamlar!', 'İyi akşamlar, buradayız.', 'İyi akşamlar, gece vardiyası devrede.'],
+  iyigece: ['İyi geceler!', 'İyi geceler, sabaha özet hazır olur.', 'İyi geceler, biz buradayız.'],
+  iyicalisma: ['Sağ ol, sana da!', 'Sana da iyi çalışmalar.', 'Teşekkürler, iş başındayız.'],
+  kolaygelsin: ['Sağ ol!', 'Sağ olasın, sana da kolay gelsin.', 'Teşekkürler.'],
+  tesekkur: ['Rica ederiz!', 'Ne demek.', 'Her zaman.'],
+  nasilsin: ['İyiyiz, işler yolunda.', 'Gayet iyi, sen nasılsın?', 'Yoğun ama keyifli.'],
+  selam: ['Selam!', 'Selam, hoş geldin.', 'Merhaba!', 'Selam, buyur.'],
+};
+
+// Three or four agents answer; the assistant always does.
+export function greetingReplies(kind, seed = Date.now()) {
+  let s = seed >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pool = AGENTS.filter((a) => !a.human && a.id !== 'asistan');
+  const picks = ['asistan'];
+  const n = 2 + Math.floor(rnd() * 2);
+  while (picks.length < n + 1) {
+    const a = pool[Math.floor(rnd() * pool.length)].id;
+    if (!picks.includes(a)) picks.push(a);
+  }
+  const lines = REPLIES[kind] || REPLIES.selam;
+  const start = Math.floor(rnd() * lines.length);
+  return picks.map((agent, i) => ({ agent, text: lines[(start + i) % lines.length] }));
 }

@@ -1,10 +1,10 @@
 import { whoIs, updateDb, send, readBody, newId, clip, cap, LIMITS } from './_lib.js';
-import { AGENT_BY_ID, routeMessage } from '../lib/roster.js';
+import { AGENT_BY_ID, routeMessage, greetingKind, greetingReplies } from '../lib/roster.js';
 
 // One endpoint, many small operations. The founder (browser) may write notes to
 // the inbox and close them; agents (other Claude chats, bearer token) may write
 // everything: activity, reports, metrics, project status, replies.
-const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name']);
+const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name', 'chat.add']);
 
 const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
 const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
@@ -156,6 +156,32 @@ const OPS = {
     }
     m.updatedAt = at;
     return m;
+  },
+
+  // Conversation, not work. A greeting from the founder is answered at once by a
+  // few agents; any other line waits for the postman to answer it in an agent's voice.
+  'chat.add'(db, d, at, who) {
+    const text = clip(d.text, 2000);
+    if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
+    db.chat = db.chat || [];
+    const from = who === 'founder' ? 'kurucu' : agentId(d.agent);
+    const to = d.to && AGENT_BY_ID[d.to] ? d.to : undefined;
+    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60) };
+    db.chat.push(msg);
+    const kind = from === 'kurucu' ? greetingKind(text) : null;
+    let replies = [];
+    if (kind) {
+      replies = greetingReplies(kind, Date.parse(at)).map((r, i) => ({
+        id: newId('chat'), at: new Date(Date.parse(at) + 600 + i * 700).toISOString(), from: r.agent, text: r.text, replyTo: msg.id, auto: true,
+      }));
+      db.chat.push(...replies);
+      msg.answered = true;
+    } else if (from !== 'kurucu' && msg.replyTo) {
+      const q = db.chat.find((x) => x.id === msg.replyTo);
+      if (q) q.answered = true;
+    }
+    if (db.chat.length > LIMITS.chat) db.chat.splice(0, db.chat.length - LIMITS.chat);
+    return { message: msg, greeting: kind, replies };
   },
 
   'founder.name'(db, d) {

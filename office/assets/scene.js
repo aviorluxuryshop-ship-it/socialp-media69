@@ -620,7 +620,7 @@ function buildOffice(markImg, renderer) {
     const lobj = new CSS2DObject(label);
     lobj.position.set(0, 2.05, 0.72);
     g.add(lobj);
-    agentNodes[agent.id] = { group: g, figure, ring, screen: scr, label, labelObj: lobj, tone, phase: Math.random() * 6 };
+    agentNodes[agent.id] = { group: g, figure, ring, screen: scr, label, labelObj: lobj, tone, phase: Math.random() * 6, arm: arm2, armRot: arm2.rotation.clone(), armPos: arm2.position.clone(), yaw: 0, human: !!agent.human };
   }
 
   PLAN.forEach((pair, row) => {
@@ -1140,7 +1140,49 @@ function buildOffice(markImg, renderer) {
     return p;
   }
 
+  // Greeting: everyone turns to the founder's desk and waves; some say something.
+  let clockT = 0;
+  let greetUntil = 0;
+  const founderPoint = new THREE.Vector3();
+  function greet(replies = []) {
+    const f = agentNodes.kurucu;
+    if (!f) return;
+    f.group.localToWorld(founderPoint.set(0, 1.4, 0.72));
+    greetUntil = clockT + (REDUCED ? 0.1 : 5.5);
+    for (const id in agentNodes) {
+      const n = agentNodes[id];
+      if (n.human) continue;
+      const local = n.group.worldToLocal(founderPoint.clone());
+      const dx = local.x;
+      const dz = local.z - 0.72;
+      n.yaw = Math.atan2(-dx, -dz);
+      n.waveDelay = Math.random() * 0.6;
+    }
+    replies.forEach((r, i) => setTimeout(() => say(r.agent, r.text), REDUCED ? 0 : 500 + i * 650));
+  }
+  function say(agentId, text, ms = 4800) {
+    const n = agentNodes[agentId];
+    if (!n) return;
+    if (!n.bubble) {
+      const el = document.createElement('div');
+      el.className = 'bubble';
+      el.setAttribute('role', 'status');
+      n.bubble = new CSS2DObject(el);
+      n.bubble.position.set(0, 2.7, 0.72);
+      n.group.add(n.bubble);
+    }
+    const el = n.bubble.element;
+    el.textContent = text;
+    el.classList.remove('is-on');
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    clearTimeout(n.bubbleTimer);
+    n.bubbleTimer = setTimeout(() => el.classList.remove('is-on'), ms);
+  }
+
   function tick(dt, t, statuses) {
+    clockT = t;
+    const greeting = t < greetUntil;
     for (const id in agentNodes) {
       const n = agentNodes[id];
       const st = statuses[id] || 'idle';
@@ -1154,11 +1196,23 @@ function buildOffice(markImg, renderer) {
       // Typing: a small lean while working, still otherwise.
       const lean = working && !REDUCED ? Math.sin(t * 7 + n.phase) * 0.025 : 0;
       n.figure.rotation.x = -0.06 + lean;
+      if (n.human) continue;
+      // turn toward the founder while greeting, back to the screen afterwards
+      const targetYaw = greeting ? n.yaw : 0;
+      n.figure.rotation.y += (targetYaw - n.figure.rotation.y) * Math.min(1, dt * 5);
+      const waving = greeting && t > greetUntil - 5.5 + (n.waveDelay || 0) && t < greetUntil - 1.2;
+      if (waving) {
+        n.arm.position.set(n.armPos.x + 0.06, 1.32, -0.02);
+        n.arm.rotation.set(0.15, 0, -0.35 + Math.sin(t * 11 + n.phase) * 0.45);
+      } else {
+        n.arm.position.copy(n.armPos);
+        n.arm.rotation.copy(n.armRot);
+      }
     }
   }
 
   const center = new THREE.Vector3(0, 0, 2);
-  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW };
+  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say };
 }
 
 // ---------------------------------------------------------------- world
@@ -1447,5 +1501,8 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
 
   const debug = () => ({ pos: camera.position.toArray().map((v) => +v.toFixed(1)), target: controls.target.toArray().map((v) => +v.toFixed(1)) });
 
-  return { debug, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
+  const greet = (replies) => office.greet(replies);
+  const say = (id, text) => office.say(id, text);
+
+  return { debug, greet, say, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
 }
