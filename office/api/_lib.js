@@ -1,7 +1,7 @@
 // Shared server helpers: auth (one password for the founder, one bearer token for
 // agents in other chats) and the office database, a single private JSON blob.
 import crypto from 'node:crypto';
-import { get, put } from '@vercel/blob';
+import { get, head, put } from '@vercel/blob';
 
 const DB_PATH = 'office/db.json';
 const COOKIE = 'office_session';
@@ -98,11 +98,22 @@ export function emptyDb() {
   };
 }
 
-export async function loadDb() {
+// For writes the ETag comes from head(): the storage response of get() carries
+// it in a different format, and a conditional put() rejects that one.
+export async function loadDb({ forWrite = false } = {}) {
+  let etag = null;
+  if (forWrite) {
+    try {
+      etag = (await head(DB_PATH)).etag || null;
+    } catch (err) {
+      if (!/not.?found|404/i.test(String(err && (err.name + err.message)))) throw err;
+      return { db: emptyDb(), etag: null };
+    }
+  }
   const r = await get(DB_PATH, { access: 'private', useCache: false });
   if (!r || r.statusCode !== 200) return { db: emptyDb(), etag: null };
   const text = await new Response(r.stream).text();
-  return { db: { ...emptyDb(), ...JSON.parse(text) }, etag: r.blob.etag };
+  return { db: { ...emptyDb(), ...JSON.parse(text) }, etag };
 }
 
 async function saveDb(db, etag) {
@@ -122,7 +133,7 @@ async function saveDb(db, etag) {
 export async function updateDb(mutate) {
   let lastErr;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { db, etag } = await loadDb();
+    const { db, etag } = await loadDb({ forWrite: true });
     const result = mutate(db);
     try {
       await saveDb(db, etag);
