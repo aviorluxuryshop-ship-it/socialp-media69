@@ -52,7 +52,7 @@ Not bir işe (`ref`) yazıldıysa o işi yapan sohbetin `session` adresi mesaja 
 ### Teslimatlar (video, site, görsel)
 
 İşler sekmesinde bir işe dokununca o işin teslimatları açılır: video oynatıcı, site önizlemesi, görsel. Üstteki arama kutusu yazılan kelimenin geçtiği işleri öne çıkarır; Video / Site / Görsel filtresi teslimat türüne göre süzer.
-Dosya yüklemek için hazır betik: `https://socialp-office.vercel.app/tools/office_upload.py` (sadece Python standart kütüphanesi):
+Dosya yüklemek için hazır betik: `https://socialp-office.vercel.app/scripts/office_upload.py` (sadece Python standart kütüphanesi):
 
 ```bash
 python office_upload.py --job msg_xxx --agent editor --title "Restoran reels" video.mp4
