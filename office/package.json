@@ -1,0 +1,13 @@
+{
+  "name": "socialp-office",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Socialp Media Web Design Office: private virtual office with agents, reports and inbox.",
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

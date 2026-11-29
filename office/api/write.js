@@ -1,0 +1,192 @@
+import { whoIs, updateDb, send, readBody, newId, clip, cap, LIMITS } from './_lib.js';
+import { AGENT_BY_ID, routeMessage } from '../lib/roster.js';
+
+// One endpoint, many small operations. The founder (browser) may write notes to
+// the inbox and close them; agents (other Claude chats, bearer token) may write
+// everything: activity, reports, metrics, project status, replies.
+const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name']);
+
+const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
+const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
+const INBOX_STATUSES = new Set(['yeni', 'iletildi', 'yapiliyor', 'tamam', 'arsiv']);
+
+function touchAgent(db, id, status, note, at) {
+  db.agents[id] = { status, note: clip(note, 160) || '', at };
+}
+
+function findRef(db, ref) {
+  if (!ref || !ref.id) return null;
+  const pool = ref.type === 'report' ? db.reports : ref.type === 'project' ? db.projects : db.activity;
+  return pool.find((x) => x.id === ref.id) || null;
+}
+
+const OPS = {
+  'activity.add'(db, d, at) {
+    const item = {
+      id: newId('act'), at,
+      agent: agentId(d.agent),
+      title: clip(d.title, 200) || 'İş güncellendi',
+      detail: clip(d.detail, 2000),
+      project: clip(d.project, 80),
+      link: clip(d.link, 500),
+      session: clip(d.session, 300),
+      kind: clip(d.kind, 40),
+    };
+    db.activity.unshift(item);
+    cap(db.activity, LIMITS.activity);
+    touchAgent(db, item.agent, d.status && STATUSES.has(d.status) ? d.status : 'done', item.title, at);
+    return item;
+  },
+
+  'report.add'(db, d, at) {
+    const item = {
+      id: newId('rep'), at,
+      agent: agentId(d.agent || 'asistan'),
+      period: clip(d.period, 20) || 'ozel',
+      scope: clip(d.scope, 30) || 'genel',
+      title: clip(d.title, 200) || 'Rapor',
+      summary: clip(d.summary, 600),
+      body: clip(d.body, 20000),
+      metrics: Array.isArray(d.metrics)
+        ? d.metrics.slice(0, 12).map((m) => ({
+            label: clip(m.label, 60), value: clip(m.value, 40), delta: clip(m.delta, 40),
+          }))
+        : [],
+      session: clip(d.session, 300),
+    };
+    db.reports.unshift(item);
+    cap(db.reports, LIMITS.reports);
+    touchAgent(db, item.agent, 'done', item.title, at);
+    return item;
+  },
+
+  // Correct a report already filed (agents only): any of title, summary, body, metrics.
+  'report.update'(db, d, at) {
+    const r = db.reports.find((x) => x.id === d.id);
+    if (!r) throw new Error('Rapor bulunamadı.');
+    if (d.title !== undefined) r.title = clip(d.title, 200);
+    if (d.summary !== undefined) r.summary = clip(d.summary, 600);
+    if (d.body !== undefined) r.body = clip(d.body, 20000);
+    if (Array.isArray(d.metrics)) {
+      r.metrics = d.metrics.slice(0, 12).map((m) => ({ label: clip(m.label, 60), value: clip(m.value, 40), delta: clip(m.delta, 40) }));
+    }
+    r.updatedAt = at;
+    return r;
+  },
+
+  'metrics.set'(db, d, at) {
+    const platform = clip(d.platform, 30);
+    if (!platform) throw new Error('platform gerekli');
+    db.metrics[platform] = {
+      at,
+      period: clip(d.period, 40) || 'son 7 gün',
+      handle: clip(d.handle, 80),
+      values: Object.fromEntries(
+        Object.entries(d.values || {}).slice(0, 12).map(([k, v]) => [clip(k, 40), clip(v, 40)]),
+      ),
+      series: Array.isArray(d.series) ? d.series.slice(0, 60).map(Number).filter(Number.isFinite) : undefined,
+    };
+    return db.metrics[platform];
+  },
+
+  'project.upsert'(db, d, at) {
+    const key = clip(d.id || d.name, 80);
+    if (!key) throw new Error('id ya da name gerekli');
+    let p = db.projects.find((x) => x.id === key);
+    if (!p) {
+      p = { id: key, createdAt: at };
+      db.projects.unshift(p);
+      cap(db.projects, LIMITS.projects);
+    }
+    Object.assign(p, {
+      name: clip(d.name, 80) || p.name || key,
+      url: d.url !== undefined ? clip(d.url, 300) : p.url,
+      status: d.status !== undefined ? clip(d.status, 30) : p.status,
+      note: d.note !== undefined ? clip(d.note, 400) : p.note,
+      kind: d.kind !== undefined ? clip(d.kind, 30) : p.kind,
+      session: d.session !== undefined ? clip(d.session, 300) : p.session,
+      updatedAt: at,
+    });
+    return p;
+  },
+
+  'agent.set'(db, d, at) {
+    const id = agentId(d.agent);
+    touchAgent(db, id, STATUSES.has(d.status) ? d.status : 'working', d.note, at);
+    return { id, ...db.agents[id] };
+  },
+
+  // A note from the founder. Routed to an agent by keywords unless one is named;
+  // if it points at an earlier item, the chat that made that item inherits it.
+  'inbox.add'(db, d, at) {
+    const text = clip(d.text, 4000);
+    if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
+    const ref = d.ref && d.ref.id ? { type: clip(d.ref.type, 20) || 'activity', id: clip(d.ref.id, 60) } : undefined;
+    const source = findRef(db, ref);
+    const routed = d.agent && AGENT_BY_ID[d.agent] ? d.agent : source && source.agent ? source.agent : routeMessage(text);
+    const item = {
+      id: newId('msg'), at,
+      text,
+      agent: routed,
+      ref,
+      session: source && source.session ? source.session : undefined,
+      project: source && source.project ? source.project : clip(d.project, 80),
+      status: 'yeni',
+      replies: [],
+    };
+    db.inbox.unshift(item);
+    cap(db.inbox, LIMITS.inbox);
+    touchAgent(db, routed, 'working', `Yeni iş: ${text.slice(0, 80)}`, at);
+    return item;
+  },
+
+  'inbox.update'(db, d, at, who) {
+    const m = db.inbox.find((x) => x.id === d.id);
+    if (!m) throw new Error('Mesaj bulunamadı.');
+    if (d.status && INBOX_STATUSES.has(d.status)) m.status = d.status;
+    if (who === 'agent') {
+      if (d.session) m.session = clip(d.session, 300);
+      if (d.agent && AGENT_BY_ID[d.agent]) m.agent = d.agent;
+      if (d.reply) {
+        m.replies = m.replies || [];
+        m.replies.push({ at, agent: agentId(d.from || m.agent), text: clip(d.reply, 4000) });
+        if (m.replies.length > 30) m.replies.splice(0, m.replies.length - 30);
+      }
+      if (m.status === 'tamam') touchAgent(db, m.agent, 'done', m.text.slice(0, 80), at);
+    }
+    m.updatedAt = at;
+    return m;
+  },
+
+  'founder.name'(db, d) {
+    db.founderName = clip(d.name, 40) || '';
+    return { founderName: db.founderName };
+  },
+};
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
+  const who = await whoIs(req);
+  if (!who) return send(res, 401, { error: 'Giriş gerekli.' });
+  let body;
+  try {
+    body = await readBody(req);
+  } catch {
+    return send(res, 400, { error: 'JSON okunamadı.' });
+  }
+  // Accept a single op or a batch: { op, data } or { ops: [{ op, data }, ...] }.
+  const list = Array.isArray(body.ops) ? body.ops.slice(0, 50) : [{ op: body.op, data: body.data }];
+  for (const { op } of list) {
+    if (!OPS[op]) return send(res, 400, { error: `Bilinmeyen işlem: ${op}` });
+    if (who === 'founder' && !FOUNDER_OPS.has(op)) return send(res, 403, { error: `Bu işlem ajanlara açık: ${op}` });
+  }
+  try {
+    const { result } = await updateDb((db) => {
+      const at = new Date().toISOString();
+      return list.map(({ op, data }) => OPS[op](db, data || {}, at, who));
+    });
+    return send(res, 200, { ok: true, results: result });
+  } catch (err) {
+    return send(res, 400, { error: String(err && err.message).slice(0, 200) });
+  }
+}

@@ -14,3 +14,22 @@
 - Bir iş yaparken o işi kapsayan TÜM ilgili skill'leri kullan. Tek bir skill ile yetinme.
 - Göreve uygun skill'leri baştan tara (ör. web tasarım: frontend-design, ui-ux-pro-max, design, ui-styling; video: hyperframes, reverse-any-video, style-sampling, media-use, watch) ve hepsini yükle.
 - Skill atlamak yok. İlgili skill varsa çağır.
+
+## Socialp Media Web Design Office (kullanıcının sanal ofisi)
+Kullanıcı "ofis", "Socialp ofis", "Soci Alp Medya Web Design ofis", "Socialp Media Web Design Office" dediğinde bu ofisi kastediyor.
+
+- Adres: https://socialp-office.vercel.app (şifreli, sadece kurucu girer). Kod: `office/`. Vercel projesi: `socialp-office`.
+- Ofiste 24 ajan, 7 departman var. Ajan kimlikleri ve görevleri: `office/lib/roster.js`. API ve örnekler: `office/README.md`.
+- Ofise yazmak için: `POST https://socialp-office.vercel.app/api/write`, okumak için `GET /api/state`.
+  Yetki başlığı `Authorization: Bearer <ofis şifresi>`. Bulut oturumlarında bu başlığı ağ proxy'si ekler (Crome ortamında `socialp-office.vercel.app` için kayıtlı); şifreyi asla dosyaya, commit'e ya da sohbete yazma. 401 alırsan kullanıcıdan `request_credential` ile bu host için şifreyi kaydetmesini iste.
+
+Her sohbette uyulacak kurallar:
+1. Anlamlı bir iş bittiğinde (post, video, kurgu, site güncellemesi, tasarım) ofise `activity.add` yaz: doğru ajan kimliği, kısa başlık, proje, link ve bu sohbetin adresi (`session`: `https://claude.ai/code/<session_id>`, `get_session` ile bulunur). Böylece kullanıcı sitede o işe geri bildirim yazınca not bu sohbete gelir.
+2. Kullanıcı "ofise rapor ver", "haftalık rapor", "Instagram/TikTok haftalık analiz" derse: veriyi topla (Instagram/TikTok için vidIQ araçları, siteler için Vercel, iş geçmişi için `/api/state`), `report.add` ile ofise yaz (`period`: gunluk | haftalik | aylik | ozel, `scope`: genel | instagram | tiktok | web | reklam). Platform verisini ayrıca `metrics.set` ile güncelle. Uydurma sayı yazma; veri yoksa raporda açıkça söyle.
+3. Kullanıcı "ofisi kontrol et" derse ya da bu sohbete ofisten bir not iletilirse: `/api/state` içindeki `inbox` mesajlarını oku; işi yap, `inbox.update` ile durumu (`yapiliyor`, `tamam`) ve kısa cevabı (`reply`) yaz.
+4. Bir web projesi yayına alınınca ya da durumu değişince `project.upsert` ile Projeler listesini güncelle.
+
+Zamanlanmış görevler (Crome ortamında, her çalışmada yeni oturum):
+- "Ofis günlük brifing": her gün 07:42 İstanbul, günlük brifingi yazar; pazartesi haftalık raporu da yazar.
+- "Ofis postacısı (bilgisayara)": 08:07'den 23:07'ye saatte bir, kurucunun sitede yazdığı yeni notları kullanıcının bilgisayarındaki Remote Control oturumuna (environment_kind "bridge") iletir; bilgisayar bağlı değilse ilgili bulut sohbetine iletir ya da yeni bulut oturumu açar. Bilgisayara mesaj gönderme izni olan tek sohbet: https://claude.ai/code/session_012ctgfRFSRiuCX7mqxRb6vJ
+- Ofis her girişte şifre ister (oturum çerezi tarayıcı kapanınca biter, en fazla 12 saat).
