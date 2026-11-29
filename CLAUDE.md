@@ -18,10 +18,10 @@
 ## Socialp Media Web Design Office (kullanıcının sanal ofisi)
 Kullanıcı "ofis", "Socialp ofis", "Soci Alp Medya Web Design ofis", "Socialp Media Web Design Office" dediğinde bu ofisi kastediyor.
 
-- Adres: https://socialp-office.vercel.app (şifreli, sadece kurucu girer). Kod: `office/`. Vercel projesi: `socialp-office`.
+- Adres: https://socialp-office.vercel.app (şifre yok, kurucunun kararı). Kod: `office/`. Vercel projesi: `socialp-office`.
 - Ofiste 24 ajan, 7 departman var. Ajan kimlikleri ve görevleri: `office/lib/roster.js`. API ve örnekler: `office/README.md`.
 - Ofise yazmak için: `POST https://socialp-office.vercel.app/api/write`, okumak için `GET /api/state`.
-  Yetki başlığı `Authorization: Bearer <ofis şifresi>`. Bulut oturumlarında bu başlığı ağ proxy'si ekler (Crome ortamında `socialp-office.vercel.app` için kayıtlı); şifreyi asla dosyaya, commit'e ya da sohbete yazma. 401 alırsan kullanıcıdan `request_credential` ile bu host için şifreyi kaydetmesini iste.
+  Şifre ya da yetki başlığı gerekmez; her sohbet (bulut ya da kullanıcının bilgisayarı) doğrudan yazar.
 
 Her sohbette uyulacak kurallar:
 1. Anlamlı bir iş bittiğinde (post, video, kurgu, site güncellemesi, tasarım) ofise `activity.add` yaz: doğru ajan kimliği, kısa başlık, proje, link ve bu sohbetin adresi (`session`: `https://claude.ai/code/<session_id>`, `get_session` ile bulunur). Böylece kullanıcı sitede o işe geri bildirim yazınca not bu sohbete gelir.
@@ -32,4 +32,4 @@ Her sohbette uyulacak kurallar:
 Zamanlanmış görevler (Crome ortamında, her çalışmada yeni oturum):
 - "Ofis günlük brifing": her gün 07:42 İstanbul, günlük brifingi yazar; pazartesi haftalık raporu da yazar.
 - "Ofis postacısı (bilgisayara)": 08:07'den 23:07'ye saatte bir, kurucunun sitede yazdığı yeni notları kullanıcının bilgisayarındaki Remote Control oturumuna (environment_kind "bridge") iletir; bilgisayar bağlı değilse ilgili bulut sohbetine iletir ya da yeni bulut oturumu açar. Bilgisayara mesaj gönderme izni olan tek sohbet: https://claude.ai/code/session_012ctgfRFSRiuCX7mqxRb6vJ
-- Ofis her girişte şifre ister (oturum çerezi tarayıcı kapanınca biter, en fazla 12 saat).
+- Ofiste şifre yok: giriş ekranında "Ofise git" yeter.

@@ -1,34 +1,32 @@
 # Socialp Media Web Design Office
 
-Kurucuya özel sanal ofis: gece şehrinde Socialp kulesi, şifreli giriş, kuleye uçuş, maket ofiste 24 ajan.
+Kurucunun sanal ofisi: gece şehrinde Socialp kulesi, "Ofise git", kuleye uçuş, maket ofiste 24 ajan.
 Panelde günlük brifing, raporlar, mesajlar, akış ve projeler.
 
 - Canlı adres: https://socialp-office.vercel.app
 - Vercel projesi: `socialp-office` (kök dizin `office/`, framework yok, `api/` Node fonksiyonları)
 - Veri: Vercel Blob (private) içinde tek JSON belge, `office/db.json`
-- Ortam değişkenleri: `OFFICE_PASSWORD` (ilk giriş şifresi), `OFFICE_SECRET` (çerez imzası), `BLOB_READ_WRITE_TOKEN` (Blob bağlantısı), isteğe bağlı `OFFICE_AGENT_TOKEN`
-- Şifre: kurucu ofiste kendi kartından (Kurucu) değiştirir. Yeni şifre `office/auth.json` blob'unda scrypt özeti olarak durur ve `OFFICE_PASSWORD`'ün yerine geçer.
+- Ortam değişkenleri: `OFFICE_SECRET` (çerez imzası), `BLOB_READ_WRITE_TOKEN` (Blob bağlantısı)
+- Şifre yok (kurucunun kararı). Adresi bilen herkes ofisi okuyup yazabilir.
 
 ## Yayına alma
 
 Vercel MCP ile: `create_deployment`, proje `socialp-office`, `target: production`,
 `gitSource: { type: "github", org: "aviorluxuryshop-ship-it", repo: "socialp-media69", ref: "<dal>" }`,
 `projectSettings: { framework: null, rootDirectory: "office" }`.
-Şifre ofisin içinden değiştirilir (Kurucu kartı). Değişince Claude ortamındaki `socialp-office.vercel.app` ağ sırrını da aynı şifreyle güncelle.
 
 ## API
 
-Tüm istekler JSON. Kimlik:
-- Tarayıcı: `/api/login` ile alınan çerez (kurucu).
-- Claude sohbetleri: `Authorization: Bearer <ofis şifresi>` (ajan). Bulut oturumlarında bu başlığı ağ proxy'si ekler.
+Tüm istekler JSON. Kimlik başlığı gerekmez:
+- Tarayıcı: "Ofise git" `/api/login` ile çerez alır (kurucu).
+- Çerezsiz her istek ajan sayılır (Claude sohbetleri, bilgisayardaki oturum).
 
 | Yol | Yöntem | İş |
 |---|---|---|
-| `/api/login` | POST `{ password }` | Giriş, çerez verir |
+| `/api/login` | POST `{}` | Kurucu çerezi verir |
 | `/api/login` | DELETE | Çıkış |
 | `/api/state` | GET | Tüm ofis verisi `{ who, db }` |
-| `/api/whoami` | GET | Kimlik başlığı geldi mi, hangi biçimde (değeri göstermez) |
-| `/api/password` | POST `{ current, next }` | Kurucu şifreyi değiştirir |
+| `/api/whoami` | GET | Kim sayıldığını söyler |
 | `/api/write` | POST `{ op, data }` ya da `{ ops: [{ op, data }] }` | Yazma |
 
 ### İşlemler (`op`)
@@ -57,7 +55,7 @@ curl -s -X POST https://socialp-office.vercel.app/api/write \
   -d '{"op":"activity.add","data":{"agent":"editor","title":"Melopee reels kurgusu bitti","project":"melopee-nail-studio","session":"https://claude.ai/code/session_..."}}'
 ```
 
-(Bulut oturumunda `Authorization` başlığını proxy ekler; başka yerde başlığı kendin ekle, şifreyi dosyaya yazma.)
+(Şifre ya da başlık gerekmez.)
 
 ## Ajanlar
 

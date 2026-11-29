@@ -1160,6 +1160,19 @@ function buildOffice(markImg, renderer) {
     }
     replies.forEach((r, i) => setTimeout(() => say(r.agent, r.text), REDUCED ? 0 : 500 + i * 650));
   }
+  // Turn one agent toward another for a while (small talk between desks).
+  function turnTo(id, otherId, seconds) {
+    const n = agentNodes[id];
+    const o = agentNodes[otherId];
+    if (!n || !o) return;
+    const p = new THREE.Vector3();
+    o.group.localToWorld(p.set(0, 1.4, 0.72));
+    const local = n.group.worldToLocal(p);
+    n.lookYaw = Math.atan2(-local.x, -(local.z - 0.72));
+    n.lookUntil = clockT + seconds;
+  }
+  const isGreeting = () => clockT < greetUntil;
+
   function say(agentId, text, ms = 4800) {
     const n = agentNodes[agentId];
     if (!n) return;
@@ -1198,7 +1211,8 @@ function buildOffice(markImg, renderer) {
       n.figure.rotation.x = -0.06 + lean;
       if (n.human) continue;
       // turn toward the founder while greeting, back to the screen afterwards
-      const targetYaw = greeting ? n.yaw : 0;
+      const talking = n.lookUntil && t < n.lookUntil;
+      const targetYaw = greeting ? n.yaw : talking ? n.lookYaw : 0;
       n.figure.rotation.y += (targetYaw - n.figure.rotation.y) * Math.min(1, dt * 5);
       const waving = greeting && t > greetUntil - 5.5 + (n.waveDelay || 0) && t < greetUntil - 1.2;
       if (waving) {
@@ -1212,7 +1226,7 @@ function buildOffice(markImg, renderer) {
   }
 
   const center = new THREE.Vector3(0, 0, 2);
-  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say };
+  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, isGreeting };
 }
 
 // ---------------------------------------------------------------- world
@@ -1501,7 +1515,57 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
 
   const debug = () => ({ pos: camera.position.toArray().map((v) => +v.toFixed(1)), target: controls.target.toArray().map((v) => +v.toFixed(1)) });
 
-  const greet = (replies) => office.greet(replies);
+  // A greeting brings the camera in close to the floor, then back where it was.
+  let greetReturn = null;
+  function greet(replies) {
+    office.greet(replies);
+    if (REDUCED || active !== 'office') return;
+    const saved = greetReturn ? greetReturn.saved : { pos: camera.position.clone(), target: controls.target.clone() };
+    clearTimeout(greetReturn && greetReturn.timer);
+    const dir = saved.pos.clone().sub(saved.target);
+    dir.setLength(Math.min(dir.length(), 44));
+    const tgt = new THREE.Vector3(0, 0, 0);
+    gsap.to(controls.target, { x: tgt.x, y: 0, z: tgt.z, duration: 1.3, ease: 'power3.inOut' });
+    gsap.to(camera.position, { x: tgt.x + dir.x, y: dir.y, z: tgt.z + dir.z, duration: 1.3, ease: 'power3.inOut' });
+    const timer = setTimeout(() => {
+      gsap.to(controls.target, { x: saved.target.x, y: 0, z: saved.target.z, duration: 1.4, ease: 'power3.inOut' });
+      gsap.to(camera.position, { x: saved.pos.x, y: saved.pos.y, z: saved.pos.z, duration: 1.4, ease: 'power3.inOut' });
+      greetReturn = null;
+    }, 6000);
+    greetReturn = { saved, timer };
+  }
+
+  // Office small talk: now and then two colleagues in the same room turn to
+  // each other and exchange a line or two. Only on screen, never saved.
+  const SMALL_TALK = {
+    icerik: [['Bu kancayı ilk saniyeye mi alalım?', 'Evet, ilk karede okunsun.'], ['Referans videonun ritmi çok iyi.', 'Aynı geçişi bizim çekime uyarlarım.'], ['Caption kısa mı olsun?', 'İki satır yeter, soru ile bitsin.']],
+    kurgu: [['Bu geçişi bir kare kısaltalım mı?', 'Olur, müzikle de oturur.'], ['Renk biraz soğuk kaldı.', 'Ten tonunu ısıtıyorum.'], ['Whoosh buraya gelsin mi?', 'Kesmeden yarım saniye önce.']],
+    tasarim: [['Kapakta yazı fazla mı?', 'Üç kelimeye indirelim.'], ['Karusel 7 slayt olsun mu?', '5 yeter, son slayt çağrı.'], ['Bu görseli marka tonuna çekelim.', 'Siyah beyaz, tek kırmızı vurgu.']],
+    sosyal: [['Bu hafta en iyi saat 21:00 çıktı.', 'Reels’i o saate alıyorum.'], ['Yorumlara cevap taslakları hazır.', 'Ben bir göz atayım.'], ['Yeni bir trend ses var.', 'Konuşmasız reels’e çok uyar.']],
+    web: [['Mobil menü biraz sıkışık.', 'Boşluğu 8 piksel açıyorum.'], ['Siteler ayakta mı?', 'Hepsi 200 dönüyor, biri hariç.'], ['Şablon galerisinden referans buldum.', 'Hero bölümüne uyarlayalım.']],
+    satis: [['Teklif PDF’i hazır.', 'Fiyat tablosunu ben kontrol ederim.'], ['Reklam bütçesi bu hafta yetti mi?', 'Yarısı kaldı, iyi gidiyor.'], ['Müşteri revize istedi.', 'Not aldım, ekibe iletiyorum.']],
+    gece: [['Sabah özetini hazırlıyorum.', 'Arşivi de toparladım.'], ['Kuyrukta iki iş kaldı.', 'Sabaha biter.']],
+    yonetim: [['Bugünün brifingi panelde.', 'Teşekkürler.']],
+  };
+  let chatterTimer = null;
+  function chatter() {
+    chatterTimer = setTimeout(chatter, 18000 + Math.random() * 27000);
+    if (active !== 'office' || document.hidden || office.isGreeting() || REDUCED) return;
+    const byDept = {};
+    for (const a of AGENTS) if (!a.human) (byDept[a.dept] = byDept[a.dept] || []).push(a.id);
+    const depts = Object.keys(SMALL_TALK).filter((d) => (byDept[d] || []).length >= 2);
+    const dept = depts[Math.floor(Math.random() * depts.length)];
+    const people = byDept[dept];
+    const a = people[Math.floor(Math.random() * people.length)];
+    let b = a;
+    while (b === a) b = people[Math.floor(Math.random() * people.length)];
+    const lines = SMALL_TALK[dept][Math.floor(Math.random() * SMALL_TALK[dept].length)];
+    office.turnTo(a, b, 7);
+    office.turnTo(b, a, 7);
+    office.say(a, lines[0], 3800);
+    setTimeout(() => office.say(b, lines[1], 3800), 2200);
+  }
+  chatterTimer = setTimeout(chatter, 9000);
   const say = (id, text) => office.say(id, text);
 
   return { debug, greet, say, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
