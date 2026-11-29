@@ -26,6 +26,7 @@ Kullanıcı "ofis", "Socialp ofis", "Soci Alp Medya Web Design ofis", "Socialp M
 Her sohbette uyulacak kurallar:
 1. Anlamlı bir iş bittiğinde (post, video, kurgu, site güncellemesi, tasarım) ofise `activity.add` yaz: doğru ajan kimliği, kısa başlık, proje, link ve bu sohbetin adresi (`session`: `https://claude.ai/code/<session_id>`, `get_session` ile bulunur). Böylece kullanıcı sitede o işe geri bildirim yazınca not bu sohbete gelir.
 2. Kullanıcı "ofise rapor ver", "haftalık rapor", "Instagram/TikTok haftalık analiz" derse: veriyi topla (Instagram/TikTok için vidIQ araçları, siteler için Vercel, iş geçmişi için `/api/state`), `report.add` ile ofise yaz (`period`: gunluk | haftalik | aylik | ozel, `scope`: genel | instagram | tiktok | web | reklam). Platform verisini ayrıca `metrics.set` ile güncelle. Uydurma sayı yazma; veri yoksa raporda açıkça söyle.
+5. Bir işte video, görsel ya da site teslim edildiyse işe teslimat ekle: dosya için `https://socialp-office.vercel.app/tools/office_upload.py --job <msg id> --agent <ajan> dosya.mp4`, site için `--site <url>` (ya da `inbox.update` içinde `deliverables`). Kurucu İşler'de işe tıklayınca videoyu, siteyi, görseli orada görür.
 3. Kullanıcı "ofisi kontrol et" derse ya da bu sohbete ofisten bir not iletilirse: `/api/state` içindeki `inbox` mesajlarını oku; işi yap, `inbox.update` ile durumu (`yapiliyor`, `tamam`) ve kısa cevabı (`reply`) yaz.
 4. Bir web projesi yayına alınınca ya da durumu değişince `project.upsert` ile Projeler listesini güncelle.
 

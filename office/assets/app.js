@@ -310,35 +310,132 @@ function viewReports() {
 }
 
 // Work given to the office. Each row says whether it is done; tapping it opens
-// the chat where the work is being done.
-function viewInbox() {
+// the task: its steps, replies and deliverables (videos, sites, images).
+const KIND = { video: 'Video', image: 'Görsel', site: 'Site', file: 'Dosya', link: 'Bağlantı' };
+const KIND_PLURAL = { video: 'video', image: 'görsel', site: 'site', file: 'dosya', link: 'bağlantı' };
+const fileUrl = (u) => (/^\/api\/file\?id=file_[a-z0-9]+$/.test(String(u || '')) ? String(u) : safeUrl(u));
+const foldTr = (x) => String(x || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+
+function taskHaystack(m) {
+  return foldTr([
+    m.text, m.project, agentName(m.agent), ...(m.agents || []).map(agentName),
+    ...(m.replies || []).map((r) => r.text), ...(m.steps || []).map((st) => st.note),
+    ...(m.deliverables || []).map((d) => `${d.title} ${KIND[d.type]} ${d.url}`),
+  ].filter(Boolean).join(' \n '));
+}
+
+function highlight(text, q) {
+  const safe = esc(text);
+  if (!q) return safe;
+  // Mark matches on the folded text, mapped back to the original characters.
+  const src = String(text || '');
+  const folded = foldTr(src);
+  if (folded.length !== src.length) return safe;
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const j = folded.indexOf(q, i);
+    if (j < 0) break;
+    out.push(esc(src.slice(i, j)), '<mark>', esc(src.slice(j, j + q.length)), '</mark>');
+    i = j + q.length;
+  }
+  if (!out.length) return safe;
+  out.push(esc(src.slice(i)));
+  return out.join('');
+}
+
+function deliverableSummary(m) {
+  const counts = {};
+  for (const d of m.deliverables || []) counts[d.type] = (counts[d.type] || 0) + 1;
+  return Object.entries(counts).map(([k, n]) => `<span class="dl-chip dl-${esc(k)}">${n} ${esc(KIND_PLURAL[k] || k)}</span>`).join('');
+}
+
+function taskRows() {
   const db = state.db;
-  const items = db.inbox.filter((m) => m.status !== 'arsiv');
+  const q = foldTr(state.taskQuery || '').trim();
+  const kind = state.taskKind || 'all';
+  let items = db.inbox.filter((m) => m.status !== 'arsiv');
+  if (kind !== 'all') items = items.filter((m) => (m.deliverables || []).some((d) => d.type === kind));
+  let matched = items;
+  let rest = [];
+  if (q) {
+    const words = q.split(/\s+/).filter(Boolean);
+    const scored = items.map((m) => {
+      const hay = taskHaystack(m);
+      const hits = words.filter((w) => hay.includes(w)).length;
+      const inTitle = words.filter((w) => foldTr(m.text).includes(w)).length;
+      return { m, score: hits * 10 + inTitle * 3 };
+    });
+    matched = scored.filter((x) => x.score > 0).sort((x, y) => y.score - x.score).map((x) => x.m);
+    rest = scored.filter((x) => x.score === 0).map((x) => x.m);
+  }
+  const row = (m, dim) => {
+    const done = m.status === 'tamam';
+    const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+    const last = (m.replies || []).slice(-1)[0];
+    return `<li class="row task is-link${dim ? ' is-dim' : ''}" data-task="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.text)}: ayrıntılar">
+      ${avatar(m.agent)}
+      <div>
+        <p class="row-title">${highlight(m.text, q)}</p>
+        <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
+        <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}${deliverableSummary(m)}</p>
+        ${last ? `<p class="row-detail task-last">${esc(agentName(last.agent))}: ${highlight(last.text.slice(0, 140), q)}</p>` : ''}
+      </div>
+      <span class="row-time">${esc(ago(m.at))}</span>
+    </li>`;
+  };
+  if (!items.length) return `<p class="v-empty">${kind !== 'all' ? `${esc(KIND[kind])} teslim edilmiş iş yok.` : 'Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.'}</p>`;
+  return `${q ? `<p class="v-sub task-count">${matched.length ? `${matched.length} işte geçiyor` : 'Hiçbir işte geçmiyor'}</p>` : ''}
+    <ul class="list">${matched.map((m) => row(m, false)).join('')}${rest.map((m) => row(m, true)).join('')}</ul>`;
+}
+
+function deliverableHtml(d) {
+  const url = fileUrl(d.url);
+  if (!url) return '';
+  const title = d.title ? `<p class="dl-title">${esc(d.title)}</p>` : '';
+  const by = `<p class="dl-by">${esc(KIND[d.type] || 'Teslimat')}, ${esc(agentName(d.agent))}, ${esc(ago(d.at))}</p>`;
+  if (d.type === 'video') return `<figure class="dl dl-video"><video controls playsinline preload="metadata" src="${esc(url)}"${safeUrl(d.poster) ? ` poster="${esc(d.poster)}"` : ''}></video><figcaption>${title}${by}</figcaption></figure>`;
+  if (d.type === 'image') return `<figure class="dl dl-image"><a href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(url)}" alt="${esc(d.title || 'Görsel')}"></a><figcaption>${title}${by}</figcaption></figure>`;
+  if (d.type === 'site') return `<figure class="dl dl-site"><div class="dl-frame"><iframe loading="lazy" src="${esc(url)}" title="${esc(d.title || 'Site önizlemesi')}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe></div><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Siteyi aç</a></figcaption></figure>`;
+  return `<figure class="dl dl-file"><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Aç</a></figcaption></figure>`;
+}
+
+function viewTask(m) {
+  const session = safeUrl(m.session);
+  const done = m.status === 'tamam';
+  const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+  const dls = m.deliverables || [];
+  return `
+    <button class="back" type="button" data-task-back>← İşler</button>
+    <h2 class="v-title task-title">${esc(m.text)}</h2>
+    <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
+    <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
+    ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
+    <p class="card-sec">Teslim edilenler</p>
+    ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="v-empty">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
+    ${(m.replies || []).length ? `<p class="card-sec">Cevaplar</p>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
+    <div class="row-actions">
+      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbete git</a>` : ''}
+      ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
+      <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
+    </div>
+  `;
+}
+
+function viewInbox() {
+  const open = state.openTask && state.db.inbox.find((m) => m.id === state.openTask);
+  if (open) return viewTask(open);
+  const kinds = [['all', 'Tümü'], ['video', 'Video'], ['site', 'Site'], ['image', 'Görsel']];
+  const k = state.taskKind || 'all';
   return `
     <h2 class="v-title">İşler</h2>
-    <p class="v-sub">Verdiğin işler. Satıra dokununca işi yapan sohbet açılır.</p>
-    ${items.length ? `<ul class="list">${items.map((m) => {
-      const session = safeUrl(m.session);
-      const done = m.status === 'tamam';
-      const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
-      const last = (m.replies || []).slice(-1)[0];
-      return `<li class="row task${session ? ' is-link' : ''}" ${session ? `data-href="${esc(session)}" tabindex="0" role="link" aria-label="${esc(m.text)}: sohbete git"` : ''}>
-        ${avatar(m.agent)}
-        <div>
-          <p class="row-title">${esc(m.text)}</p>
-          <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
-          ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
-          <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
-          ${last ? `<p class="reply"><span class="reply-who">${esc(agentName(last.agent))}, ${esc(ago(last.at))}</span>${esc(last.text)}</p>` : ''}
-          ${!session ? '<p class="row-meta">Sohbet henüz açılmadı; postacı bir sonraki turda açacak.</p>' : ''}
-          <div class="row-actions">
-            ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
-            <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
-          </div>
-        </div>
-        <span class="row-time">${esc(ago(m.at))}</span>
-      </li>`;
-    }).join('')}</ul>` : `<p class="v-empty">Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.</p>`}
+    <p class="v-sub">Verdiğin işler. Bir işe dokununca videoları, siteleri ve görselleri açılır.</p>
+    <div class="task-search">
+      <label class="sr-only" for="task-q">İşlerde ara</label>
+      <input id="task-q" type="search" autocomplete="off" placeholder="Ara: video, site adı, müşteri..." value="${esc(state.taskQuery || '')}">
+    </div>
+    <div class="filters" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="filter" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
+    <div id="task-list">${taskRows()}</div>
   `;
 }
 
@@ -418,10 +515,18 @@ function viewProjects() {
 
 const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
 
+let lastViewHtml = '';
 function renderView() {
   if (!state.db) return;
   const view = $('#view');
-  view.innerHTML = VIEWS[state.view]();
+  const html = VIEWS[state.view]();
+  // Polling re-renders every 30 s: skip when nothing changed, so a playing video
+  // or a half-typed search is not thrown away.
+  if (html === lastViewHtml && view.childElementCount) { updateBadge(); return; }
+  const active = document.activeElement && document.activeElement.id === 'task-q' ? document.activeElement.selectionStart : null;
+  lastViewHtml = html;
+  view.innerHTML = html;
+  if (active !== null) { const q = $('#task-q'); if (q) { q.focus(); q.setSelectionRange(active, active); } }
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
   updateBadge();
@@ -675,6 +780,7 @@ function bind() {
     if (!t) return;
     state.view = t.dataset.view;
     state.openReport = null;
+    state.openTask = null;
     if (state.view === 'inbox') store.set('office.inboxSeen', String(Date.now()));
     renderView();
     if (state.view === 'chat') scrollChat();
@@ -708,10 +814,24 @@ function bind() {
     if (again) again.focus();
   });
   // A task row opens the chat where the work is done.
-  const openTask = (row) => { const href = row && row.dataset.href; if (href) window.open(href, '_blank', 'noopener'); };
+  const openTask = (row) => {
+    if (!row || !row.dataset.task) return;
+    state.taskListScroll = $('#view').scrollTop;
+    state.openTask = row.dataset.task;
+    renderView();
+    $('#view').scrollTop = 0;
+  };
   $('#view').addEventListener('keydown', (e) => {
     const row = e.target.closest('.task.is-link');
     if (row && (e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); openTask(row); }
+  });
+  // Live search: only the list is redrawn, the field keeps focus.
+  $('#view').addEventListener('input', (e) => {
+    if (e.target.id !== 'task-q') return;
+    state.taskQuery = e.target.value;
+    const list = $('#task-list');
+    if (list) list.innerHTML = taskRows();
+    lastViewHtml = '';
   });
 
   // Panel content actions
@@ -721,6 +841,8 @@ function bind() {
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
+    if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
+    if (t.hasAttribute('data-task-back')) { state.openTask = null; renderView(); $('#view').scrollTop = state.taskListScroll || 0; return; }
     if (t.dataset.openReport) { state.view = 'reports'; state.openReport = t.dataset.openReport; renderView(); $('#view').scrollTop = 0; return; }
     if (t.hasAttribute('data-back')) { state.openReport = null; renderView(); return; }
     if (t.dataset.inbox) {

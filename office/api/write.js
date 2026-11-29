@@ -14,6 +14,17 @@ function touchAgent(db, id, status, note, at) {
   db.agents[id] = { status, note: clip(note, 160) || '', at };
 }
 
+// A deliverable shown on a task: a video, image, site or file. `url` is an
+// https address or an uploaded file (/api/file?id=file_...).
+const DELIVERABLE_TYPES = new Set(['video', 'image', 'site', 'file', 'link']);
+function deliverable(x, at, from) {
+  if (!x || typeof x !== 'object') return null;
+  const url = String(x.url || (x.file ? `/api/file?id=${x.file}` : ''));
+  if (!/^https?:\/\//i.test(url) && !/^\/api\/file\?id=file_[a-z0-9]+$/.test(url)) return null;
+  const type = DELIVERABLE_TYPES.has(x.type) ? x.type : 'link';
+  return { type, url: clip(url, 500), title: clip(x.title, 160) || '', poster: clip(x.poster, 500), agent: agentId(x.agent || from), at };
+}
+
 function findRef(db, ref) {
   if (!ref || !ref.id) return null;
   const pool = ref.type === 'report' ? db.reports : ref.type === 'project' ? db.projects : db.activity;
@@ -166,6 +177,14 @@ const OPS = {
           else if (m.status === 'yeni' || m.status === 'iletildi') m.status = 'yapiliyor';
         }
       }
+      const list = Array.isArray(d.deliverables) ? d.deliverables : d.deliverable ? [d.deliverable] : [];
+      for (const x of list.slice(0, 20)) {
+        const item = deliverable(x, at, d.from || m.agent);
+        if (!item) continue;
+        m.deliverables = m.deliverables || [];
+        if (!m.deliverables.some((y) => y.url === item.url)) m.deliverables.push(item);
+      }
+      if (m.deliverables && m.deliverables.length > 40) m.deliverables.splice(0, m.deliverables.length - 40);
       if (d.session) m.session = clip(d.session, 300);
       if (d.agent && AGENT_BY_ID[d.agent]) m.agent = d.agent;
       if (d.reply) {
