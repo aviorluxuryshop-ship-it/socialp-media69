@@ -1,5 +1,5 @@
-// Shared server helpers: auth (one password for the founder, one bearer token for
-// agents in other chats) and the office database, a single private JSON blob.
+// Shared server helpers: auth (the founder's passkey session cookie) and the office
+// database, a single private JSON blob.
 import crypto from 'node:crypto';
 import { get, head, put } from '@vercel/blob';
 
@@ -18,52 +18,13 @@ function secret() {
   return s;
 }
 
-// The password the founder sets inside the office lives as a scrypt hash in its
-// own private blob (never in db.json, which /api/state returns). Until one is set,
-// OFFICE_PASSWORD from the Vercel environment is the password.
-const AUTH_PATH = 'office/auth.json';
-let authCache = { at: 0, value: undefined };
-
-async function storedAuth() {
-  if (authCache.value !== undefined && Date.now() - authCache.at < 30000) return authCache.value;
-  let value = null;
-  try {
-    const r = await get(AUTH_PATH, { access: 'private', useCache: false });
-    if (r && r.statusCode === 200) value = JSON.parse(await new Response(r.stream).text());
-  } catch {
-    value = null;
-  }
-  authCache = { at: Date.now(), value };
-  return value;
-}
-
-const scrypt = (pw, salt) => new Promise((resolve, reject) =>
-  crypto.scrypt(String(pw), salt, 32, (err, key) => (err ? reject(err) : resolve(key.toString('base64url')))));
-
-export async function checkPassword(input) {
-  if (typeof input !== 'string' || !input) return false;
-  const auth = await storedAuth();
-  if (auth && auth.hash && auth.salt) return safeEqual(await scrypt(input, auth.salt), auth.hash);
-  const pw = process.env.OFFICE_PASSWORD;
-  return Boolean(pw) && safeEqual(input, pw);
-}
-
-export async function setPassword(next) {
-  const salt = crypto.randomBytes(16).toString('base64url');
-  const value = { salt, hash: await scrypt(next, salt), at: new Date().toISOString() };
-  await put(AUTH_PATH, JSON.stringify(value), {
-    access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
-  });
-  authCache = { at: Date.now(), value };
-}
-
 function sign(exp) {
   return crypto.createHmac('sha256', secret()).update(`office:${exp}`).digest('base64url');
 }
 
 export function sessionCookie() {
   // A browser-session cookie (no Max-Age): closing the browser ends it, and the
-  // page asks for the password on every visit anyway. Hard limit: 12 hours.
+  // page asks for the passkey on every visit anyway. Hard limit: 12 hours.
   const exp = Date.now() + SESSION_HOURS * 3600e3;
   const value = `${exp}.${sign(exp)}`;
   return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict`;
@@ -71,16 +32,16 @@ export function sessionCookie() {
 
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
-function readCookie(req) {
+export function readCookie(req, name = COOKIE) {
   const raw = req.headers.cookie || '';
   for (const part of raw.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === COOKIE) return v.join('=');
+    if (k === name) return v.join('=');
   }
   return '';
 }
 
-// Returns 'founder' (browser session cookie) or 'agent' (anything else).
+// Returns 'founder' (a valid session cookie, issued only after a passkey check) or null.
 export async function whoIs(req) {
   const c = readCookie(req);
   const [exp, sig] = c.split('.');
@@ -91,9 +52,57 @@ export async function whoIs(req) {
       return null;
     }
   }
-  // No password any more (the founder's choice): anyone without a founder cookie
-  // is treated as an agent, so Claude chats on any machine can write directly.
-  return 'agent';
+  return null;
+}
+
+// --- Passkeys (WebAuthn) ---------------------------------------------------
+// The relying party is the production host; passkeys are bound to it.
+export const RP_ID = process.env.OFFICE_RP_ID || 'socialp-office.vercel.app';
+export const ORIGIN = process.env.OFFICE_ORIGIN || `https://${RP_ID}`;
+
+// The challenge rides in a short-lived signed cookie, so no store is needed for it.
+const CHALLENGE_COOKIE = 'office_challenge';
+
+export function challengeCookie(kind, challenge) {
+  const exp = Date.now() + 5 * 60e3;
+  const body = `${kind}.${exp}.${challenge}`;
+  const sig = crypto.createHmac('sha256', secret()).update(`challenge:${body}`).digest('base64url');
+  return `${CHALLENGE_COOKIE}=${body}.${sig}; Path=/api/passkey; HttpOnly; Secure; SameSite=Strict; Max-Age=300`;
+}
+
+export const clearChallengeCookie = () => `${CHALLENGE_COOKIE}=; Path=/api/passkey; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
+
+export function readChallenge(req, kind) {
+  const parts = readCookie(req, CHALLENGE_COOKIE).split('.');
+  if (parts.length !== 4) return null;
+  const [k, exp, challenge, sig] = parts;
+  if (k !== kind || !(Number(exp) > Date.now())) return null;
+  const want = crypto.createHmac('sha256', secret()).update(`challenge:${k}.${exp}.${challenge}`).digest('base64url');
+  return safeEqual(sig, want) ? challenge : null;
+}
+
+export const safeEqualStr = (a, b) => safeEqual(a, b);
+
+// Registered passkeys live in their own private blob, never in db.json.
+const PASSKEYS_PATH = 'office/passkeys.json';
+
+export async function loadPasskeys() {
+  try {
+    const r = await get(PASSKEYS_PATH, { access: 'private', useCache: false });
+    if (r && r.statusCode === 200) {
+      const v = JSON.parse(await new Response(r.stream).text());
+      return Array.isArray(v.credentials) ? v : { credentials: [] };
+    }
+  } catch {
+    /* none yet */
+  }
+  return { credentials: [] };
+}
+
+export async function savePasskeys(value) {
+  await put(PASSKEYS_PATH, JSON.stringify(value), {
+    access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
+  });
 }
 
 export function send(res, status, body) {

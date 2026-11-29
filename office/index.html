@@ -17,7 +17,8 @@
     "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/",
-      "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+      "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js",
+      "@simplewebauthn/browser": "https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/esm/index.js"
     }
   }
   </script>
@@ -27,18 +28,32 @@
   <div id="world" class="world" aria-hidden="false"></div>
   <div class="veil" id="veil" aria-hidden="true"></div>
 
-  <!-- Arrival: the city at night, then "Ofise git". -->
+  <!-- Arrival: the city at night, the founder's passkey, then "Ofise git". -->
   <section class="gate" id="gate" aria-labelledby="gate-title">
     <div class="gate-inner">
       <img class="gate-mark" src="/assets/socialp-mark.png" alt="Socialp Media" width="768" height="292">
       <h1 class="gate-title" id="gate-title">Web Design Office</h1>
       <p class="gate-lede" id="gate-lede">Ajanların seni bekliyor.</p>
 
-      <div class="gate-go" id="gate-go">
+      <div class="gate-go" id="gate-login">
+        <button class="btn btn-primary" type="button" id="passkey-btn">Passkey ile gir</button>
+      </div>
+
+      <form class="gate-form" id="setup-form" novalidate hidden>
+        <label class="field-label" for="setup-code">Kurulum kodu</label>
+        <div class="field">
+          <input id="setup-code" name="setup-code" type="password" autocomplete="off" required aria-describedby="gate-error">
+        </div>
+        <button class="btn btn-primary" type="submit" id="setup-btn">Passkey oluştur</button>
+      </form>
+
+      <p class="field-error" id="gate-error" role="alert" aria-live="assertive"></p>
+
+      <div class="gate-go" id="gate-go" hidden>
         <button class="btn btn-primary btn-go" type="button" id="go-btn">Ofise git</button>
       </div>
     </div>
-    <p class="gate-foot">Socialp Media</p>
+    <p class="gate-foot">Sadece kurucu girebilir.</p>
   </section>
 
   <!-- The office interface, shown after the arrival. -->
