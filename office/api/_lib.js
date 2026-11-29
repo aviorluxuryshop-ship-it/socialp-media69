@@ -5,7 +5,7 @@ import { get, head, put } from '@vercel/blob';
 
 const DB_PATH = 'office/db.json';
 const COOKIE = 'office_session';
-const SESSION_DAYS = 30;
+const SESSION_HOURS = 12;
 
 export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200 };
 
@@ -62,12 +62,14 @@ function sign(exp) {
 }
 
 export function sessionCookie() {
-  const exp = Date.now() + SESSION_DAYS * 864e5;
+  // A browser-session cookie (no Max-Age): closing the browser ends it, and the
+  // page asks for the password on every visit anyway. Hard limit: 12 hours.
+  const exp = Date.now() + SESSION_HOURS * 3600e3;
   const value = `${exp}.${sign(exp)}`;
-  return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+  return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict`;
 }
 
-export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
 function readCookie(req) {
   const raw = req.headers.cookie || '';

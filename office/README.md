@@ -63,3 +63,8 @@ curl -s -X POST https://socialp-office.vercel.app/api/write \
 `lib/roster.js`: kurucu, yönetici asistanı; içerik stüdyosu (referans, kanca, senaryo, caption); kurgu odası (editor, ses, renk, kalite);
 tasarım (karusel, kapak, gorsel); sosyal medya (planlayici, istatistik, trend, dm); web stüdyosu (webtasarim, webgelistirici, sitebekcisi);
 satış ve reklam (teklif, musteri, reklam); gece vardiyası (gecevardiyasi, arsivci).
+
+## Kaynaklar
+
+- Kule cephe dokuları: ambientCG.com, Facade001 ve Facade006 (CC0).
+- Duvardaki fotoğraflar: Socialp Media'nın kendi galerisi (`SOCİALP GALERİ`).

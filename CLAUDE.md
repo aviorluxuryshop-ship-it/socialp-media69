@@ -31,4 +31,5 @@ Her sohbette uyulacak kurallar:
 
 Zamanlanmış görevler (Crome ortamında, her çalışmada yeni oturum):
 - "Ofis günlük brifing": her gün 07:42 İstanbul, günlük brifingi yazar; pazartesi haftalık raporu da yazar.
-- "Ofis postacısı": 09:13'ten 23:13'e iki saatte bir, kurucunun sitede yazdığı yeni notları ilgili sohbete iletir ya da yeni oturum açar.
+- "Ofis postacısı (bilgisayara)": 08:07'den 23:07'ye saatte bir, kurucunun sitede yazdığı yeni notları kullanıcının bilgisayarındaki Remote Control oturumuna (environment_kind "bridge") iletir; bilgisayar bağlı değilse ilgili bulut sohbetine iletir ya da yeni bulut oturumu açar. Bilgisayara mesaj gönderme izni olan tek sohbet: https://claude.ai/code/session_012ctgfRFSRiuCX7mqxRb6vJ
+- Ofis her girişte şifre ister (oturum çerezi tarayıcı kapanınca biter, en fazla 12 saat).

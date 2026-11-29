@@ -395,6 +395,9 @@ function updateBadge() {
   const b = $('#inbox-badge');
   b.hidden = !fresh;
   b.textContent = fresh ? String(fresh) : '';
+  const d = $('#dock-badge');
+  d.hidden = !fresh;
+  d.textContent = fresh ? String(fresh) : '';
   b.setAttribute('aria-label', fresh ? `${fresh} yeni cevap` : '');
 }
 
@@ -543,8 +546,26 @@ function syncInsets() {
   if (!world) return;
   const panel = $('#panel');
   const card = $('#card');
-  if (window.innerWidth <= 820) world.setInsets({ right: 0, bottom: 132 });
-  else world.setInsets({ left: card.hidden ? 0 : card.offsetWidth + 28, right: panel.offsetWidth + 28, bottom: 0 });
+  const panelOpen = !panel.classList.contains('is-hidden');
+  if (window.innerWidth <= 820) world.setInsets({ right: 0, bottom: 0 });
+  else world.setInsets({ left: card.hidden ? 0 : card.offsetWidth + 28, right: panelOpen ? panel.offsetWidth + 28 : 0, bottom: 0 });
+}
+
+function setPanel(open) {
+  $('#panel').classList.toggle('is-hidden', !open);
+  $('#hud').classList.toggle('panel-hidden', !open);
+  $('#panel-btn').setAttribute('aria-expanded', String(open));
+  if (open && window.innerWidth <= 820) setCommand(false);
+  syncInsets();
+}
+
+function setCommand(open) {
+  $('#command').hidden = !open;
+  $('#write-btn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    if (window.innerWidth <= 820) setPanel(false);
+    $('#command-input').focus();
+  }
 }
 window.addEventListener('resize', () => { if (document.body.dataset.stage === 'office') syncInsets(); });
 
@@ -568,13 +589,12 @@ async function enterOffice() {
   $('#world').classList.add('is-office');
   $('#gate').hidden = true;
   $('#hud').hidden = false;
-  syncInsets();
+  setPanel(window.innerWidth > 820);
   applyStatuses();
   renderView();
   requestAnimationFrame(() => {
     veil.classList.remove('is-on');
     $('#hud').classList.add('is-in');
-    if (window.innerWidth <= 820) $('#panel').classList.remove('is-open');
   });
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
@@ -635,8 +655,6 @@ function bind() {
     state.openReport = null;
     if (state.view === 'inbox') store.set('office.inboxSeen', String(Date.now()));
     renderView();
-    $('#panel').classList.add('is-open');
-    $('#panel-grip').setAttribute('aria-expanded', 'true');
   });
   $('.tabs').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -647,10 +665,10 @@ function bind() {
     next.focus();
     next.click();
   });
-  $('#panel-grip').addEventListener('click', () => {
-    const open = $('#panel').classList.toggle('is-open');
-    $('#panel-grip').setAttribute('aria-expanded', String(open));
-  });
+  $('#panel-close').addEventListener('click', () => { setPanel(false); $('#panel-btn').focus(); });
+  $('#panel-btn').addEventListener('click', () => setPanel($('#panel').classList.contains('is-hidden')));
+  $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
+  $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
   // Panel content actions
   $('#view').addEventListener('click', async (e) => {
@@ -750,8 +768,10 @@ function bind() {
       state.view = 'inbox';
       store.set('office.inboxSeen', String(Date.now()));
       renderView();
+      setCommand(false);
+    } else {
+      input.focus();
     }
-    input.focus();
   });
   $('#suggest').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -785,20 +805,8 @@ async function boot() {
     console.error(err);
     toast('3D sahne yüklenemedi. Tarayıcın WebGL desteklemiyor olabilir.', 8000);
   }
-  try {
-    const s = await api('/api/session');
-    if (s.signedIn) {
-      const d = await api('/api/state');
-      state.db = d.db;
-      state.known = null;
-      showGo();
-    } else {
-      $('#password').focus();
-    }
-  } catch (err) {
-    $('#login-error').textContent = 'Sunucuya ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.';
-    $('#password').focus();
-  }
+  // The office asks for the password on every visit, signed in or not.
+  $('#password').focus();
   // Seed the "known" set so the first poll does not replay old items.
   if (state.db) {
     state.known = new Set([...state.db.reports.map((r) => r.id), ...state.db.activity.map((a) => a.id), ...state.db.inbox.flatMap((m) => (m.replies || []).map((r) => `${m.id}:${r.at}`))]);

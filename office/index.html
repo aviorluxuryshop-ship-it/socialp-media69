@@ -77,7 +77,9 @@
 
     <!-- Right panel: brief, reports, messages, activity, projects. -->
     <aside class="panel" id="panel" aria-label="Ofis paneli">
-      <button class="panel-grip" type="button" id="panel-grip" aria-label="Paneli aç veya kapat" aria-expanded="true"></button>
+      <button class="panel-close" type="button" id="panel-close" aria-label="Paneli kapat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
       <nav class="tabs" role="tablist" aria-label="Panel bölümleri">
         <button role="tab" class="tab" id="tab-brief" aria-controls="view" aria-selected="true" data-view="brief">Brifing</button>
         <button role="tab" class="tab" id="tab-reports" aria-controls="view" aria-selected="false" data-view="reports">Raporlar</button>
@@ -91,11 +93,23 @@
     <!-- Agent or department card, opened from the floor. -->
     <section class="card" id="card" hidden aria-live="polite"></section>
 
-    <!-- Command bar: write to the office; the note goes to the right agent. -->
-    <form class="command" id="command" autocomplete="off">
+    <!-- Two small buttons at the bottom: write to the office, open the panel. -->
+    <div class="dock" id="dock">
+      <button class="dock-btn" type="button" id="write-btn" aria-expanded="false" aria-controls="command">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>Ofise yaz</span>
+      </button>
+      <button class="dock-btn" type="button" id="panel-btn" aria-expanded="true" aria-controls="panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14 5v14" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span>Panel</span><span class="badge" id="dock-badge" hidden></span>
+      </button>
+    </div>
+
+    <!-- The note form opens from the "Ofise yaz" button. -->
+    <form class="command" id="command" autocomplete="off" hidden>
       <label class="sr-only" for="command-input">Ofise yaz</label>
       <div class="command-row">
-        <input id="command-input" type="text" maxlength="4000" placeholder="Ofise yaz: Instagram haftalık analizini ver">
+        <input id="command-input" type="text" maxlength="4000" placeholder="Örn. Instagram haftalık analizini ver">
         <button class="command-send" type="submit" aria-label="Gönder">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         </button>
