@@ -48,9 +48,10 @@ function readCookie(req) {
 // Agents send OFFICE_AGENT_TOKEN, or the office password itself, as a bearer token;
 // in Claude cloud sessions the network proxy adds that header, the chat never sees it.
 export function whoIs(req) {
-  const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) {
-    const given = auth.slice(7).trim();
+  const auth = String(req.headers.authorization || '').trim();
+  if (auth) {
+    // Accept "Bearer <secret>", "<scheme> <secret>" or the bare secret.
+    const given = auth.includes(' ') ? auth.slice(auth.lastIndexOf(' ') + 1) : auth;
     const token = process.env.OFFICE_AGENT_TOKEN;
     const pw = process.env.OFFICE_PASSWORD;
     if ((token && safeEqual(given, token)) || (pw && safeEqual(given, pw))) return 'agent';
