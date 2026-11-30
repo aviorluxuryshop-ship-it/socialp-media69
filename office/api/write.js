@@ -14,6 +14,32 @@ function touchAgent(db, id, status, note, at) {
   db.agents[id] = { status, note: clip(note, 160) || '', at };
 }
 
+// A deliverable shown on a task: a video, image, site or file. `url` is an
+// https address or an uploaded file (/api/file?id=file_...).
+const DELIVERABLE_TYPES = new Set(['video', 'image', 'site', 'file', 'link']);
+function deliverable(x, at, from) {
+  if (!x || typeof x !== 'object') return null;
+  const url = String(x.url || (x.file ? `/api/file?id=${x.file}` : ''));
+  if (!/^https?:\/\//i.test(url) && !/^\/api\/file\?id=file_[a-z0-9]+$/.test(url)) return null;
+  const type = DELIVERABLE_TYPES.has(x.type) ? x.type : 'link';
+  return { type, url: clip(url, 500), title: clip(x.title, 160) || '', poster: clip(x.poster, 500), agent: agentId(x.agent || from), at };
+}
+
+// Files the founder attaches to a task or a chat line (uploaded via /api/upload).
+function attachments(list, at) {
+  if (!Array.isArray(list)) return undefined;
+  const out = [];
+  for (const x of list.slice(0, 10)) {
+    const item = deliverable({ ...x, type: DELIVERABLE_TYPES.has(x && x.type) ? x.type : 'file' }, at, 'kurucu');
+    if (!item) continue;
+    delete item.agent;
+    item.size = Number(x.size) > 0 ? Math.round(Number(x.size)) : undefined;
+    item.mime = clip(x.mime, 100);
+    out.push(item);
+  }
+  return out.length ? out : undefined;
+}
+
 function findRef(db, ref) {
   if (!ref || !ref.id) return null;
   const pool = ref.type === 'report' ? db.reports : ref.type === 'project' ? db.projects : db.activity;
@@ -119,7 +145,8 @@ const OPS = {
   // A note from the founder. Routed to an agent by keywords unless one is named;
   // if it points at an earlier item, the chat that made that item inherits it.
   'inbox.add'(db, d, at) {
-    const text = clip(d.text, 4000);
+    const files = attachments(d.attachments, at);
+    const text = clip(d.text, 4000) || (files ? 'Ekteki dosyalar' : '');
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
     const ref = d.ref && d.ref.id ? { type: clip(d.ref.type, 20) || 'activity', id: clip(d.ref.id, 60) } : undefined;
     const source = findRef(db, ref);
@@ -139,6 +166,7 @@ const OPS = {
       project: source && source.project ? source.project : clip(d.project, 80),
       agents,
       steps,
+      attachments: files,
       status: 'yeni',
       replies: [],
     };
@@ -153,7 +181,19 @@ const OPS = {
     if (!m) throw new Error('Mesaj bulunamadı.');
     if (d.status && INBOX_STATUSES.has(d.status)) m.status = d.status;
     if (m.status === 'tamam' && m.steps) for (const st of m.steps) st.status = 'tamam';
+    // The founder asks for a change: the task goes back to the queue with the note.
+    if (who === 'founder' && d.revise && String(d.revise).trim()) {
+      m.revisions = m.revisions || [];
+      m.revisions.push({ at, text: clip(d.revise, 2000) });
+      if (m.revisions.length > 20) m.revisions.splice(0, m.revisions.length - 20);
+      m.status = 'yeni';
+      m.result = undefined;
+      if (m.steps) for (const st of m.steps) st.status = 'bekliyor';
+      touchAgent(db, m.agent, 'working', `Düzenleme: ${String(d.revise).slice(0, 70)}`, at);
+    }
     if (who === 'agent') {
+      // A short answer shown at the top of a finished task.
+      if (d.result) m.result = clip(d.result, 400);
       // A team step: { agent, status: bekliyor | yapiliyor | tamam, note }
       if (d.step && m.steps) {
         const st = m.steps.find((x) => x.agent === d.step.agent);
@@ -166,6 +206,14 @@ const OPS = {
           else if (m.status === 'yeni' || m.status === 'iletildi') m.status = 'yapiliyor';
         }
       }
+      const list = Array.isArray(d.deliverables) ? d.deliverables : d.deliverable ? [d.deliverable] : [];
+      for (const x of list.slice(0, 20)) {
+        const item = deliverable(x, at, d.from || m.agent);
+        if (!item) continue;
+        m.deliverables = m.deliverables || [];
+        if (!m.deliverables.some((y) => y.url === item.url)) m.deliverables.push(item);
+      }
+      if (m.deliverables && m.deliverables.length > 40) m.deliverables.splice(0, m.deliverables.length - 40);
       if (d.session) m.session = clip(d.session, 300);
       if (d.agent && AGENT_BY_ID[d.agent]) m.agent = d.agent;
       if (d.reply) {
@@ -181,14 +229,23 @@ const OPS = {
 
   // Conversation, not work. A greeting from the founder is answered at once by a
   // few agents; any other line waits for the postman to answer it in an agent's voice.
+  // A founder line with files is work: it also opens a task (msg.task) for the postman.
   'chat.add'(db, d, at, who) {
-    const text = clip(d.text, 2000);
+    const files = attachments(d.attachments, at);
+    const text = clip(d.text, 2000) || (files ? 'Ekteki dosyalar' : '');
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
     db.chat = db.chat || [];
     const from = who === 'founder' ? 'kurucu' : agentId(d.agent);
     const to = d.to && AGENT_BY_ID[d.to] ? d.to : undefined;
-    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60) };
+    const msg = { id: newId('chat'), at, from, to, text, replyTo: clip(d.replyTo, 60), attachments: files };
     db.chat.push(msg);
+    if (files && from === 'kurucu') {
+      const task = OPS['inbox.add'](db, { text, agent: to, attachments: d.attachments }, at);
+      msg.task = task.id;
+      msg.answered = true;
+      if (db.chat.length > LIMITS.chat) db.chat.splice(0, db.chat.length - LIMITS.chat);
+      return { message: msg, greeting: null, replies: [], task };
+    }
     const kind = from === 'kurucu' ? greetingKind(text) : null;
     let replies = [];
     if (kind) {

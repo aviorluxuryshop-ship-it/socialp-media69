@@ -398,7 +398,7 @@ function buildOffice(markImg, renderer) {
   const sun = new THREE.DirectionalLight('#fff6ea', 2.4);
   sun.position.set(30, 48, 22);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -34;
   sun.shadow.camera.right = 34;
   sun.shadow.camera.top = 34;
@@ -707,10 +707,8 @@ function buildOffice(markImg, renderer) {
       }
       // Room light, on in the evening and at night (the fitting itself is left out:
       // seen from above it would only hide the desks).
-      const pl = new THREE.PointLight('#ffd7a8', 0, 14, 1.6);
-      pl.position.set(R.cx, 2.4, R.cz);
-      root.add(pl);
-      lamps.push({ light: pl });
+      // (Per-room point lights were dropped for speed: eight lights on every pixel
+      // made the floor expensive. The warm evening light comes from the hemisphere.)
 
       // Department label.
       const dept = DEPT_BY_ID[deptId];
@@ -1136,7 +1134,9 @@ function buildOffice(markImg, renderer) {
     M.wall.color.set(p.wall);
     M.floor.color.set(p.floor);
     scene.environmentIntensity = p.env;
-    for (const l of lamps) l.light.intensity = p.lamp * 6;
+    hemi.intensity = p.hemi + p.lamp * 0.35;
+    hemi.color.set(p.lamp > 0.2 ? '#ffe6c8' : '#ffffff');
+    renderer.shadowMap.needsUpdate = true;
     return p;
   }
 
@@ -1234,12 +1234,18 @@ function buildOffice(markImg, renderer) {
 export async function createWorld(host, { onAgent, onDept } = {}) {
   const markImg = await loadImage('/assets/socialp-mark.png');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Adaptive resolution: start at up to 1.5x, step down when frames run slow.
+  const MAX_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  let dpr = MAX_DPR;
+  renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The office barely moves: shadows are redrawn a few times a second, not every frame.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   host.appendChild(renderer.domElement);
   renderer.domElement.className = 'world-canvas';
 
@@ -1363,12 +1369,44 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     last = performance.now();
   });
 
+  // Idle throttle: when nobody touches the view, the office renders at ~30 fps.
+  let lastInput = performance.now();
+  const poke = () => { lastInput = performance.now(); };
+  for (const ev of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) labels.domElement.addEventListener(ev, poke, { passive: true });
+  controls.addEventListener('change', poke);
+  let skip = false;
+  let shadowT = 0;
+  let slow = 0;
+  let fast = 0;
+
+  function adapt(dtMs) {
+    if (dtMs > 26) { slow += dtMs; fast = 0; } else if (dtMs < 13) { fast += dtMs; slow = 0; }
+    if (slow > 1500 && dpr > 1) {
+      dpr = Math.max(1, +(dpr - 0.25).toFixed(2));
+      renderer.setPixelRatio(dpr);
+      resize();
+      slow = 0;
+    } else if (fast > 6000 && dpr < MAX_DPR) {
+      dpr = Math.min(MAX_DPR, +(dpr + 0.25).toFixed(2));
+      renderer.setPixelRatio(dpr);
+      resize();
+      fast = 0;
+    }
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (!running) return;
-    const dt = Math.min(((now || performance.now()) - last) / 1000, 0.05);
-    last = now || performance.now();
+    now = now || performance.now();
+    const idle = !flying && now - lastInput > 2500 && !(active === 'office' && office.isGreeting());
+    if (idle && (skip = !skip)) return;
+    const rawMs = now - last;
+    const dt = Math.min(rawMs / 1000, 0.05);
+    last = now;
     t += dt;
+    if (!idle) adapt(rawMs);
+    shadowT += dt;
+    if (shadowT > 0.15) { shadowT = 0; renderer.shadowMap.needsUpdate = true; }
     if (active === 'city') {
       if (!flying) cityCam(dt);
       city.tick(dt, t);

@@ -28,6 +28,8 @@ Tüm istekler JSON. Kimlik başlığı gerekmez:
 | `/api/state` | GET | Tüm ofis verisi `{ who, db }` |
 | `/api/whoami` | GET | Kim sayıldığını söyler |
 | `/api/write` | POST `{ op, data }` ya da `{ ops: [{ op, data }] }` | Yazma |
+| `/api/upload` | POST `{ name, type, size }` sonra PUT `?id=&part=n` (ham bayt, 4 MB parçalar) | Teslimat dosyası yükler (en fazla 150 MB) |
+| `/api/file?id=file_...` | GET (Range destekli) | Yüklenen dosyayı sunar |
 
 ### İşlemler (`op`)
 
@@ -39,13 +41,25 @@ Tüm istekler JSON. Kimlik başlığı gerekmez:
 | `metrics.set` | ajan | `platform (instagram/tiktok/...), period, handle?, values: { "İzlenme": "48,2B", ... }` |
 | `project.upsert` | ajan | `id, name, url?, status (canli/gelistiriliyor/hata/beklemede), note?, kind?, session?` |
 | `agent.set` | ajan | `agent, status (idle/working/done/blocked), note` |
-| `inbox.add` | kurucu, ajan | `text, agent?, ref? { type: activity/report/project, id }` |
-| `inbox.update` | kurucu, ajan | `id, status? (yeni/iletildi/yapiliyor/tamam/arsiv), reply?, session?, agent?, step? { agent, status: bekliyor/yapiliyor/tamam, note? }` |
-| `chat.add` | kurucu, ajan | `text, agent? (ajan konuşursa), to?, replyTo?` — selamlaşmaya anında otomatik cevap gelir |
+| `inbox.add` | kurucu, ajan | `text, agent?, ref? { type: activity/report/project, id }, attachments? [{ type, url, title, size, mime }]` |
+| `inbox.update` | kurucu, ajan | `id, status? (yeni/iletildi/yapiliyor/tamam/arsiv), reply?, session?, agent?, step? { agent, status: bekliyor/yapiliyor/tamam, note? }, deliverables? [{ type: video/image/site/file/link, url ya da file: file_..., title, agent? }]` |
+| `chat.add` | kurucu, ajan | `text, agent? (ajan konuşursa), to?, replyTo?` — selamlaşmaya anında otomatik cevap gelir. `attachments` varsa (kurucu) ayrıca iş açılır, `task` alanı işin kimliğidir |
 | `founder.name` | kurucu | `name` |
 
 Kurucunun yazdığı not, `agent` verilmezse anahtar kelimeye göre bir ajana ya da küçük bir ekibe gider (`lib/roster.js`, `routeTeam`). Ekip işinde `agents` ve sıralı `steps` olur; adımlar birbiri ardına yapılır, biri bitmeden sonraki başlamaz. Selamlaşma (`greetingKind`) iş değil sohbettir ve `chat`'e gider.
 Not bir işe (`ref`) yazıldıysa o işi yapan sohbetin `session` adresi mesaja kopyalanır; Postacı görevi notu o sohbete iletir.
+
+### Teslimatlar (video, site, görsel)
+
+İşler sekmesinde bir işe dokununca o işin teslimatları açılır: video oynatıcı, site önizlemesi, görsel. Üstteki arama kutusu yazılan kelimenin geçtiği işleri öne çıkarır; Video / Site / Görsel filtresi teslimat türüne göre süzer.
+Dosya yüklemek için hazır betik: `https://socialp-office.vercel.app/scripts/office_upload.py` (sadece Python standart kütüphanesi):
+
+```bash
+python office_upload.py --job msg_xxx --agent editor --title "Restoran reels" video.mp4
+python office_upload.py --job msg_xxx --agent webgelistirici --site https://ornek.vercel.app --title "Yeni site"
+```
+
+Not: Vercel Blob ücretsiz planda depolama sınırlıdır; büyük videoları sıkıştırıp yükle.
 
 ### Örnek
 
@@ -67,3 +81,25 @@ satış ve reklam (teklif, musteri, reklam); gece vardiyası (gecevardiyasi, ars
 
 - Kule cephe dokuları: ambientCG.com, Facade001 ve Facade006 (CC0).
 - Duvardaki fotoğraflar: Socialp Media'nın kendi galerisi (`SOCİALP GALERİ`).
+
+## Kurucunun eklediği dosyalar
+
+Kurucu sohbette ya da "Ofise yaz" kutusunda ataşla dosya, video, fotoğraf ekleyebilir. Dosyalar `/api/upload` ile yüklenir; iş `inbox` içinde `attachments` alanıyla gelir:
+
+```json
+{ "type": "image", "url": "/api/file?id=file_...", "title": "logo.png", "size": 52311, "mime": "image/png" }
+```
+
+İşi yapan sohbet dosyayı indirir (yetki gerekmez):
+
+```bash
+curl -L -o logo.png "https://socialp-office.vercel.app/api/file?id=file_...&dl=1"
+```
+
+## İş sonucu ve düzenleme
+
+- Ajan `inbox.update` ile `result` (kısa sonuç, en çok 400 karakter) yazar; İşler'de işin en üstünde görünür.
+- Kurucu işte "Neyi değiştirelim?" kutusuyla düzenleme ister: `inbox.update { id, revise }`. İş `yeni` durumuna döner, `revisions` listesine not eklenir, `result` silinir.
+- Teslimatlar İşler'de oynatılır/görüntülenir, dosyalarda "İndir" düğmesi vardır.
+- Panelde "Tasarruf" sekmesi: Claude limitini azaltan araçlar (`office/assets/savers.js`).
+

@@ -1,6 +1,7 @@
 // Socialp Media Web Design Office: interface logic.
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
+import { SAVERS, SAVERS_DATE, HABITS } from '/assets/savers.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -310,35 +311,165 @@ function viewReports() {
 }
 
 // Work given to the office. Each row says whether it is done; tapping it opens
-// the chat where the work is being done.
-function viewInbox() {
+// the task: its steps, replies and deliverables (videos, sites, images).
+const KIND = { video: 'Video', image: 'Görsel', site: 'Site', file: 'Dosya', link: 'Bağlantı' };
+const KIND_PLURAL = { video: 'video', image: 'görsel', site: 'site', file: 'dosya', link: 'bağlantı' };
+const fileUrl = (u) => (/^\/api\/file\?id=file_[a-z0-9]+$/.test(String(u || '')) ? String(u) : safeUrl(u));
+const foldTr = (x) => String(x || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+
+function taskHaystack(m) {
+  return foldTr([
+    m.text, m.project, agentName(m.agent), ...(m.agents || []).map(agentName),
+    ...(m.replies || []).map((r) => r.text), ...(m.steps || []).map((st) => st.note),
+    ...(m.deliverables || []).map((d) => `${d.title} ${KIND[d.type]} ${d.url}`),
+    ...(m.attachments || []).map((a) => a.title),
+  ].filter(Boolean).join(' \n '));
+}
+
+function highlight(text, q) {
+  const safe = esc(text);
+  if (!q) return safe;
+  // Mark matches on the folded text, mapped back to the original characters.
+  const src = String(text || '');
+  const folded = foldTr(src);
+  if (folded.length !== src.length) return safe;
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const j = folded.indexOf(q, i);
+    if (j < 0) break;
+    out.push(esc(src.slice(i, j)), '<mark>', esc(src.slice(j, j + q.length)), '</mark>');
+    i = j + q.length;
+  }
+  if (!out.length) return safe;
+  out.push(esc(src.slice(i)));
+  return out.join('');
+}
+
+function deliverableSummary(m) {
+  const counts = {};
+  for (const d of m.deliverables || []) counts[d.type] = (counts[d.type] || 0) + 1;
+  return Object.entries(counts).map(([k, n]) => `<span class="dl-chip dl-${esc(k)}">${n} ${esc(KIND_PLURAL[k] || k)}</span>`).join('');
+}
+
+function taskRows() {
   const db = state.db;
-  const items = db.inbox.filter((m) => m.status !== 'arsiv');
+  const q = foldTr(state.taskQuery || '').trim();
+  const kind = state.taskKind || 'all';
+  let items = db.inbox.filter((m) => m.status !== 'arsiv');
+  if (kind !== 'all') items = items.filter((m) => (m.deliverables || []).some((d) => d.type === kind));
+  let matched = items;
+  let rest = [];
+  if (q) {
+    const words = q.split(/\s+/).filter(Boolean);
+    const scored = items.map((m) => {
+      const hay = taskHaystack(m);
+      const hits = words.filter((w) => hay.includes(w)).length;
+      const inTitle = words.filter((w) => foldTr(m.text).includes(w)).length;
+      return { m, score: hits * 10 + inTitle * 3 };
+    });
+    matched = scored.filter((x) => x.score > 0).sort((x, y) => y.score - x.score).map((x) => x.m);
+    rest = scored.filter((x) => x.score === 0).map((x) => x.m);
+  }
+  const row = (m, dim) => {
+    const done = m.status === 'tamam';
+    const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+    const last = (m.replies || []).slice(-1)[0];
+    return `<li class="row task is-link${dim ? ' is-dim' : ''}" data-task="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.text)}: ayrıntılar">
+      ${avatar(m.agent)}
+      <div>
+        <p class="row-title">${highlight(m.text, q)}</p>
+        <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
+        <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}${deliverableSummary(m)}</p>
+        ${last ? `<p class="row-detail task-last">${esc(agentName(last.agent))}: ${highlight(last.text.slice(0, 140), q)}</p>` : ''}
+      </div>
+      <span class="row-time">${esc(ago(m.at))}</span>
+    </li>`;
+  };
+  if (!items.length) return `<p class="v-empty">${kind !== 'all' ? `${esc(KIND[kind])} teslim edilmiş iş yok.` : 'Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.'}</p>`;
+  return `${q ? `<p class="v-sub task-count">${matched.length ? `${matched.length} işte geçiyor` : 'Hiçbir işte geçmiyor'}</p>` : ''}
+    <ul class="list">${matched.map((m) => row(m, false)).join('')}${rest.map((m) => row(m, true)).join('')}</ul>`;
+}
+
+function deliverableHtml(d) {
+  const url = fileUrl(d.url);
+  if (!url) return '';
+  const title = d.title ? `<p class="dl-title">${esc(d.title)}</p>` : '';
+  const isFile = /^\/api\/file\?id=/.test(url);
+  const save = isFile ? `<a class="mini-btn" href="${esc(url)}&dl=1" download>İndir</a>` : '';
+  const by = `<p class="dl-by">${esc(KIND[d.type] || 'Teslimat')}, ${esc(agentName(d.agent))}, ${esc(ago(d.at))}</p>${save}`;
+  if (d.type === 'video') return `<figure class="dl dl-video"><video controls playsinline preload="metadata" src="${esc(url)}"${safeUrl(d.poster) ? ` poster="${esc(d.poster)}"` : ''}></video><figcaption>${title}${by}</figcaption></figure>`;
+  if (d.type === 'image') return `<figure class="dl dl-image"><a href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(url)}" alt="${esc(d.title || 'Görsel')}"></a><figcaption>${title}${by}</figcaption></figure>`;
+  if (d.type === 'site') return `<figure class="dl dl-site"><div class="dl-frame"><iframe loading="lazy" src="${esc(url)}" title="${esc(d.title || 'Site önizlemesi')}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe></div><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Siteyi aç</a></figcaption></figure>`;
+  return `<figure class="dl dl-file"><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Aç</a></figcaption></figure>`;
+}
+
+const stale = (m) => m.status === 'yeni' && Date.now() - new Date(m.at).getTime() > 2 * 3600 * 1000;
+
+function viewTask(m) {
+  const session = safeUrl(m.session);
+  const done = m.status === 'tamam';
+  const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+  const dls = m.deliverables || [];
+  return `
+    <button class="back" type="button" data-task-back>← İşler</button>
+    <h2 class="v-title task-title">${esc(m.text)}</h2>
+    <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
+    <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
+    ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bilgisayar kapalı ya da bağlı değil olabilir; bağlanınca sırayla alınır.</p>' : ''}
+    ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
+    ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
+    ${(() => { const r = m.result || ((m.replies || []).slice(-1)[0] || {}).text; return r && done ? `<p class="card-sec">Sonuç</p><p class="task-result">${esc(String(r).slice(0, 400))}</p>` : ''; })()}
+    ${(m.revisions || []).length ? `<p class="card-sec">İstediğin düzenlemeler</p>${m.revisions.map((r) => `<p class="reply"><span class="reply-who">${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
+    <p class="card-sec">Teslim edilenler</p>
+    ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="v-empty">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
+    ${(m.replies || []).length ? `<p class="card-sec">Cevaplar</p>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
+    <form class="card-form revise-form" data-revise="${esc(m.id)}">
+      <label class="sr-only" for="revise-${esc(m.id)}">Düzenleme iste</label>
+      <input id="revise-${esc(m.id)}" maxlength="2000" placeholder="${done ? 'Neyi değiştirelim? (düzenleme iste)' : 'Ek not ya da değişiklik yaz'}" autocomplete="off">
+      <button type="submit">Gönder</button>
+    </form>
+    <div class="row-actions">
+      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç, dosyaları indir</a>` : ''}
+      ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
+      <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
+    </div>
+  `;
+}
+
+function viewInbox() {
+  const open = state.openTask && state.db.inbox.find((m) => m.id === state.openTask);
+  if (open) return viewTask(open);
+  const kinds = [['all', 'Tümü'], ['video', 'Video'], ['site', 'Site'], ['image', 'Görsel']];
+  const k = state.taskKind || 'all';
   return `
     <h2 class="v-title">İşler</h2>
-    <p class="v-sub">Verdiğin işler. Satıra dokununca işi yapan sohbet açılır.</p>
-    ${items.length ? `<ul class="list">${items.map((m) => {
-      const session = safeUrl(m.session);
-      const done = m.status === 'tamam';
-      const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
-      const last = (m.replies || []).slice(-1)[0];
-      return `<li class="row task${session ? ' is-link' : ''}" ${session ? `data-href="${esc(session)}" tabindex="0" role="link" aria-label="${esc(m.text)}: sohbete git"` : ''}>
-        ${avatar(m.agent)}
-        <div>
-          <p class="row-title">${esc(m.text)}</p>
-          <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
-          ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
-          <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
-          ${last ? `<p class="reply"><span class="reply-who">${esc(agentName(last.agent))}, ${esc(ago(last.at))}</span>${esc(last.text)}</p>` : ''}
-          ${!session ? '<p class="row-meta">Sohbet henüz açılmadı; postacı bir sonraki turda açacak.</p>' : ''}
-          <div class="row-actions">
-            ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
-            <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
-          </div>
-        </div>
-        <span class="row-time">${esc(ago(m.at))}</span>
-      </li>`;
-    }).join('')}</ul>` : `<p class="v-empty">Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.</p>`}
+    <p class="v-sub">Verdiğin işler. Bir işe dokununca videoları, siteleri ve görselleri açılır.</p>
+    <div class="task-search">
+      <label class="sr-only" for="task-q">İşlerde ara</label>
+      <input id="task-q" type="search" autocomplete="off" placeholder="Ara: video, site adı, müşteri..." value="${esc(state.taskQuery || '')}">
+    </div>
+    <div class="filters" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="filter" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
+    <div id="task-list">${taskRows()}</div>
+  `;
+}
+
+function viewSavers() {
+  const stars = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')} B` : String(n));
+  return `
+    <h2 class="v-title">Tasarruf</h2>
+    <p class="v-sub">Claude limitini yavaş harcatan araçlar. GitHub yıldızı, ${esc(SAVERS_DATE)} tarihli. Hepsi açık kaynak, bu sıralama yıldıza göre.</p>
+    <ul class="list savers">${SAVERS.map((t) => `<li class="row saver">
+      <div>
+        <p class="row-title">${esc(t.name)} <span class="saver-kind">${esc(t.kind)}</span>${t.state === 'kurulu' ? ' <span class="saver-on">kurulu</span>' : ''}</p>
+        <p class="row-detail">${esc(t.how)}</p>
+        <p class="row-meta"><a href="https://github.com/${esc(t.repo)}" target="_blank" rel="noopener">github.com/${esc(t.repo)}</a></p>
+      </div>
+      <span class="row-time saver-stars" title="${t.stars} yıldız">★ ${esc(stars(t.stars))}</span>
+    </li>`).join('')}</ul>
+    <p class="card-sec">Kurulum gerektirmeyen alışkanlıklar</p>
+    <ul class="list">${HABITS.map(([k, v]) => `<li class="row"><div><p class="row-title">${esc(k)}</p><p class="row-detail">${esc(v)}</p></div></li>`).join('')}</ul>
+    <p class="v-sub">Bu araçlar bilgisayardaki ya da bulut oturumundaki Claude Code'a kurulur; ofis yalnızca listeler. Kurulumu postacıya iş olarak yazabilirsin: "rtk kur".</p>
   `;
 }
 
@@ -352,19 +483,29 @@ function viewChat() {
       ${me ? '' : avatar(c.from)}
       <div class="msg-body">
         ${me ? '' : `<p class="msg-who">${esc(agentName(c.from))}</p>`}
-        <p class="msg-text">${esc(c.text)}</p>
+        ${(c.attachments || []).length ? `<div class="m-atts">${c.attachments.map(attachHtml).join('')}</div>` : ''}
+        ${c.attachments && c.text === 'Ekteki dosyalar' ? '' : `<p class="msg-text">${esc(c.text)}</p>`}
+        ${c.task ? `<button class="mini-btn msg-task" type="button" data-goto-task="${esc(c.task)}">İş açıldı, İşler'de gör</button>` : ''}
         <p class="msg-time">${esc(clockTime(c.at))}${me && !c.answered ? ', cevap bekleniyor' : ''}</p>
       </div>
     </li>`;
   }).join('') : '<li class="v-empty">Henüz konuşma yok. "Günaydın" yaz, ofis karşılık versin.</li>';
   return `
     <h2 class="v-title">Mesajlar</h2>
-    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır.</p>
+    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır. Ataşla dosya, video ya da fotoğraf eklersen mesaj iş olarak açılır.</p>
     <ul class="chat" id="chat-list">${body}</ul>
-    <form class="chat-form" data-chat-form>
-      <label class="sr-only" for="chat-input">Ajanlara yaz</label>
-      <input id="chat-input" maxlength="2000" placeholder="Ajanlara yaz" autocomplete="off">
-      <button type="submit">Gönder</button>
+    <form class="chat-form" data-chat-form data-drop="chat">
+      <ul class="att-list" data-attach-list="chat"${attach.chat.length ? '' : ' hidden'}>${attachChips('chat')}</ul>
+      <div class="chat-row">
+        <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle">
+          <input type="file" multiple data-attach-input="chat" class="sr-only">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="sr-only">Dosya ekle</span>
+        </label>
+        <label class="sr-only" for="chat-input">Ajanlara yaz</label>
+        <input id="chat-input" maxlength="2000" placeholder="Yaz ya da dosya ekle" autocomplete="off">
+        <button type="submit">Gönder</button>
+      </div>
     </form>
   `;
 }
@@ -416,12 +557,24 @@ function viewProjects() {
   `;
 }
 
-const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
+const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects, savers: viewSavers };
 
+let lastViewHtml = '';
 function renderView() {
   if (!state.db) return;
   const view = $('#view');
-  view.innerHTML = VIEWS[state.view]();
+  const html = VIEWS[state.view]();
+  // Polling re-renders every 30 s: skip when nothing changed, so a playing video
+  // or a half-typed search is not thrown away.
+  if (html === lastViewHtml && view.childElementCount) { updateBadge(); return; }
+  const ae = document.activeElement;
+  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input') ? { id: ae.id, at: ae.selectionStart } : null;
+  const chatDraft = $('#chat-input') ? $('#chat-input').value : '';
+  lastViewHtml = html;
+  view.innerHTML = html;
+  const ci = $('#chat-input');
+  if (ci && chatDraft) ci.value = chatDraft;
+  if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.at, keep.at); } catch { /* type=search */ } } }
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
   updateBadge();
@@ -548,14 +701,126 @@ function knownIds(db) {
   ]);
 }
 
+// ------------------------------------------------------------------ attachments
+// Files the founder adds to a chat line or a task. Each is uploaded at once in
+// 4 MB parts (/api/upload) and sent as { type, url, title, size, mime }.
+const MAX_FILE = 150 * 1024 * 1024;
+const attach = { chat: [], cmd: [] };
+let attachSeq = 0;
+
+function fileType(mime, name) {
+  if (/^video\//.test(mime) || /\.(mp4|mov|webm|m4v)$/i.test(name)) return 'video';
+  if (/^image\//.test(mime) || /\.(png|jpe?g|gif|webp|avif|heic)$/i.test(name)) return 'image';
+  return 'file';
+}
+
+function fmtSize(n) {
+  if (!n) return '';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0).replace('.', ',')} MB`;
+}
+
+async function uploadFile(item, file) {
+  const meta = await api('/api/upload', { method: 'POST', body: { name: file.name, type: file.type, size: file.size } });
+  for (let n = 0; n < meta.parts; n += 1) {
+    const part = file.slice(n * meta.partSize, Math.min(file.size, (n + 1) * meta.partSize));
+    let ok = false;
+    for (let tryNo = 0; tryNo < 3 && !ok; tryNo += 1) {
+      const res = await fetch(`/api/upload?id=${encodeURIComponent(meta.id)}&part=${n}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: part, credentials: 'same-origin',
+      }).catch(() => null);
+      ok = !!(res && res.ok);
+    }
+    if (!ok) throw new Error(`${file.name} yüklenemedi.`);
+    item.progress = (n + 1) / meta.parts;
+    drawAttach(item.slot);
+  }
+  item.url = meta.url;
+  item.done = true;
+  drawAttach(item.slot);
+}
+
+function addFiles(slot, files) {
+  for (const file of [...files]) {
+    if (!file || !file.size) continue;
+    if (file.size > MAX_FILE) { toast(`${file.name} 150 MB sınırını aşıyor.`); continue; }
+    if (attach[slot].length >= 10) { toast('Bir mesaja en fazla 10 dosya eklenir.'); break; }
+    const type = fileType(file.type, file.name);
+    const item = {
+      key: `a${(attachSeq += 1)}`, slot, name: file.name, size: file.size, mime: file.type, type, progress: 0,
+      preview: type !== 'file' ? URL.createObjectURL(file) : '',
+    };
+    item.promise = uploadFile(item, file).catch((err) => { item.error = err.message || 'Yüklenemedi'; drawAttach(slot); });
+    attach[slot].push(item);
+  }
+  drawAttach(slot);
+}
+
+function removeAttach(slot, key) {
+  const i = attach[slot].findIndex((a) => a.key === key);
+  if (i < 0) return;
+  const [a] = attach[slot].splice(i, 1);
+  if (a.preview) URL.revokeObjectURL(a.preview);
+  drawAttach(slot);
+}
+
+function attachChips(slot) {
+  return attach[slot].map((a) => {
+    const pct = Math.round((a.progress || 0) * 100);
+    const thumb = a.type === 'image' ? `<img src="${esc(a.preview)}" alt="">`
+      : a.type === 'video' ? `<video src="${esc(a.preview)}" muted preload="metadata"></video>`
+      : '<span class="att-icon" aria-hidden="true">DOSYA</span>';
+    const status = a.error ? 'yüklenemedi' : a.done ? fmtSize(a.size) : `%${pct}`;
+    return `<li class="att${a.error ? ' is-error' : a.done ? ' is-done' : ''}">
+      <span class="att-thumb">${thumb}</span>
+      <span class="att-info"><span class="att-name">${esc(a.name)}</span><span class="att-status">${esc(status)}</span></span>
+      ${a.done || a.error ? '' : `<span class="att-bar" style="--p:${pct}%"></span>`}
+      <button type="button" class="att-x" data-att-remove="${esc(slot)}:${esc(a.key)}" aria-label="${esc(a.name)} kaldır">×</button>
+    </li>`;
+  }).join('');
+}
+
+function drawAttach(slot) {
+  const ul = document.querySelector(`[data-attach-list="${slot}"]`);
+  if (ul) { ul.innerHTML = attachChips(slot); ul.hidden = !attach[slot].length; }
+}
+
+// Waits for uploads, drops failed ones, empties the slot. null = nothing to send yet.
+async function takeAttach(slot) {
+  const items = attach[slot];
+  if (!items.length) return [];
+  if (items.some((a) => !a.done && !a.error)) toast('Dosyalar yükleniyor, bitince gönderilecek.');
+  await Promise.all(items.map((a) => a.promise));
+  const ok = items.filter((a) => a.done);
+  if (ok.length < items.length) toast(`${items.length - ok.length} dosya yüklenemedi, gönderilmedi.`);
+  attach[slot] = [];
+  for (const a of items) if (a.preview) URL.revokeObjectURL(a.preview);
+  drawAttach(slot);
+  return ok.map((a) => ({ type: a.type, url: a.url, title: a.name, size: a.size, mime: a.mime }));
+}
+
+function attachHtml(a) {
+  const url = fileUrl(a.url);
+  if (!url) return '';
+  const name = esc(a.title || 'Dosya');
+  if (a.type === 'image') return `<a class="m-att m-img" href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(url)}" alt="${name}"></a>`;
+  if (a.type === 'video') return `<video class="m-att m-video" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
+  return `<a class="m-att m-file" href="${esc(url)}&dl=1" target="_blank" rel="noopener"><span class="att-icon" aria-hidden="true">DOSYA</span><span>${name}<small>${esc(fmtSize(a.size))}</small></span></a>`;
+}
+
 // Talk, not work: goes to the chat. A greeting turns the whole office round.
-async function sendChat(text, { to } = {}) {
+async function sendChat(text, { to, attachments } = {}) {
   const clean = String(text || '').trim();
-  if (!clean) return null;
+  if (!clean && !(attachments && attachments.length)) return null;
   try {
-    const res = await api('/api/write', { method: 'POST', body: { op: 'chat.add', data: { text: clean, to } } });
+    const res = await api('/api/write', { method: 'POST', body: { op: 'chat.add', data: { text: clean, to, attachments } } });
     const out = res.results[0];
     if (out.greeting && world) world.greet(out.replies);
+    if (out.task) {
+      const team = out.task.agents && out.task.agents.length ? out.task.agents : [out.task.agent];
+      team.forEach((a, i) => setTimeout(() => fly('kurucu', a, 'Dosyalı iş'), i * 450));
+      toast(`${team.map(agentName).join(', ')} işi dosyalarıyla aldı. İşler'de görünür.`);
+    }
     await refresh({ quiet: true });
     state.known = knownIds(state.db);
     if (state.view === 'chat') { renderView(); scrollChat(); }
@@ -571,15 +836,16 @@ function scrollChat() {
   v.scrollTop = v.scrollHeight;
 }
 
-async function sendNote(text, { agent, ref } = {}) {
+async function sendNote(text, { agent, ref, attachments } = {}) {
   const clean = String(text || '').trim();
-  if (!clean) return null;
-  if (!ref && greetingKind(clean)) {
+  const files = attachments && attachments.length ? attachments : undefined;
+  if (!clean && !files) return null;
+  if (!ref && !files && greetingKind(clean)) {
     const out = await sendChat(clean, { to: agent });
     return out ? { chat: true, ...out } : null;
   }
   try {
-    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref } } });
+    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref, attachments: files } } });
     const msg = res.results[0];
     const team = msg.agents && msg.agents.length ? msg.agents : [msg.agent];
     team.forEach((a, i) => setTimeout(() => fly('kurucu', a, i === 0 && team.length > 1 ? 'Ekip işi' : `${founderName()}'dan yeni iş`), i * 450));
@@ -675,6 +941,7 @@ function bind() {
     if (!t) return;
     state.view = t.dataset.view;
     state.openReport = null;
+    state.openTask = null;
     if (state.view === 'inbox') store.set('office.inboxSeen', String(Date.now()));
     renderView();
     if (state.view === 'chat') scrollChat();
@@ -693,25 +960,99 @@ function bind() {
   $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
   $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
+  // Attachments: picker, remove, drag and drop, pasted images.
+  document.addEventListener('change', (e) => {
+    const slot = e.target.dataset && e.target.dataset.attachInput;
+    if (!slot) return;
+    addFiles(slot, e.target.files);
+    e.target.value = '';
+  });
+  document.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-att-remove]');
+    if (x) { const [slot, key] = x.dataset.attRemove.split(':'); removeAttach(slot, key); return; }
+    const g = e.target.closest('[data-goto-task]');
+    if (g) { state.view = 'inbox'; state.openTask = g.dataset.gotoTask; renderView(); $('#view').scrollTop = 0; }
+  });
+  const dropSlot = (e) => {
+    if (e.target.closest && e.target.closest('#command')) return 'cmd';
+    if (state.view === 'chat' && e.target.closest && e.target.closest('#view')) return 'chat';
+    return null;
+  };
+  document.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+    if (!dropSlot(e)) return;
+    e.preventDefault();
+    document.body.classList.add('is-dragging');
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('is-dragging'); });
+  document.addEventListener('drop', (e) => {
+    document.body.classList.remove('is-dragging');
+    const slot = dropSlot(e);
+    if (!slot || !e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    addFiles(slot, e.dataTransfer.files);
+  });
+  document.addEventListener('paste', (e) => {
+    const id = document.activeElement && document.activeElement.id;
+    const slot = id === 'chat-input' ? 'chat' : id === 'command-input' ? 'cmd' : null;
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    if (!slot || !files.length) return;
+    e.preventDefault();
+    addFiles(slot, files);
+  });
+
   // Chat form inside the Mesajlar view
   $('#view').addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-chat-form]');
     if (!form) return;
     e.preventDefault();
-    const input = form.querySelector('input');
+    const input = form.querySelector('#chat-input');
     const text = input.value;
-    if (!text.trim()) return;
+    if (!text.trim() && !attach.chat.length) return;
     input.disabled = true;
-    const out = await sendChat(text);
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    const files = await takeAttach('chat');
+    input.value = '';
+    const out = await sendChat(text, { attachments: files });
+    if (!out) { const again = $('#chat-input'); if (again) { again.disabled = false; again.value = text; } if (btn) btn.disabled = false; }
     if (out) { renderView(); scrollChat(); }
     const again = $('#chat-input');
     if (again) again.focus();
   });
+  // Ask for a change on a finished (or running) task: it goes back in the queue.
+  $('#view').addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-revise]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input');
+    if (!input.value.trim()) return;
+    form.querySelector('button').disabled = true;
+    try {
+      await api('/api/write', { method: 'POST', body: { op: 'inbox.update', data: { id: form.dataset.revise, revise: input.value } } });
+      toast('Düzenleme isteği iş sırasına döndü.');
+      await refresh({ quiet: true });
+    } catch (err) { toast(err.message); form.querySelector('button').disabled = false; }
+  });
   // A task row opens the chat where the work is done.
-  const openTask = (row) => { const href = row && row.dataset.href; if (href) window.open(href, '_blank', 'noopener'); };
+  const openTask = (row) => {
+    if (!row || !row.dataset.task) return;
+    state.taskListScroll = $('#view').scrollTop;
+    state.openTask = row.dataset.task;
+    renderView();
+    $('#view').scrollTop = 0;
+  };
   $('#view').addEventListener('keydown', (e) => {
     const row = e.target.closest('.task.is-link');
     if (row && (e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); openTask(row); }
+  });
+  // Live search: only the list is redrawn, the field keeps focus.
+  $('#view').addEventListener('input', (e) => {
+    if (e.target.id !== 'task-q') return;
+    state.taskQuery = e.target.value;
+    const list = $('#task-list');
+    if (list) list.innerHTML = taskRows();
+    lastViewHtml = '';
   });
 
   // Panel content actions
@@ -721,6 +1062,8 @@ function bind() {
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
+    if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
+    if (t.hasAttribute('data-task-back')) { state.openTask = null; renderView(); $('#view').scrollTop = state.taskListScroll || 0; return; }
     if (t.dataset.openReport) { state.view = 'reports'; state.openReport = t.dataset.openReport; renderView(); $('#view').scrollTop = 0; return; }
     if (t.hasAttribute('data-back')) { state.openReport = null; renderView(); return; }
     if (t.dataset.inbox) {
@@ -791,9 +1134,10 @@ function bind() {
     e.preventDefault();
     const input = $('#command-input');
     const text = input.value;
-    if (!text.trim()) { input.focus(); return; }
+    if (!text.trim() && !attach.cmd.length) { input.focus(); return; }
     input.disabled = true;
-    const msg = await sendNote(text);
+    const files = await takeAttach('cmd');
+    const msg = await sendNote(text, { attachments: files });
     input.disabled = false;
     if (msg) {
       input.value = '';
