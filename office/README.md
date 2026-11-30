@@ -96,3 +96,10 @@ Kurucu sohbette ya da "Ofise yaz" kutusunda ataşla dosya, video, fotoğraf ekle
 curl -L -o logo.png "https://socialp-office.vercel.app/api/file?id=file_...&dl=1"
 ```
 
+## İş sonucu ve düzenleme
+
+- Ajan `inbox.update` ile `result` (kısa sonuç, en çok 400 karakter) yazar; İşler'de işin en üstünde görünür.
+- Kurucu işte "Neyi değiştirelim?" kutusuyla düzenleme ister: `inbox.update { id, revise }`. İş `yeni` durumuna döner, `revisions` listesine not eklenir, `result` silinir.
+- Teslimatlar İşler'de oynatılır/görüntülenir, dosyalarda "İndir" düğmesi vardır.
+- Panelde "Tasarruf" sekmesi: Claude limitini azaltan araçlar (`office/assets/savers.js`).
+

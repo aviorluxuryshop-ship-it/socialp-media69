@@ -1,6 +1,7 @@
 // Socialp Media Web Design Office: interface logic.
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
+import { SAVERS, SAVERS_DATE, HABITS } from '/assets/savers.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -394,12 +395,16 @@ function deliverableHtml(d) {
   const url = fileUrl(d.url);
   if (!url) return '';
   const title = d.title ? `<p class="dl-title">${esc(d.title)}</p>` : '';
-  const by = `<p class="dl-by">${esc(KIND[d.type] || 'Teslimat')}, ${esc(agentName(d.agent))}, ${esc(ago(d.at))}</p>`;
+  const isFile = /^\/api\/file\?id=/.test(url);
+  const save = isFile ? `<a class="mini-btn" href="${esc(url)}&dl=1" download>İndir</a>` : '';
+  const by = `<p class="dl-by">${esc(KIND[d.type] || 'Teslimat')}, ${esc(agentName(d.agent))}, ${esc(ago(d.at))}</p>${save}`;
   if (d.type === 'video') return `<figure class="dl dl-video"><video controls playsinline preload="metadata" src="${esc(url)}"${safeUrl(d.poster) ? ` poster="${esc(d.poster)}"` : ''}></video><figcaption>${title}${by}</figcaption></figure>`;
   if (d.type === 'image') return `<figure class="dl dl-image"><a href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(url)}" alt="${esc(d.title || 'Görsel')}"></a><figcaption>${title}${by}</figcaption></figure>`;
   if (d.type === 'site') return `<figure class="dl dl-site"><div class="dl-frame"><iframe loading="lazy" src="${esc(url)}" title="${esc(d.title || 'Site önizlemesi')}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe></div><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Siteyi aç</a></figcaption></figure>`;
   return `<figure class="dl dl-file"><figcaption>${title}${by}<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener">Aç</a></figcaption></figure>`;
 }
+
+const stale = (m) => m.status === 'yeni' && Date.now() - new Date(m.at).getTime() > 2 * 3600 * 1000;
 
 function viewTask(m) {
   const session = safeUrl(m.session);
@@ -411,13 +416,21 @@ function viewTask(m) {
     <h2 class="v-title task-title">${esc(m.text)}</h2>
     <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
     <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
+    ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bilgisayar kapalı ya da bağlı değil olabilir; bağlanınca sırayla alınır.</p>' : ''}
     ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
     ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
+    ${(() => { const r = m.result || ((m.replies || []).slice(-1)[0] || {}).text; return r && done ? `<p class="card-sec">Sonuç</p><p class="task-result">${esc(String(r).slice(0, 400))}</p>` : ''; })()}
+    ${(m.revisions || []).length ? `<p class="card-sec">İstediğin düzenlemeler</p>${m.revisions.map((r) => `<p class="reply"><span class="reply-who">${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
     <p class="card-sec">Teslim edilenler</p>
     ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="v-empty">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
     ${(m.replies || []).length ? `<p class="card-sec">Cevaplar</p>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
+    <form class="card-form revise-form" data-revise="${esc(m.id)}">
+      <label class="sr-only" for="revise-${esc(m.id)}">Düzenleme iste</label>
+      <input id="revise-${esc(m.id)}" maxlength="2000" placeholder="${done ? 'Neyi değiştirelim? (düzenleme iste)' : 'Ek not ya da değişiklik yaz'}" autocomplete="off">
+      <button type="submit">Gönder</button>
+    </form>
     <div class="row-actions">
-      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbete git</a>` : ''}
+      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç, dosyaları indir</a>` : ''}
       ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
       <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
     </div>
@@ -438,6 +451,25 @@ function viewInbox() {
     </div>
     <div class="filters" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="filter" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
     <div id="task-list">${taskRows()}</div>
+  `;
+}
+
+function viewSavers() {
+  const stars = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')} B` : String(n));
+  return `
+    <h2 class="v-title">Tasarruf</h2>
+    <p class="v-sub">Claude limitini yavaş harcatan araçlar. GitHub yıldızı, ${esc(SAVERS_DATE)} tarihli. Hepsi açık kaynak, bu sıralama yıldıza göre.</p>
+    <ul class="list savers">${SAVERS.map((t) => `<li class="row saver">
+      <div>
+        <p class="row-title">${esc(t.name)} <span class="saver-kind">${esc(t.kind)}</span>${t.state === 'kurulu' ? ' <span class="saver-on">kurulu</span>' : ''}</p>
+        <p class="row-detail">${esc(t.how)}</p>
+        <p class="row-meta"><a href="https://github.com/${esc(t.repo)}" target="_blank" rel="noopener">github.com/${esc(t.repo)}</a></p>
+      </div>
+      <span class="row-time saver-stars" title="${t.stars} yıldız">★ ${esc(stars(t.stars))}</span>
+    </li>`).join('')}</ul>
+    <p class="card-sec">Kurulum gerektirmeyen alışkanlıklar</p>
+    <ul class="list">${HABITS.map(([k, v]) => `<li class="row"><div><p class="row-title">${esc(k)}</p><p class="row-detail">${esc(v)}</p></div></li>`).join('')}</ul>
+    <p class="v-sub">Bu araçlar bilgisayardaki ya da bulut oturumundaki Claude Code'a kurulur; ofis yalnızca listeler. Kurulumu postacıya iş olarak yazabilirsin: "rtk kur".</p>
   `;
 }
 
@@ -525,7 +557,7 @@ function viewProjects() {
   `;
 }
 
-const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
+const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects, savers: viewSavers };
 
 let lastViewHtml = '';
 function renderView() {
@@ -987,6 +1019,20 @@ function bind() {
     if (out) { renderView(); scrollChat(); }
     const again = $('#chat-input');
     if (again) again.focus();
+  });
+  // Ask for a change on a finished (or running) task: it goes back in the queue.
+  $('#view').addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-revise]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input');
+    if (!input.value.trim()) return;
+    form.querySelector('button').disabled = true;
+    try {
+      await api('/api/write', { method: 'POST', body: { op: 'inbox.update', data: { id: form.dataset.revise, revise: input.value } } });
+      toast('Düzenleme isteği iş sırasına döndü.');
+      await refresh({ quiet: true });
+    } catch (err) { toast(err.message); form.querySelector('button').disabled = false; }
   });
   // A task row opens the chat where the work is done.
   const openTask = (row) => {

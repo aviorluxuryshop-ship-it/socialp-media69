@@ -181,7 +181,19 @@ const OPS = {
     if (!m) throw new Error('Mesaj bulunamadı.');
     if (d.status && INBOX_STATUSES.has(d.status)) m.status = d.status;
     if (m.status === 'tamam' && m.steps) for (const st of m.steps) st.status = 'tamam';
+    // The founder asks for a change: the task goes back to the queue with the note.
+    if (who === 'founder' && d.revise && String(d.revise).trim()) {
+      m.revisions = m.revisions || [];
+      m.revisions.push({ at, text: clip(d.revise, 2000) });
+      if (m.revisions.length > 20) m.revisions.splice(0, m.revisions.length - 20);
+      m.status = 'yeni';
+      m.result = undefined;
+      if (m.steps) for (const st of m.steps) st.status = 'bekliyor';
+      touchAgent(db, m.agent, 'working', `Düzenleme: ${String(d.revise).slice(0, 70)}`, at);
+    }
     if (who === 'agent') {
+      // A short answer shown at the top of a finished task.
+      if (d.result) m.result = clip(d.result, 400);
       // A team step: { agent, status: bekliyor | yapiliyor | tamam, note }
       if (d.step && m.steps) {
         const st = m.steps.find((x) => x.agent === d.step.agent);

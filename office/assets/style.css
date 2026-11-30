@@ -672,3 +672,16 @@ body[data-mode='night'] .step.is-tamam, body[data-mode='evening'] .step.is-tamam
 .m-atts-task { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .msg-task { margin-top: 6px; }
 body.is-dragging #view, body.is-dragging #command { outline: 2px dashed currentColor; outline-offset: -6px; }
+
+/* Tasarruf view and task result. */
+.saver-kind { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--field); color: var(--text-dim); font-size: 11px; font-weight: 600; }
+.saver-on { padding: 2px 8px; border-radius: 999px; background: rgba(60, 160, 90, 0.18); color: #5fc47f; font-size: 11px; font-weight: 600; }
+.saver-stars { white-space: nowrap; font-weight: 600; }
+.savers a { color: var(--text-dim); font-size: 12px; }
+.task-result { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.revise-form { margin: 14px 0 8px; }
+.dl-by + .mini-btn, .dl figcaption > .mini-btn { margin-top: 6px; }
+.savers .row.saver { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.savers .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.savers .saver-kind { margin-left: 0; }
+.savers .row-detail { overflow-wrap: anywhere; }
