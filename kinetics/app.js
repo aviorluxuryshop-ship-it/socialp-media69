@@ -586,7 +586,7 @@ function pageCampaigns() {
   const sale = D.products.filter(p => isSale(p) && !p.camp);
   return `${crumbs([null, 'Kampanyalar'])}<div class="wrap"><header class="page-head"><div><h1>Kampanyalar</h1><p>Yeni yıl setleri, indirimli ürünler ve K-Club üyelerine özel fırsatlar.</p></div></header></div>
   <section class="section"><div class="wrap promos" style="align-items:stretch">
-    <div class="promo" style="min-height:560px">${img('m/yeni-yil.webp', 'SolarGel Yeni Yıl seti: Goldy, Iron Red, Verdict Green', '', true, 900).replace('<img', '<img style="object-fit:contain;background:#f3f1ec"')}</div>
+    <div class="set-visual">${img('m/yeni-yil.webp', 'SolarGel Yeni Yıl seti: Goldy, Iron Red, Verdict Green', '', true, 900)}</div>
     <div style="display:flex;flex-direction:column;justify-content:center;gap:18px">
       <p class="slide__kicker">Yeni yıl setleri</p><h2 class="section__title">Üç SolarGel tonu, tek kutuda ve %11 indirimli</h2>
       <p class="section__sub">Işıltılı yeni yıl üçlüsü, Barbie pembeleri ya da her güne nude ve süt beyazı. Her set 1.350 ₺ yerine 1.199 ₺.</p>
