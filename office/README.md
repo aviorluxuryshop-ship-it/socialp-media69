@@ -101,5 +101,10 @@ curl -L -o logo.png "https://socialp-office.vercel.app/api/file?id=file_...&dl=1
 - Ajan `inbox.update` ile `result` (kısa sonuç, en çok 400 karakter) yazar; İşler'de işin en üstünde görünür.
 - Kurucu işte "Neyi değiştirelim?" kutusuyla düzenleme ister: `inbox.update { id, revise }`. İş `yeni` durumuna döner, `revisions` listesine not eklenir, `result` silinir.
 - Teslimatlar İşler'de oynatılır/görüntülenir, dosyalarda "İndir" düğmesi vardır.
-- Panelde "Tasarruf" sekmesi: Claude limitini azaltan araçlar (`office/assets/savers.js`).
+
+## Tasarruf (limit)
+
+- `GET /api/inbox`: ajanlar ve postacı için küçük görünüm. Yalnızca açık işler (`yeni`, `iletildi`, `yapiliyor`, ek ve düzenlemeleriyle) ve cevapsız kurucu sohbeti. `{"open":0,"tasks":[],"chat":[]}` gelirse yapılacak iş yoktur, dur. Tüm `/api/state` yerine bunu oku.
+- `/api/state` ETag gönderir; sayfa veri değişmediyse 304 alır.
+- İş yapılamıyorsa sessiz kalma: `inbox.update { id, blocked: "sebep" }` işi `takildi` yapar, kurucu sebebi işte görür, cevap yazınca iş yeniden `yeni` olur.
 

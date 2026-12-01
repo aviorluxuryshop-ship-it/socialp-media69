@@ -8,7 +8,7 @@ const FOUNDER_OPS = new Set(['inbox.add', 'inbox.update', 'founder.name', 'chat.
 
 const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
 const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
-const INBOX_STATUSES = new Set(['yeni', 'iletildi', 'yapiliyor', 'tamam', 'arsiv']);
+const INBOX_STATUSES = new Set(['yeni', 'iletildi', 'yapiliyor', 'takildi', 'tamam', 'arsiv']);
 
 function touchAgent(db, id, status, note, at) {
   db.agents[id] = { status, note: clip(note, 160) || '', at };
@@ -188,12 +188,16 @@ const OPS = {
       if (m.revisions.length > 20) m.revisions.splice(0, m.revisions.length - 20);
       m.status = 'yeni';
       m.result = undefined;
+      m.blocked = undefined;
       if (m.steps) for (const st of m.steps) st.status = 'bekliyor';
       touchAgent(db, m.agent, 'working', `Düzenleme: ${String(d.revise).slice(0, 70)}`, at);
     }
     if (who === 'agent') {
       // A short answer shown at the top of a finished task.
       if (d.result) m.result = clip(d.result, 400);
+      // Stuck: say why (needs a login, a file, a decision). The founder sees it on the task.
+      if (d.blocked) { m.blocked = clip(d.blocked, 300); m.status = 'takildi'; }
+      else if (d.status && d.status !== 'takildi') m.blocked = undefined;
       // A team step: { agent, status: bekliyor | yapiliyor | tamam, note }
       if (d.step && m.steps) {
         const st = m.steps.find((x) => x.agent === d.step.agent);

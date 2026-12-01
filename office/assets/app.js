@@ -1,7 +1,6 @@
 // Socialp Media Web Design Office: interface logic.
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
-import { SAVERS, SAVERS_DATE, HABITS } from '/assets/savers.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -373,7 +372,7 @@ function taskRows() {
   }
   const row = (m, dim) => {
     const done = m.status === 'tamam';
-    const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+    const sub = done ? '' : m.status === 'takildi' ? 'takıldı' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
     const last = (m.replies || []).slice(-1)[0];
     return `<li class="row task is-link${dim ? ' is-dim' : ''}" data-task="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.text)}: ayrıntılar">
       ${avatar(m.agent)}
@@ -409,13 +408,14 @@ const stale = (m) => m.status === 'yeni' && Date.now() - new Date(m.at).getTime(
 function viewTask(m) {
   const session = safeUrl(m.session);
   const done = m.status === 'tamam';
-  const sub = done ? '' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+  const sub = done ? '' : m.status === 'takildi' ? 'takıldı' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
   const dls = m.deliverables || [];
   return `
     <button class="back" type="button" data-task-back>← İşler</button>
     <h2 class="v-title task-title">${esc(m.text)}</h2>
     <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
     <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
+    ${m.status === 'takildi' ? `<p class="task-blocked"><b>İş takıldı.</b> ${esc(m.blocked || 'Sebep yazılmamış.')} Aşağıdan cevap yaz ya da gerekeni ver, iş yeniden sıraya girer.</p>` : ''}
     ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bilgisayar kapalı ya da bağlı değil olabilir; bağlanınca sırayla alınır.</p>' : ''}
     ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
     ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
@@ -451,25 +451,6 @@ function viewInbox() {
     </div>
     <div class="filters" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="filter" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
     <div id="task-list">${taskRows()}</div>
-  `;
-}
-
-function viewSavers() {
-  const stars = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')} B` : String(n));
-  return `
-    <h2 class="v-title">Tasarruf</h2>
-    <p class="v-sub">Claude limitini yavaş harcatan araçlar. GitHub yıldızı, ${esc(SAVERS_DATE)} tarihli. Hepsi açık kaynak, bu sıralama yıldıza göre.</p>
-    <ul class="list savers">${SAVERS.map((t) => `<li class="row saver">
-      <div>
-        <p class="row-title">${esc(t.name)} <span class="saver-kind">${esc(t.kind)}</span>${t.state === 'kurulu' ? ' <span class="saver-on">kurulu</span>' : ''}</p>
-        <p class="row-detail">${esc(t.how)}</p>
-        <p class="row-meta"><a href="https://github.com/${esc(t.repo)}" target="_blank" rel="noopener">github.com/${esc(t.repo)}</a></p>
-      </div>
-      <span class="row-time saver-stars" title="${t.stars} yıldız">★ ${esc(stars(t.stars))}</span>
-    </li>`).join('')}</ul>
-    <p class="card-sec">Kurulum gerektirmeyen alışkanlıklar</p>
-    <ul class="list">${HABITS.map(([k, v]) => `<li class="row"><div><p class="row-title">${esc(k)}</p><p class="row-detail">${esc(v)}</p></div></li>`).join('')}</ul>
-    <p class="v-sub">Bu araçlar bilgisayardaki ya da bulut oturumundaki Claude Code'a kurulur; ofis yalnızca listeler. Kurulumu postacıya iş olarak yazabilirsin: "rtk kur".</p>
   `;
 }
 
@@ -557,7 +538,7 @@ function viewProjects() {
   `;
 }
 
-const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects, savers: viewSavers };
+const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
 
 let lastViewHtml = '';
 function renderView() {
