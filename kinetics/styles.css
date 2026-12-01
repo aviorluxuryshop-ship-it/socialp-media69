@@ -197,7 +197,7 @@ mark { background: none; color: inherit; font-weight: 700; }
 
 /* shade explorer — sayfanın imza bölümü */
 .explorer { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: var(--ink); color: #fff; }
-.explorer__media { position: relative; aspect-ratio: 1; overflow: hidden; background: #fff; }
+.explorer__media { position: relative; min-height: clamp(420px, 68vh, 620px); overflow: hidden; background: #fff; }
 .explorer__media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .45s var(--ease); }
 .explorer__media img.out { opacity: 0; }
 .explorer__body { padding: clamp(32px, 5vw, 72px); display: flex; flex-direction: column; gap: 26px; justify-content: center; position: relative; }
@@ -365,7 +365,7 @@ mark { background: none; color: inherit; font-weight: 700; }
 
 /* ---------- collections page ---------- */
 .col-hero { display: grid; grid-template-columns: 1fr 1fr; background: var(--ink); color: #fff; }
-.col-hero__img { aspect-ratio: 1; background: #fff; } .col-hero__img img { width: 100%; height: 100%; object-fit: contain; }
+.col-hero__img { height: clamp(380px, 62vh, 580px); background: #fff; } .col-hero__img img { width: 100%; height: 100%; object-fit: contain; }
 .col-hero__text { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: clamp(32px, 5vw, 80px) var(--gutter) clamp(32px, 5vw, 80px) max(var(--gutter), calc((100vw - var(--max)) / 2 + var(--gutter))); }
 
 .col-hero h1 { font-size: var(--fs-3xl); font-weight: 300; letter-spacing: .3em; text-transform: uppercase; line-height: 1; }
@@ -542,7 +542,7 @@ mark { background: none; color: inherit; font-weight: 700; }
 
   .slide__lead { font-size: var(--fs-md); }
   .explorer { grid-template-columns: 1fr; }
-  .explorer__media { aspect-ratio: 4 / 3; }  .col-hero { grid-template-columns: 1fr; }  .col-hero__img { grid-row: 1; aspect-ratio: 4 / 3; }
+  .explorer__media { min-height: 0; aspect-ratio: 4 / 3; }  .col-hero { grid-template-columns: 1fr; }  .col-hero__img { grid-row: 1; height: auto; aspect-ratio: 4 / 3; }
   .grid, .grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 12px; }
   .promos, .edu, .cols, .edu-hero, .posters { grid-template-columns: minmax(0, 1fr); }
 
