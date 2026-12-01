@@ -105,15 +105,16 @@
   </div>
 </footer>
 
-<div class="scrim" id="scrim" hidden></div>
-<aside class="drawer" id="drawer" aria-label="Sepet" aria-hidden="true" tabindex="-1">
-  <div class="drawer__head">
-    <h2>Sepetin</h2>
-    <button class="icon-btn" id="drawer-close" aria-label="Sepeti kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<div class="addbar" id="addbar" hidden>
+  <div class="addbar__in wrap">
+    <img id="addbar-img" alt="" width="56" height="56">
+    <p class="addbar__text" role="status" aria-live="polite"><strong id="addbar-title">Ürün sepete eklendi</strong><span id="addbar-name"></span><span class="addbar__ask">Sepetteki ürününüzü görmek ister misiniz?</span></p>
+    <div class="addbar__actions">
+      <a class="btn" href="#/sepet" id="addbar-go">Sepete git</a>
+      <button class="icon-btn" id="addbar-close" aria-label="Bildirimi kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
   </div>
-  <div class="drawer__body" id="drawer-body"></div>
-  <div class="drawer__foot" id="drawer-foot"></div>
-</aside>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

@@ -24,6 +24,7 @@ const I = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>',
+  chev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   minus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
   plus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
 };
@@ -89,7 +90,7 @@ const Cart = {
     if (it) it.qty = Math.min(99, it.qty + qty); else this.items.push({ id: p.id, qty });
     this.save();
     const b = $('#cart-btn'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
-    openDrawer(p);
+    showAddbar(p, qty);
   },
   set(id, qty) { const it = this.items.find(i => i.id === +id); if (!it) return; it.qty = Math.max(1, Math.min(99, qty)); this.save(); },
   remove(id) { this.items = this.items.filter(i => i.id !== +id); this.save(); },
@@ -103,7 +104,6 @@ const Cart = {
     const n = this.count();
     const c = $('#cart-count'); c.textContent = n; c.dataset.n = n;
     $('#cart-btn').setAttribute('aria-label', `Sepet, ${n} ürün`);
-    renderDrawer();
     if (location.hash.startsWith('#/sepet')) renderRoute(false);
   },
 };
@@ -122,26 +122,29 @@ function freeShipHTML() {
   const w = Math.min(100, (s / DEMO.freeShip) * 100);
   return `<div class="progress-free"><p>${left > 0 ? `Ücretsiz kargo için <strong>${money(left)}</strong> daha ekle` : '<strong>Kargo ücretsiz</strong>'}</p><div class="progress-free__bar"><i style="width:${w}%"></i></div></div>`;
 }
-function renderDrawer(added) {
-  const lines = Cart.lines();
-  $('#drawer-body').innerHTML = (added ? `<p class="stock" style="padding:14px 0 4px">Sepete eklendi: ${esc(added.name)}</p>` : '') +
-    (lines.length ? lines.map(l => lineHTML(l)).join('') : '<div class="empty"><h2>Sepetin boş</h2><p>Renklerden başlamaya ne dersin?</p><a class="btn" href="#/kategori/kalici-oje">Kalıcı ojelere göz at</a></div>');
-  $('#drawer-foot').innerHTML = lines.length ? `${freeShipHTML()}<div class="row"><span>Ara toplam</span><span class="price">${money(Cart.subtotal())}</span></div>
-    <a class="btn btn--block" href="#/odeme">Ödemeye geç</a><a class="btn btn--ghost btn--block" href="#/sepet">Sepeti görüntüle</a>` : '';
+// Sepete eklenince sepet açılmaz: altta bildirim çıkar, müşteri isterse sepete gider.
+// Sepetten geri dönünce eklediği ürünün sayfasına döner.
+let returnTo = store.get('k_return', '');
+let addbarTimer = null;
+function showAddbar(p, qty) {
+  const bar = $('#addbar');
+  $('#addbar-img').src = 'img/' + p.img[0];
+  $('#addbar-title').textContent = qty > 1 ? `${qty} adet sepete eklendi` : 'Ürün sepete eklendi';
+  $('#addbar-name').textContent = p.name;
+  bar.hidden = false;
+  requestAnimationFrame(() => bar.classList.add('show'));
+  clearTimeout(addbarTimer);
+  addbarTimer = setTimeout(hideAddbar, 9000);
 }
-let lastFocus = null;
-function openDrawer(added) {
-  renderDrawer(added);
-  lastFocus = document.activeElement;
-  $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
-  $('#scrim').hidden = false;
-  setTimeout(() => $('#drawer-close').focus(), 50);
+function hideAddbar() {
+  const bar = $('#addbar');
+  if (bar.matches(':hover') || bar.contains(document.activeElement)) { addbarTimer = setTimeout(hideAddbar, 3000); return; }
+  bar.classList.remove('show');
+  setTimeout(() => { if (!bar.classList.contains('show')) bar.hidden = true; }, 300);
 }
-function closeDrawer() {
-  if (!$('#drawer').classList.contains('open')) return;
-  $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true');
-  $('#scrim').hidden = true;
-  lastFocus?.focus?.();
+function goBackFromCart() {
+  const target = returnTo || '#/urunler';
+  if (prevHash === target) history.back(); else location.hash = target;
 }
 
 /* ---------------- arama ---------------- */
@@ -214,7 +217,7 @@ function setupNav() {
   const mega = `<div class="mega" id="mega"><div class="wrap mega__grid">${D.cats.map(c => {
     const p = visibleIn(c.slug)[0];
     return `<a class="mega__cat" href="#/kategori/${c.slug}">${img(p.img[0], '')}<span><strong>${esc(c.name)}</strong><span>${visibleIn(c.slug).length} ürün</span></span></a>`;
-  }).join('')}<a class="mega__feature" href="#/koleksiyon/slow">${img(feature.img[1], '')}<p>Slow koleksiyonu</p></a></div></div>`;
+  }).join('')}<a class="mega__all" href="#/urunler">Tüm ürünleri gör</a><a class="mega__feature" href="#/koleksiyon/slow">${img(feature.img[1], '')}<p>Slow koleksiyonu</p></a></div></div>`;
   const links = [['#/kategori/kalici-oje', 'Kalıcı Oje'], ['#/kategori/gunluk-oje', 'Günlük Oje'], ['#/kategori/el-ve-ayak-bakimi', 'El & Ayak'], ['#/koleksiyonlar', 'Koleksiyonlar'], ['#/egitimler', 'Eğitimler']];
   $('#nav-list').innerHTML = `<li class="nav__item"><button aria-expanded="false" aria-controls="mega" id="mega-btn">Tüm ürünler</button>${mega}</li>` +
     links.map(([h, t]) => `<li class="nav__item"><a href="${h}">${t}</a></li>`).join('') +
@@ -224,7 +227,7 @@ function setupNav() {
   m.addEventListener('click', e => { if (e.target.closest('a')) { m.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); m.style.display = 'none'; setTimeout(() => m.style.display = '', 300); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { m.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
 
-  $('#mobile-list').innerHTML = D.cats.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></a></li>`).join('') +
+  $('#mobile-list').innerHTML = `<li><a href="#/urunler"><strong>Tüm ürünler</strong> <small>${D.products.filter(p => !p.hidden).length}</small></a></li>` + D.cats.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></a></li>`).join('') +
     `<li><a href="#/koleksiyonlar">Koleksiyonlar</a></li><li><a href="#/kampanyalar">Kampanyalar</a></li><li><a href="#/egitimler">Eğitimler</a></li><li><a href="#/sepet">Sepetim</a></li>`;
   const mn = $('#mobile-nav'), mb = $('#menu-btn');
   const setMn = o => { mn.hidden = !o; mb.setAttribute('aria-expanded', o); document.body.style.overflow = o ? 'hidden' : ''; if (o) $('#menu-close').focus(); else mb.focus(); };
@@ -293,12 +296,7 @@ function pageHome() {
   const set = sets[0];
   const slow = D.cols.find(c => c.slug === 'slow');
   const slowHex = slow.shades.map(s => P.get(s.shield).hex);
-  const sale = D.products.filter(p => isSale(p) && p.stock && !p.camp);
-  const best = D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[0]).concat(D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[1])).filter(Boolean).slice(0, 10);
-  const fresh = slow.shades.map(s => P.get(s.shield)).concat(sets).slice(0, 10);
-  const tabs = { 'Çok satanlar': best, 'Yeni gelenler': fresh, 'İndirimdekiler': sale.slice(0, 10) };
-  const colImg = { slow: 'm/col-slow.webp', botanica: 'm/hero-botanica.webp', sensory: 'm/col-sensory.webp' };
-  const colPos = { slow: '78% 50%', botanica: '60% 30%', sensory: '50% 50%' };
+  const total = D.products.filter(p => !p.hidden).length;
 
   return `
   <section class="hero" aria-roledescription="carousel" aria-label="Kampanyalar" data-tone="dark">
@@ -311,26 +309,26 @@ function pageHome() {
           <p class="slide__price price">${money(set.price)} <s>${money(set.reg)}</s></p>
           <div><a class="btn" href="#/kampanyalar">Setleri incele</a></div>
         </div>
-        <div class="slide__media">${img('m/hero-holiday.webp', 'Kinetics oje şişeleri', '', true, 800)}</div>
+        <div class="slide__media" style="background:#fbf8ee">${img('m/yeni-yil.webp', 'SolarGel yeni yıl seti: Goldy, Iron Red ve Verdict Green', '', true, 900)}</div>
       </article>
       <article class="slide slide--dark" aria-roledescription="slide" aria-label="2 / 3" data-tone="light">
         <div class="slide__text">
           <p class="slide__kicker">Sonbahar 2026 koleksiyonu</p>
-          <h2 class="slide__title slide__title--tracked">Slow</h2>
+          <h2 class="slide__title slide__title--tracked" lang="en">Slow</h2>
           <p class="slide__lead">Sekiz sakin ton. Kalıcı ve günlük ojede aynı renk.</p>
           <div class="swatch-row" aria-hidden="true">${slowHex.map(h => `<span style="background:${h}"></span>`).join('')}</div>
           <div><a class="btn btn--light" href="#/koleksiyon/slow">Koleksiyonu keşfet</a></div>
         </div>
-        <div class="slide__media">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
+        <div class="slide__media" style="background:#fff">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
       </article>
-      <article class="slide slide--full" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
-        <div class="slide__media">${img('m/hero-botanica.webp', 'Kırmızı elbiseli model Kinetics oje tutuyor', '', false, 1920)}</div>
+      <article class="slide slide--botanica" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
         <div class="slide__text">
           <p class="slide__kicker">Fırsat ürünleri</p>
           <h2 class="slide__title">Seçili Shield<br>renklerinde %20</h2>
           <p class="slide__lead">750 ₺ yerine 600 ₺. Stoklarla sınırlı.</p>
           <div><a class="btn btn--light" href="#/kampanyalar">Fırsatları gör</a></div>
         </div>
+        <div class="slide__media" style="background:#0a1d17">${img('m/hero-botanica.webp', 'Kırmızı elbiseli model Kinetics oje tutuyor', '', false, 1600)}</div>
       </article>
     </div>
     <div class="hero__ui">
@@ -341,7 +339,7 @@ function pageHome() {
 
   <section class="section">
     <div class="wrap">
-      <div class="section__head"><div><h2 class="section__title">Kategoriler</h2><p class="section__sub">Kalıcı ojeden ayak bakımına, salonda ve evde kullanılan tüm seriler.</p></div></div>
+      <div class="section__head"><div><h2 class="section__title">Ürünleri keşfet</h2><p class="section__sub">${D.cats.length} kategoride ${total} ürün. Kategori seç ya da tüm ürünlere göz at.</p></div><a class="btn" href="#/urunler">Tüm ürünlere git</a></div>
       <div class="cats">${D.cats.map(c => { const p = visibleIn(c.slug)[c.slug === 'ekipmanlar' ? 0 : 0];
         return `<a class="cat-tile" href="#/kategori/${c.slug}"><div class="cat-tile__img">${img(p.img[0], '')}</div><div><strong>${esc(c.name)}</strong><span>${visibleIn(c.slug).length} ürün</span></div></a>`; }).join('')}</div>
     </div>
@@ -349,18 +347,11 @@ function pageHome() {
 
   ${explorerHTML(slow, 'home-explorer')}
 
-  <section class="section">
-    <div class="wrap">
-      <div class="tabs" role="tablist" aria-label="Ürün listeleri">${Object.keys(tabs).map((k, i) => `<button role="tab" id="tab-${i}" aria-controls="panel" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-tab="${esc(k)}">${esc(k)}</button>`).join('')}</div>
-      <div id="panel" role="tabpanel" aria-labelledby="tab-0">${grid(best, 'grid grid--5')}</div>
-    </div>
-  </section>
-
   <section class="section section--fog">
     <div class="wrap promos">
-      <a class="promo" href="#/kategori/ekipmanlar">${img('m/led.webp', 'Kinetics kablosuz UV LED lamba', '', false, 900)}
+      <a class="promo" href="#/kategori/ekipmanlar"><div class="promo__img">${img('m/led.webp', 'Kinetics kablosuz UV LED lamba', '', false, 900)}</div>
         <div class="promo__text"><h3>Kablosuz LED lamba</h3><p>Shield kalıcı ojeyi 30 saniyede kürler. Salonda masadan masaya taşınır.</p><span class="link">Ekipmanlara bak</span></div></a>
-      <a class="promo" href="#/kategori/base-top-coat">${img('m/smarttop.webp', 'Shield Smart Top kutusu ve şişesi', '', false, 900)}
+      <a class="promo" href="#/kategori/base-top-coat"><div class="promo__img">${img('m/smarttop.webp', 'Shield Smart Top kutusu ve şişesi', '', false, 900)}</div>
         <div class="promo__text"><h3>Base & Top Coat</h3><p>MAX Base ile maksimum tutunma, MAX Top ile uzun süreli parlaklık.</p><span class="link">Base & Top serisini gör</span></div></a>
     </div>
   </section>
@@ -383,9 +374,7 @@ function pageHome() {
   <section class="section">
     <div class="wrap">
       <div class="section__head"><div><h2 class="section__title">Koleksiyonlar</h2><p class="section__sub">Her sezon sekiz yeni ton; her ton hem kalıcı hem günlük ojede.</p></div><a class="link" href="#/koleksiyonlar">Tüm koleksiyonlar</a></div>
-      <div class="cols">${D.cols.map(c => `<a class="col-card" href="#/koleksiyon/${c.slug}">${img(colImg[c.slug], '', '', false, 900).replace('<img', `<img style="object-position:${colPos[c.slug]}"`)}
-        <div class="col-card__text"><span>${esc(c.season)}</span><span class="col-card__name">${esc(c.name)}</span>
-        <div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`).join('')}</div>
+      <div class="cols">${D.cols.map(colCard).join('')}</div>
     </div>
   </section>
 
@@ -415,17 +404,6 @@ function mountHome() {
   hero._cleanup = () => clearInterval(timer);
   // ton gezgini
   mountExplorer($('#home-explorer'), D.cols.find(c => c.slug === 'slow'));
-  // sekmeler
-  const sale = D.products.filter(p => isSale(p) && p.stock && !p.camp);
-  const slow = D.cols.find(c => c.slug === 'slow');
-  const lists = {
-    'Çok satanlar': D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[0]).concat(D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[1])).filter(Boolean).slice(0, 10),
-    'Yeni gelenler': slow.shades.map(s => P.get(s.shield)).concat(D.products.filter(p => p.camp)).slice(0, 10),
-    'İndirimdekiler': sale.slice(0, 10),
-  };
-  const tabs = $$('[role=tab]');
-  const sel = t => { tabs.forEach(b => { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }); $('#panel').setAttribute('aria-labelledby', t.id); $('#panel').innerHTML = grid(lists[t.dataset.tab], 'grid grid--5'); };
-  tabs.forEach((t, k) => { t.addEventListener('click', () => sel(t)); t.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(k + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; n.focus(); sel(n); } }); });
   mountVideo($('.edu__video'));
 }
 
@@ -447,7 +425,7 @@ function pageCategory(slug) {
   Object.assign(LST, { stock: false, sale: false, color: '', sort: 'rec' });
   const items = visibleIn(slug);
   const colors = [...new Map(items.filter(p => p.attrs['Ana Renk']).map(p => [p.attrs['Ana Renk'], p.hex])).entries()];
-  return `${crumbs(['#/kategori/' + slug, 'Ürünler'], [null, c.name])}
+  return `${crumbs(['#/urunler', 'Ürünler'], [null, c.name])}
   <div class="wrap">
     <header class="page-head"><div><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
     <div class="subcats" aria-label="Diğer kategoriler">${D.cats.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
@@ -477,6 +455,45 @@ function mountCategory(slug) {
   $$('[data-flt]').forEach(b => b.addEventListener('click', () => { LST[b.dataset.flt] = !LST[b.dataset.flt]; b.setAttribute('aria-pressed', LST[b.dataset.flt]); draw(); }));
   $$('[data-color]').forEach(b => b.addEventListener('click', () => { LST.color = LST.color === b.dataset.color ? '' : b.dataset.color; $$('[data-color]').forEach(x => x.setAttribute('aria-pressed', x.dataset.color === LST.color)); draw(); }));
   $('#sort').addEventListener('change', e => { LST.sort = e.target.value; draw(); });
+  draw();
+}
+
+/* tüm ürünler */
+const ALL = { cat: '', stock: false, sale: false, sort: 'rec' };
+function pageAll() {
+  Object.assign(ALL, { cat: '', stock: false, sale: false, sort: 'rec' });
+  const vis = D.products.filter(p => !p.hidden);
+  return `${crumbs([null, 'Tüm ürünler'])}
+  <div class="wrap">
+    <header class="page-head"><div><h1>Tüm ürünler</h1><p>Kalıcı ve günlük ojeden el ve ayak bakımına, tüm Kinetics serileri.</p></div><p class="count" id="count"></p></header>
+    <div class="subcats" role="group" aria-label="Kategori">
+      <button class="pill" data-acat="" aria-pressed="true">Tümü <small>${vis.length}</small></button>
+      ${D.cats.map(c => `<button class="pill" data-acat="${c.slug}" aria-pressed="false">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></button>`).join('')}
+    </div>
+    <div class="toolbar">
+      <div class="toolbar__filters" role="group" aria-label="Filtreler">
+        <button class="pill" data-aflt="stock" aria-pressed="false">Stokta olanlar</button>
+        <button class="pill" data-aflt="sale" aria-pressed="false">İndirimli</button>
+      </div>
+      <div class="select"><label for="sort" class="sr-only">Sırala</label><select id="sort">
+        <option value="rec">Önerilen sıralama</option><option value="asc">Fiyat: düşükten yükseğe</option><option value="desc">Fiyat: yüksekten düşüğe</option><option value="az">İsim: A-Z</option></select></div>
+    </div>
+    <div id="list"></div>
+    <div style="height:80px"></div>
+  </div>`;
+}
+function mountAll() {
+  const draw = () => {
+    let l = D.products.filter(p => !p.hidden && (!ALL.cat || p.cat === ALL.cat) && (!ALL.stock || p.stock) && (!ALL.sale || isSale(p)));
+    if (ALL.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
+    if (ALL.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
+    if (ALL.sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    $('#count').textContent = `${l.length} ürün`;
+    $('#list').innerHTML = l.length ? grid(l) : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p></div>`;
+  };
+  $$('[data-acat]').forEach(b => b.addEventListener('click', () => { ALL.cat = b.dataset.acat; $$('[data-acat]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
+  $$('[data-aflt]').forEach(b => b.addEventListener('click', () => { ALL[b.dataset.aflt] = !ALL[b.dataset.aflt]; b.setAttribute('aria-pressed', ALL[b.dataset.aflt]); draw(); }));
+  $('#sort').addEventListener('change', e => { ALL.sort = e.target.value; draw(); });
   draw();
 }
 
@@ -530,16 +547,20 @@ function mountProduct(slug) {
 }
 
 /* koleksiyonlar */
-const COL_HERO = { slow: 'm/hero-slow.webp', botanica: 'm/hero-botanica.webp', sensory: 'm/col-sensory.webp' };
+const COL_HERO = { slow: 'm/hero-slow.webp', sensory: 'm/col-sensory.webp' };
+const colImage = c => COL_HERO[c.slug] || P.get(c.shades[0].shield).img[1];
+const colCard = c => `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img">${img(colImage(c), `${c.name} koleksiyonundan manikür`, '', false, 900)}</div>
+  <div class="col-card__text"><span class="col-card__season">${esc(c.season)}</span><span class="col-card__name" lang="en">${esc(c.name)}</span>
+  <div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`;
 function pageCollections() {
   return `${crumbs([null, 'Koleksiyonlar'])}<div class="wrap"><header class="page-head"><div><h1>Koleksiyonlar</h1><p>Kinetics her sezon sekiz yeni ton çıkarır. Her ton hem Shield kalıcı ojede hem SolarGel günlük ojede aynı numarayla bulunur.</p></div></header>
-  <div class="cols" style="padding:40px 0 96px">${D.cols.map(c => `<a class="col-card" href="#/koleksiyon/${c.slug}">${img(COL_HERO[c.slug], '', '', false, 900)}<div class="col-card__text"><span>${esc(c.season)}</span><span class="col-card__name">${esc(c.name)}</span><span>${esc(c.desc)}</span><div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`).join('')}</div></div>`;
+  <div class="cols" style="padding-block:40px 96px">${D.cols.map(colCard).join('')}</div></div>`;
 }
 let COLF = 'all';
 function pageCollection(slug) {
   const c = D.cols.find(x => x.slug === slug); if (!c) return pageNotFound();
   COLF = 'all';
-  return `<section class="col-hero">${img(COL_HERO[slug], '', '', true, 1400)}<div class="wrap"><p>${esc(c.season)} koleksiyonu</p><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div></section>
+  return `<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
   ${explorerHTML(c, 'col-explorer')}
   <section class="section"><div class="wrap"><div class="section__head"><h2 class="section__title">Koleksiyondaki tüm ürünler</h2>
   <div class="toolbar__filters" role="group" aria-label="Formül"><button class="pill" data-cf="all" aria-pressed="true">Tümü</button><button class="pill" data-cf="kalici-oje" aria-pressed="false">Shield kalıcı</button><button class="pill" data-cf="gunluk-oje" aria-pressed="false">SolarGel günlük</button></div></div>
@@ -645,7 +666,8 @@ function pageSearch(q) {
 function pageCart() {
   const lines = Cart.lines();
   if (!lines.length) return `${crumbs([null, 'Sepet'])}<div class="wrap"><div class="empty" style="padding-block:96px 120px"><h2>Sepetin boş</h2><p>Kalıcı oje renklerinden ya da yeni yıl setlerinden başlayabilirsin.</p><a class="btn" href="#/kampanyalar">Kampanyalara bak</a></div></div>`;
-  return `${crumbs([null, 'Sepet'])}<div class="wrap"><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
+  const back = returnTo && returnTo.startsWith('#/urun/') ? S.get(returnTo.slice(7)) : null;
+  return `${crumbs([null, 'Sepet'])}<div class="wrap"><button class="back-link" id="cart-back">${I.chev} ${back ? `${esc(back.name)} sayfasına geri dön` : 'Alışverişe geri dön'}</button><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
   <div class="wrap cart-page" style="padding-top:32px">
     <div class="cart-rows">${lines.map(l => `<div class="cart-row">${img(l.p.img[0], l.p.name)}
       <div class="cart-row__info"><a class="cart-row__name" href="#/urun/${l.p.slug}">${esc(l.p.name)}</a><span class="line__meta">${esc(lineOf(l.p))}</span>
@@ -664,7 +686,7 @@ function summaryHTML(checkout, pay = 'card') {
       <div><span>Kargo</span><span>${ship ? money(ship) : 'Ücretsiz'}</span></div>
       ${cod ? `<div><span>Kapıda ödeme hizmet bedeli</span><span>${money(cod)}</span></div>` : ''}
       <div class="grand"><span>Toplam</span><span>${money(sub + ship + cod)}</span></div></div>
-    ${checkout ? '' : '<a class="btn btn--block" href="#/odeme">Ödemeye geç</a><a class="link" href="#/kategori/kalici-oje" style="text-align:center">Alışverişe devam et</a>'}
+    ${checkout ? '' : `<a class="btn btn--block" href="#/odeme">Ödemeye geç</a><a class="link" href="${returnTo || '#/urunler'}" style="text-align:center">Alışverişe devam et</a>`}
   </aside>`;
 }
 
@@ -772,6 +794,7 @@ function pageNotFound() {
 
 /* ---------------- yönlendirici ---------------- */
 let firstRoute = true;
+let prevHash = '', curHash = location.hash;
 function renderRoute(scroll = true) {
   const raw = location.hash.slice(1) || '/';
   const [path, anchor] = raw.split('#');
@@ -781,6 +804,7 @@ function renderRoute(scroll = true) {
   let html, mount = () => {}, title = 'Kinetics Türkiye — Profesyonel Tırnak Bakımı';
   switch (seg[0]) {
     case undefined: html = pageHome(); mount = mountHome; break;
+    case 'urunler': html = pageAll(); mount = mountAll; title = 'Tüm ürünler | Kinetics'; break;
     case 'kategori': html = pageCategory(seg[1]); mount = () => mountCategory(seg[1]); title = (C.get(seg[1])?.name || 'Kategori') + ' | Kinetics'; break;
     case 'urun': html = pageProduct(seg[1]); mount = () => mountProduct(seg[1]); title = (S.get(seg[1])?.name || 'Ürün') + ' | Kinetics'; break;
     case 'koleksiyonlar': html = pageCollections(); title = 'Koleksiyonlar | Kinetics'; break;
@@ -788,7 +812,7 @@ function renderRoute(scroll = true) {
     case 'kampanyalar': html = pageCampaigns(); title = 'Kampanyalar | Kinetics'; break;
     case 'egitimler': html = pageEducation(); mount = () => mountEducation(anchor); title = 'Eğitimler | Kinetics'; break;
     case 'ara': html = pageSearch(seg.slice(1).join('/')); title = 'Arama | Kinetics'; break;
-    case 'sepet': html = pageCart(); title = 'Sepet | Kinetics'; break;
+    case 'sepet': html = pageCart(); mount = () => $('#cart-back')?.addEventListener('click', goBackFromCart); title = 'Sepet | Kinetics'; break;
     case 'odeme': html = pageCheckout(); mount = mountCheckout; title = 'Ödeme | Kinetics'; break;
     case 'siparis': html = pageOrder(seg[1]); title = 'Sipariş alındı | Kinetics'; break;
     default: html = pageNotFound();
@@ -807,18 +831,9 @@ document.addEventListener('click', e => {
   const rm = e.target.closest('[data-rm]'); if (rm) { Cart.remove(rm.dataset.rm); return; }
   const inc = e.target.closest('[data-inc]'); if (inc) { const it = Cart.items.find(i => i.id === +inc.dataset.inc); Cart.set(inc.dataset.inc, it.qty + 1); return; }
   const dec = e.target.closest('[data-dec]'); if (dec) { const it = Cart.items.find(i => i.id === +dec.dataset.dec); Cart.set(dec.dataset.dec, it.qty - 1); return; }
-  if (e.target.closest('#drawer a')) closeDrawer();
 });
 document.addEventListener('change', e => { const s = e.target.closest('[data-set]'); if (s) Cart.set(s.dataset.set, +s.value || 1); });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeDrawer();
-  if (e.key === 'Tab' && $('#drawer').classList.contains('open')) {
-    const f = $$('#drawer a, #drawer button, #drawer input').filter(x => !x.disabled);
-    if (!f.length) return;
-    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
-    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
-  }
-});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#addbar').hidden) $('#addbar-close').click(); });
 
 async function init() {
   const res = await fetch('data.json');
@@ -826,16 +841,21 @@ async function init() {
   D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
   D.cats.forEach(c => C.set(c.slug, c));
   buildIndex(); setupNav(); setupSearch();
-  $('#cart-btn').addEventListener('click', () => openDrawer());
-  $('#drawer-close').addEventListener('click', closeDrawer);
-  $('#scrim').addEventListener('click', closeDrawer);
+  $('#cart-btn').addEventListener('click', () => { location.hash = '#/sepet'; });
+  $('#addbar-close').addEventListener('click', () => { clearTimeout(addbarTimer); $('#addbar').classList.remove('show'); $('#addbar').hidden = true; });
   $('#account-btn').addEventListener('click', () => toast('Demo sürümde üyelik girişi kapalı.'));
   $('#kclub-form').addEventListener('submit', e => {
     e.preventDefault(); const v = $('#kclub-email').value.trim();
     $('#kclub-msg').textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Kaydın alındı. İlk kampanya e-postası yakında gelecek.' : 'Geçerli bir e-posta adresi girin.';
   });
   Cart.render();
-  window.addEventListener('hashchange', () => renderRoute());
+  window.addEventListener('hashchange', () => {
+    prevHash = curHash; curHash = location.hash;
+    // sepete hangi sayfadan gelindiyse geri dönüş orası olur
+    if (curHash.startsWith('#/sepet') && prevHash && !prevHash.startsWith('#/sepet') && !prevHash.startsWith('#/odeme')) { returnTo = prevHash; store.set('k_return', returnTo); }
+    if (!$('#addbar').hidden) { $('#addbar').classList.remove('show'); $('#addbar').hidden = true; }
+    renderRoute();
+  });
   renderRoute();
 }
 init().catch(err => { $('#main').innerHTML = `<div class="wrap empty"><h2>Mağaza yüklenemedi</h2><p>Sayfayı yenileyin. (${esc(err.message)})</p></div>`; });
