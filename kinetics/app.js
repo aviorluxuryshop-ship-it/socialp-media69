@@ -136,6 +136,12 @@ function showAddbar(p, qty) {
   clearTimeout(addbarTimer);
   addbarTimer = setTimeout(hideAddbar, 9000);
 }
+function flashAdded(btn) {
+  if (!btn || btn.classList.contains('is-added')) return;
+  const txt = btn.textContent;
+  btn.classList.add('is-added'); btn.textContent = 'Eklendi ✓';
+  setTimeout(() => { btn.classList.remove('is-added'); btn.textContent = txt; }, 1600);
+}
 function hideAddbar() {
   const bar = $('#addbar');
   if (bar.matches(':hover') || bar.contains(document.activeElement)) { addbarTimer = setTimeout(hideAddbar, 3000); return; }
@@ -265,7 +271,8 @@ function mountExplorer(root, col) {
   const draw = (first) => {
     const s = col.shades[st.i];
     const p = P.get(s[st.f] || s.shield || s.solargel);
-    $('[data-x=name]', root).textContent = shadeName(p);
+    const nm = $('[data-x=name]', root); nm.textContent = shadeName(p);
+    if (!first) { nm.classList.remove('swap'); void nm.offsetWidth; nm.classList.add('swap'); }
     $('[data-x=code]', root).textContent = `#${s.code} ${p.attrs['Ana Renk'] || ''} ${p.attrs['Bitiş'] ? '/ ' + p.attrs['Bitiş'] : ''}`;
     $('[data-x=price]', root).textContent = money(p.price);
     const add = $('[data-x=add]', root); add.dataset.add = p.id; add.disabled = !p.stock; add.textContent = p.stock ? 'Sepete ekle' : 'Stokta yok';
@@ -301,7 +308,7 @@ function pageHome() {
   return `
   <section class="hero" aria-roledescription="carousel" aria-label="Kampanyalar" data-tone="dark">
     <div class="hero__track">
-      <article class="slide is-active" aria-roledescription="slide" aria-label="1 / 3" data-tone="dark">
+      <article class="slide" aria-roledescription="slide" aria-label="1 / 3" data-tone="dark">
         <div class="slide__text">
           <p class="slide__kicker">Yeni yıl koleksiyonu</p>
           <h1 class="slide__title">Üç ton,<br>tek kutu.</h1>
@@ -333,7 +340,7 @@ function pageHome() {
     </div>
     <div class="hero__ui">
       <button class="hero__pause" aria-label="Otomatik geçişi durdur">${I.pause}</button>
-      <div class="hero__dots" role="group" aria-label="Slayt seç">${[1, 2, 3].map(n => `<button class="hero__dot" aria-label="${n}. slayt" ${n === 1 ? 'aria-current="true"' : ''}></button>`).join('')}</div>
+      <div class="hero__dots" role="group" aria-label="Slayt seç">${[1, 2, 3].map(n => `<button class="hero__dot" aria-label="${n}. slayt" ${n === 1 ? 'aria-current="true"' : ''}><i></i></button>`).join('')}</div>
     </div>
   </section>
 
@@ -387,21 +394,20 @@ function pageHome() {
 function mountHome() {
   // slayt
   const hero = $('.hero'), slides = $$('.slide', hero), dots = $$('.hero__dot', hero), pb = $('.hero__pause', hero);
-  let i = 0, timer = null, paused = reduceMotion, hold = false;
+  let i = 0, paused = reduceMotion;
   const go = n => {
     i = (n + slides.length) % slides.length;
     slides.forEach((s, k) => { s.classList.toggle('is-active', k === i); s.setAttribute('aria-hidden', k !== i); s.inert = k !== i; });
     dots.forEach((d, k) => k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'));
     hero.dataset.tone = slides[i].dataset.tone;
   };
-  const tick = () => { clearInterval(timer); if (!paused) timer = setInterval(() => { if (!hold) go(i + 1); }, 6500); };
-  const setPaused = v => { paused = v; pb.innerHTML = v ? I.play : I.pause; pb.setAttribute('aria-label', v ? 'Otomatik geçişi başlat' : 'Otomatik geçişi durdur'); tick(); };
-  dots.forEach((d, k) => d.addEventListener('click', () => { go(k); tick(); }));
+  const setPaused = v => { paused = v; hero.classList.toggle('is-paused', v); pb.innerHTML = v ? I.play : I.pause; pb.setAttribute('aria-label', v ? 'Otomatik geçişi başlat' : 'Otomatik geçişi durdur'); };
+  // aktif noktadaki çizgi dolunca sonraki slayta geç; üzerine gelince ya da odakta durur (CSS)
+  hero.addEventListener('animationend', e => { if (e.animationName === 'dotfill') go(i + 1); });
+  dots.forEach((d, k) => d.addEventListener('click', () => go(k)));
   pb.addEventListener('click', () => setPaused(!paused));
-  hero.addEventListener('mouseenter', () => hold = true); hero.addEventListener('mouseleave', () => hold = false);
-  hero.addEventListener('focusin', () => hold = true); hero.addEventListener('focusout', () => hold = false);
+  void hero.offsetWidth; // ilk slayt da sırayla belirsin
   go(0); setPaused(paused);
-  hero._cleanup = () => clearInterval(timer);
   // ton gezgini
   mountExplorer($('#home-explorer'), D.cols.find(c => c.slug === 'slow'));
   mountVideo($('.edu__video'));
@@ -543,7 +549,7 @@ function mountProduct(slug) {
   }));
   const q = $('#qty');
   $$('[data-q]').forEach(b => b.addEventListener('click', () => { q.value = Math.max(1, Math.min(99, (+q.value || 1) + +b.dataset.q)); }));
-  $('#pdp-add').addEventListener('click', () => Cart.add(p.id, Math.max(1, Math.min(99, +q.value || 1))));
+  $('#pdp-add').addEventListener('click', e => { Cart.add(p.id, Math.max(1, Math.min(99, +q.value || 1))); flashAdded(e.currentTarget); });
 }
 
 /* koleksiyonlar */
@@ -800,7 +806,6 @@ function renderRoute(scroll = true) {
   const [path, anchor] = raw.split('#');
   const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
   const main = $('#main');
-  $('.hero')?._cleanup?.();
   let html, mount = () => {}, title = 'Kinetics Türkiye — Profesyonel Tırnak Bakımı';
   switch (seg[0]) {
     case undefined: html = pageHome(); mount = mountHome; break;
@@ -818,6 +823,7 @@ function renderRoute(scroll = true) {
     default: html = pageNotFound();
   }
   main.innerHTML = html;
+  if (!reduceMotion) { main.classList.remove('page-in'); void main.offsetWidth; main.classList.add('page-in'); }
   document.title = title;
   mount();
   $$('#nav-list a').forEach(a => { if (a.getAttribute('href') === '#' + path) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -825,9 +831,28 @@ function renderRoute(scroll = true) {
   firstRoute = false;
 }
 
+/* ---------------- hareket: kaydırınca beliren öğeler ---------------- */
+const REVEAL = '.section__head, .cat-tile, .card, .promo, .col-card, .programs li, .trainer, .prog, .explorer__body > *, .page-head, .edu-hero > *, .posters img, .samecolor__text > *, .footer__grid > div, .cart-row, .co-step, .summary';
+const revealIO = !reduceMotion && 'IntersectionObserver' in window
+  ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); revealIO.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px', threshold: .08 })
+  : null;
+function reveal(root = document) {
+  if (!revealIO) return;
+  $$(REVEAL, root).forEach(el => {
+    if (el.classList.contains('rv')) return;
+    const sib = [...el.parentElement.children].filter(x => x.matches(REVEAL));
+    el.style.setProperty('--d', Math.min(sib.indexOf(el), 7) * 70 + 'ms');
+    el.classList.add('rv'); revealIO.observe(el);
+  });
+}
+if (revealIO) {
+  let t; new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => reveal($('#main')), 16); }).observe(document.getElementById('main'), { childList: true, subtree: true });
+}
+window.addEventListener('scroll', () => $('#header').classList.toggle('is-scrolled', scrollY > 8), { passive: true });
+
 /* ---------------- başlat ---------------- */
 document.addEventListener('click', e => {
-  const add = e.target.closest('[data-add]'); if (add && !add.disabled) { Cart.add(add.dataset.add); return; }
+  const add = e.target.closest('[data-add]'); if (add && !add.disabled) { Cart.add(add.dataset.add); flashAdded(add); return; }
   const rm = e.target.closest('[data-rm]'); if (rm) { Cart.remove(rm.dataset.rm); return; }
   const inc = e.target.closest('[data-inc]'); if (inc) { const it = Cart.items.find(i => i.id === +inc.dataset.inc); Cart.set(inc.dataset.inc, it.qty + 1); return; }
   const dec = e.target.closest('[data-dec]'); if (dec) { const it = Cart.items.find(i => i.id === +dec.dataset.dec); Cart.set(dec.dataset.dec, it.qty - 1); return; }
@@ -849,6 +874,7 @@ async function init() {
     $('#kclub-msg').textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Kaydın alındı. İlk kampanya e-postası yakında gelecek.' : 'Geçerli bir e-posta adresi girin.';
   });
   Cart.render();
+  reveal(document.querySelector('.footer'));
   window.addEventListener('hashchange', () => {
     prevHash = curHash; curHash = location.hash;
     // sepete hangi sayfadan gelindiyse geri dönüş orası olur
