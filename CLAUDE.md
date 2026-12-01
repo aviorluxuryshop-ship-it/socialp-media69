@@ -3,6 +3,7 @@
 ## Web sitesi
 Önce Chrome'da şablon galerilerinden (tema mağazaları) örnek al; düzen, tipografi, renk, animasyonu onlara dayandır. Sıfırdan "genel" tasarım yapma.
 Ara değişiklikleri Vercel'e ALMA (günlük limit hemen doluyor). Önce test et, sonra Claude önizleme sayfasına (Artifact) koy; kurucu telefondan ve bilgisayardan oradan bakar. Vercel'e yalnızca kurucu "canlıyı al" deyince yayınla.
+Kinetics CRM paneli önizleme: https://claude.ai/artifact/4BQxGnMvqnXfUetnE53uib (kod `kinetics-panel/`, `scripts/onizleme_build.py`).
 Kinetics önizleme: https://claude.ai/artifact/TUF3nHELxXFyst58NBnrRL (sayfa `kinetics/scripts/onizleme_build.py <klasör>` ile üretilir; başka sohbetten bu URL'yi `url` olarak ver).
 
 ## Video, efekt, ses
