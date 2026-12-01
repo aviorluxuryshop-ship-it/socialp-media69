@@ -1,0 +1,841 @@
+/* Kinetics Türkiye — demo mağaza (bağımlılıksız, statik)
+   Rotalar: #/  #/kategori/:slug  #/urun/:slug  #/koleksiyonlar  #/koleksiyon/:slug
+            #/kampanyalar  #/egitimler  #/ara/:q  #/sepet  #/odeme  #/siparis/:no */
+'use strict';
+
+// Demo ayarları: gerçek mağaza kuralları netleşince güncellenecek yer tutucular.
+const DEMO = { freeShip: 1500, shipFee: 89.9, codFee: 39.9 };
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const norm = s => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* özel pencere */ } },
+};
+
+const I = {
+  check: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+  truck: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>',
+  minus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
+  plus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+};
+
+let D = null;           // data.json
+let P = new Map();      // id -> ürün
+let S = new Map();      // slug -> ürün
+let C = new Map();      // kategori slug -> kategori
+const POLISH = new Set(['kalici-oje', 'gunluk-oje', 'biobased']);
+const SYN = {
+  'kalici-oje': 'kalici oje shield gel polish kalici',
+  'gunluk-oje': 'gunluk oje solargel nail polish lambasiz',
+  'base-top-coat': 'base coat top coat taban ust kat rubber fiber ceramic max',
+  'jeller': 'jel gel protez jelly gel in bottle classic gel',
+  'tirnak-bakimi': 'tirnak bakimi sertlestirici hardener tirnak eti yagi cuticle serum kurutucu',
+  'el-ve-ayak-bakimi': 'el ayak krem losyon pedikur manikur spa peeling nemlendirici',
+  'ekipmanlar': 'ekipman lamba uv led torpu firca kartela',
+  'biobased': 'biobased bitki kaynakli vegan',
+};
+
+/* ---------------- yardımcılar ---------------- */
+const isSale = p => p.reg > p.price;
+const pct = p => Math.round((1 - p.price / p.reg) * 100);
+const shadeName = p => (p.name.match(/[–-]\s*([^–#]+?)\s*,?\s*#\d{3}/) || [])[1] || p.name;
+const lineOf = p => p.cat === 'kalici-oje' ? 'Shield kalıcı oje' : p.cat === 'gunluk-oje' ? (p.camp ? 'SolarGel set' : 'SolarGel günlük oje') : C.get(p.cat)?.name || '';
+const visibleIn = slug => D.products.filter(p => p.cat === slug && !p.hidden);
+const img = (src, alt, cls = '', eager = false, w = 600) =>
+  `<img src="img/${src}" alt="${esc(alt)}" width="${w}" height="${w}" ${cls ? `class="${cls}"` : ''} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+
+function priceHTML(p, cls = 'card__price') {
+  return isSale(p)
+    ? `<p class="${cls} price"><span class="sale">${money(p.price)}</span><s>${money(p.reg)}</s></p>`
+    : `<p class="${cls} price"><span>${money(p.price)}</span></p>`;
+}
+
+function card(p) {
+  const polish = POLISH.has(p.cat) && p.code;
+  const badge = !p.stock ? '<span class="badge badge--out">Tükendi</span>' : isSale(p) ? `<span class="badge badge--sale">%${pct(p)} indirim</span>` : p.col ? '<span class="badge">Yeni</span>' : '';
+  const meta = polish ? `<span class="dot" style="background:${p.hex}"></span>#${p.code} ${esc(p.attrs['Ana Renk'] || '')}` : esc(lineOf(p));
+  return `<article class="card">
+    <div class="card__media">${badge}${img(p.img[0], p.name)}${p.img[1] ? img(p.img[1], '', 'alt') : ''}</div>
+    <p class="card__meta">${meta}</p>
+    <h3 class="card__name"><a href="#/urun/${p.slug}">${esc(p.name)}</a></h3>
+    ${priceHTML(p)}
+    <button class="card__add" data-add="${p.id}" ${p.stock ? '' : 'disabled'}>${p.stock ? 'Sepete ekle' : 'Stokta yok'}</button>
+  </article>`;
+}
+const grid = (list, cls = 'grid') => `<div class="${cls}">${list.map(card).join('')}</div>`;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+/* ---------------- sepet ---------------- */
+const Cart = {
+  items: store.get('k_cart', []),
+  save() { store.set('k_cart', this.items); this.render(); },
+  add(id, qty = 1) {
+    const p = P.get(+id); if (!p || !p.stock) return;
+    const it = this.items.find(i => i.id === p.id);
+    if (it) it.qty = Math.min(99, it.qty + qty); else this.items.push({ id: p.id, qty });
+    this.save();
+    const b = $('#cart-btn'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+    openDrawer(p);
+  },
+  set(id, qty) { const it = this.items.find(i => i.id === +id); if (!it) return; it.qty = Math.max(1, Math.min(99, qty)); this.save(); },
+  remove(id) { this.items = this.items.filter(i => i.id !== +id); this.save(); },
+  clear() { this.items = []; this.save(); },
+  lines() { return this.items.map(i => ({ ...i, p: P.get(i.id) })).filter(l => l.p); },
+  count() { return this.lines().reduce((a, l) => a + l.qty, 0); },
+  subtotal() { return this.lines().reduce((a, l) => a + l.qty * l.p.price, 0); },
+  savings() { return this.lines().reduce((a, l) => a + l.qty * (l.p.reg - l.p.price), 0); },
+  shipping() { const s = this.subtotal(); return s === 0 || s >= DEMO.freeShip ? 0 : DEMO.shipFee; },
+  render() {
+    const n = this.count();
+    const c = $('#cart-count'); c.textContent = n; c.dataset.n = n;
+    $('#cart-btn').setAttribute('aria-label', `Sepet, ${n} ürün`);
+    renderDrawer();
+    if (location.hash.startsWith('#/sepet')) renderRoute(false);
+  },
+};
+
+function lineHTML(l, editable = true) {
+  return `<div class="line">
+    ${img(l.p.img[0], l.p.name)}
+    <div><p class="line__name"><a href="#/urun/${l.p.slug}">${esc(l.p.name)}</a></p>
+      <p class="line__meta">${l.qty} adet × ${money(l.p.price)}</p>
+      ${editable ? `<button class="rm" data-rm="${l.id}">Kaldır</button>` : ''}</div>
+    <p class="price"><strong>${money(l.qty * l.p.price)}</strong></p>
+  </div>`;
+}
+function freeShipHTML() {
+  const s = Cart.subtotal(); const left = DEMO.freeShip - s;
+  const w = Math.min(100, (s / DEMO.freeShip) * 100);
+  return `<div class="progress-free"><p>${left > 0 ? `Ücretsiz kargo için <strong>${money(left)}</strong> daha ekle` : '<strong>Kargo ücretsiz</strong>'}</p><div class="progress-free__bar"><i style="width:${w}%"></i></div></div>`;
+}
+function renderDrawer(added) {
+  const lines = Cart.lines();
+  $('#drawer-body').innerHTML = (added ? `<p class="stock" style="padding:14px 0 4px">Sepete eklendi: ${esc(added.name)}</p>` : '') +
+    (lines.length ? lines.map(l => lineHTML(l)).join('') : '<div class="empty"><h2>Sepetin boş</h2><p>Renklerden başlamaya ne dersin?</p><a class="btn" href="#/kategori/kalici-oje">Kalıcı ojelere göz at</a></div>');
+  $('#drawer-foot').innerHTML = lines.length ? `${freeShipHTML()}<div class="row"><span>Ara toplam</span><span class="price">${money(Cart.subtotal())}</span></div>
+    <a class="btn btn--block" href="#/odeme">Ödemeye geç</a><a class="btn btn--ghost btn--block" href="#/sepet">Sepeti görüntüle</a>` : '';
+}
+let lastFocus = null;
+function openDrawer(added) {
+  renderDrawer(added);
+  lastFocus = document.activeElement;
+  $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
+  $('#scrim').hidden = false;
+  setTimeout(() => $('#drawer-close').focus(), 50);
+}
+function closeDrawer() {
+  if (!$('#drawer').classList.contains('open')) return;
+  $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true');
+  $('#scrim').hidden = true;
+  lastFocus?.focus?.();
+}
+
+/* ---------------- arama ---------------- */
+let IDX = [];
+function buildIndex() {
+  IDX = D.products.map(p => ({
+    p, name: norm(p.name),
+    hay: norm([p.name, C.get(p.cat)?.name, SYN[p.cat], lineOf(p), Object.values(p.attrs).join(' '), p.code && '#' + p.code, p.col, p.short].join(' ')),
+  }));
+}
+function search(q) {
+  const toks = norm(q).replace(/#/g, ' #').split(/\s+/).filter(Boolean).map(t => t.replace(/^#/, ''));
+  if (!toks.length) return { cats: [], cols: [], prods: [] };
+  const cats = D.cats.filter(c => toks.some(t => t.length > 1 && norm(c.name + ' ' + SYN[c.slug]).includes(t)));
+  const cols = D.cols.filter(c => toks.some(t => t.length > 1 && norm(c.name + ' ' + c.season).includes(t)));
+  const prods = IDX.filter(r => toks.every(t => r.hay.includes(t)))
+    .map(r => ({ p: r.p, s: toks.reduce((a, t) => a + (r.name.includes(t) ? 3 : 1) + (r.p.code === t ? 10 : 0), 0) + (r.p.hidden ? 0 : 1) + (r.p.stock ? 1 : 0) }))
+    .sort((a, b) => b.s - a.s).map(r => r.p);
+  return { cats, cols, prods };
+}
+function hl(text, q) {
+  let out = esc(text);
+  norm(q).split(/\s+/).filter(t => t.length > 1).forEach(t => {
+    const n = norm(text); const i = n.indexOf(t.replace(/^#/, ''));
+    if (i >= 0) { const raw = text.slice(i, i + t.replace(/^#/, '').length); out = out.replace(esc(raw), `<mark>${esc(raw)}</mark>`); }
+  });
+  return out;
+}
+function setupSearch() {
+  const input = $('#q'), box = $('#suggest'), form = $('#search-form');
+  let active = -1;
+  const close = () => { box.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+  const opts = () => $$('[role=option]', box);
+  const move = d => {
+    const o = opts(); if (!o.length) return;
+    active = (active + d + o.length) % o.length;
+    o.forEach((el, i) => el.setAttribute('aria-selected', i === active));
+    o[active].scrollIntoView({ block: 'nearest' });
+  };
+  const show = () => {
+    const q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    const r = search(q);
+    let h = '';
+    if (r.cats.length || r.cols.length) h += `<div class="suggest__group"><p class="suggest__h">Kategoriler ve koleksiyonlar</p>${
+      r.cats.map(c => `<a role="option" class="suggest__item" href="#/kategori/${c.slug}"><span class="s-name">${hl(c.name, q)}</span><span class="s-meta">${visibleIn(c.slug).length} ürün</span></a>`).join('')}${
+      r.cols.map(c => `<a role="option" class="suggest__item" href="#/koleksiyon/${c.slug}"><span class="s-name">${esc(c.name)} koleksiyonu</span><span class="s-meta">${esc(c.season)}</span></a>`).join('')}</div>`;
+    if (r.prods.length) h += `<div class="suggest__group"><p class="suggest__h">Ürünler</p>${r.prods.slice(0, 6).map(p =>
+      `<a role="option" class="suggest__item" href="#/urun/${p.slug}">${img(p.img[0], '')}<span class="s-name">${hl(p.name, q)}<br><span class="s-meta">${esc(lineOf(p))}</span></span><span class="price">${money(p.price)}</span></a>`).join('')}</div>
+      <a role="option" class="suggest__all" href="#/ara/${encodeURIComponent(q)}">Tüm sonuçları gör (${r.prods.length})</a>`;
+    if (!h) h = `<p class="suggest__empty">"${esc(q)}" için sonuç yok. Renk kodunu (#689) ya da ürün adını deneyin.</p>`;
+    box.innerHTML = h; box.hidden = false; input.setAttribute('aria-expanded', 'true'); active = -1;
+  };
+  let t; input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(show, 90); });
+  input.addEventListener('focus', show);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === 'Escape') close();
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); opts()[active].click(); }
+  });
+  form.addEventListener('submit', e => { e.preventDefault(); const q = input.value.trim(); if (q) { location.hash = '#/ara/' + encodeURIComponent(q); close(); input.blur(); } });
+  box.addEventListener('click', e => { if (e.target.closest('a')) { close(); input.blur(); } });
+  document.addEventListener('click', e => { if (!form.contains(e.target)) close(); });
+}
+
+/* ---------------- menü ---------------- */
+function setupNav() {
+  const feature = P.get(D.cols[0].shades[0].shield);
+  const mega = `<div class="mega" id="mega"><div class="wrap mega__grid">${D.cats.map(c => {
+    const p = visibleIn(c.slug)[0];
+    return `<a class="mega__cat" href="#/kategori/${c.slug}">${img(p.img[0], '')}<span><strong>${esc(c.name)}</strong><span>${visibleIn(c.slug).length} ürün</span></span></a>`;
+  }).join('')}<a class="mega__feature" href="#/koleksiyon/slow">${img(feature.img[1], '')}<p>Slow koleksiyonu</p></a></div></div>`;
+  const links = [['#/kategori/kalici-oje', 'Kalıcı Oje'], ['#/kategori/gunluk-oje', 'Günlük Oje'], ['#/kategori/el-ve-ayak-bakimi', 'El & Ayak'], ['#/koleksiyonlar', 'Koleksiyonlar'], ['#/egitimler', 'Eğitimler']];
+  $('#nav-list').innerHTML = `<li class="nav__item"><button aria-expanded="false" aria-controls="mega" id="mega-btn">Tüm ürünler</button>${mega}</li>` +
+    links.map(([h, t]) => `<li class="nav__item"><a href="${h}">${t}</a></li>`).join('') +
+    `<li class="nav__item nav__item--sale"><a href="#/kampanyalar">Kampanyalar</a></li>`;
+  const btn = $('#mega-btn'), m = $('#mega');
+  btn.addEventListener('click', () => { const o = !m.classList.contains('open'); m.classList.toggle('open', o); btn.setAttribute('aria-expanded', o); });
+  m.addEventListener('click', e => { if (e.target.closest('a')) { m.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); m.style.display = 'none'; setTimeout(() => m.style.display = '', 300); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { m.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+
+  $('#mobile-list').innerHTML = D.cats.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></a></li>`).join('') +
+    `<li><a href="#/koleksiyonlar">Koleksiyonlar</a></li><li><a href="#/kampanyalar">Kampanyalar</a></li><li><a href="#/egitimler">Eğitimler</a></li><li><a href="#/sepet">Sepetim</a></li>`;
+  const mn = $('#mobile-nav'), mb = $('#menu-btn');
+  const setMn = o => { mn.hidden = !o; mb.setAttribute('aria-expanded', o); document.body.style.overflow = o ? 'hidden' : ''; if (o) $('#menu-close').focus(); else mb.focus(); };
+  mb.addEventListener('click', () => setMn(true));
+  $('#menu-close').addEventListener('click', () => setMn(false));
+  mn.addEventListener('click', e => { if (e.target.closest('a')) { mn.hidden = true; mb.setAttribute('aria-expanded', 'false'); document.body.style.overflow = ''; } });
+  $('#footer-cats').innerHTML = D.cats.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)}</a></li>`).join('');
+}
+
+/* ---------------- ton gezgini (imza bileşen) ---------------- */
+function explorerHTML(col, id) {
+  return `<section class="explorer" id="${id}" aria-label="${esc(col.name)} koleksiyonu ton seçici">
+    <div class="explorer__media"><img alt="" width="900" height="900"></div>
+    <div class="explorer__body">
+      <p class="explorer__col"><b>${esc(col.name.toUpperCase())}</b>${esc(col.season)}</p>
+      <h2 class="explorer__name"><span data-x="name"></span><span class="explorer__code" data-x="code"></span></h2>
+      <div class="chips" role="group" aria-label="Ton seç">${col.shades.map((s, i) => {
+        const p = P.get(s.shield || s.solargel);
+        return `<button class="chip-swatch" style="background:${p.hex}" data-i="${i}" aria-pressed="false" aria-label="${esc(shadeName(p))} #${s.code}"></button>`;
+      }).join('')}</div>
+      <div class="formula" role="group" aria-label="Formül seç">
+        <button data-f="shield" aria-pressed="true"><small>Kalıcı oje</small><strong>Shield</strong></button>
+        <button data-f="solargel" aria-pressed="false"><small>Günlük oje</small><strong>SolarGel</strong></button>
+      </div>
+      <div class="explorer__buy"><span class="explorer__price price" data-x="price"></span>
+        <button class="btn btn--light" data-x="add">Sepete ekle</button>
+        <a class="link" data-x="link">Ürün detayı</a></div>
+      <p class="explorer__note">Aynı renk iki formülde: Shield kalıcı oje ve SolarGel günlük oje aynı isim ve numarayı taşır. Salonda kalıcı, evde günlük; ton değişmez.</p>
+    </div>
+  </section>`;
+}
+function mountExplorer(root, col) {
+  const st = { i: 0, f: 'shield' };
+  const im = $('.explorer__media img', root);
+  const draw = (first) => {
+    const s = col.shades[st.i];
+    const p = P.get(s[st.f] || s.shield || s.solargel);
+    $('[data-x=name]', root).textContent = shadeName(p);
+    $('[data-x=code]', root).textContent = `#${s.code} ${p.attrs['Ana Renk'] || ''} ${p.attrs['Bitiş'] ? '/ ' + p.attrs['Bitiş'] : ''}`;
+    $('[data-x=price]', root).textContent = money(p.price);
+    const add = $('[data-x=add]', root); add.dataset.add = p.id; add.disabled = !p.stock; add.textContent = p.stock ? 'Sepete ekle' : 'Stokta yok';
+    $('[data-x=link]', root).href = '#/urun/' + p.slug;
+    root.style.setProperty('--accent', p.hex);
+    $$('.chip-swatch', root).forEach((b, i) => b.setAttribute('aria-pressed', i === st.i));
+    $$('.formula button', root).forEach(b => b.setAttribute('aria-pressed', b.dataset.f === st.f));
+    const src = 'img/' + (p.img[1] || p.img[0]);
+    if (first || reduceMotion) { im.src = src; im.alt = `${shadeName(p)} manikür görünümü`; return; }
+    im.classList.add('out');
+    const pre = new Image(); pre.src = src;
+    pre.onload = () => { im.src = src; im.alt = `${shadeName(p)} manikür görünümü`; requestAnimationFrame(() => im.classList.remove('out')); };
+  };
+  root.addEventListener('click', e => {
+    const c = e.target.closest('.chip-swatch'); if (c) { st.i = +c.dataset.i; draw(); }
+    const f = e.target.closest('.formula button'); if (f) { st.f = f.dataset.f; draw(); }
+  });
+  // koleksiyon görsellerini arka planda hazırla
+  setTimeout(() => col.shades.forEach(s => { const p = P.get(s.shield); if (p?.img[1]) new Image().src = 'img/' + p.img[1]; }), 1500);
+  draw(true);
+}
+
+/* ---------------- sayfalar ---------------- */
+const crumbs = (...items) => `<nav class="crumbs wrap" aria-label="Sayfa yolu"><a href="#/">Ana sayfa</a>${items.map(([h, t]) => `<span aria-hidden="true">/</span>${h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`}`).join('')}</nav>`;
+
+function pageHome() {
+  const sets = D.products.filter(p => p.camp === 'yeni-yil');
+  const set = sets[0];
+  const slow = D.cols.find(c => c.slug === 'slow');
+  const slowHex = slow.shades.map(s => P.get(s.shield).hex);
+  const sale = D.products.filter(p => isSale(p) && p.stock && !p.camp);
+  const best = D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[0]).concat(D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[1])).filter(Boolean).slice(0, 10);
+  const fresh = slow.shades.map(s => P.get(s.shield)).concat(sets).slice(0, 10);
+  const tabs = { 'Çok satanlar': best, 'Yeni gelenler': fresh, 'İndirimdekiler': sale.slice(0, 10) };
+  const colImg = { slow: 'm/col-slow.webp', botanica: 'm/hero-botanica.webp', sensory: 'm/col-sensory.webp' };
+  const colPos = { slow: '78% 50%', botanica: '60% 30%', sensory: '50% 50%' };
+
+  return `
+  <section class="hero" aria-roledescription="carousel" aria-label="Kampanyalar" data-tone="dark">
+    <div class="hero__track">
+      <article class="slide is-active" aria-roledescription="slide" aria-label="1 / 3" data-tone="dark">
+        <div class="slide__text">
+          <p class="slide__kicker">Yeni yıl koleksiyonu</p>
+          <h1 class="slide__title">Üç ton,<br>tek kutu.</h1>
+          <p class="slide__lead">Altın simli Goldy, ışıltılı Iron Red ve koyu Verdict Green. SolarGel günlük oje seti.</p>
+          <p class="slide__price price">${money(set.price)} <s>${money(set.reg)}</s></p>
+          <div><a class="btn" href="#/kampanyalar">Setleri incele</a></div>
+        </div>
+        <div class="slide__media">${img('m/hero-holiday.webp', 'Kinetics oje şişeleri', '', true, 800)}</div>
+      </article>
+      <article class="slide slide--dark" aria-roledescription="slide" aria-label="2 / 3" data-tone="light">
+        <div class="slide__text">
+          <p class="slide__kicker">Sonbahar 2026 koleksiyonu</p>
+          <h2 class="slide__title slide__title--tracked">Slow</h2>
+          <p class="slide__lead">Sekiz sakin ton. Kalıcı ve günlük ojede aynı renk.</p>
+          <div class="swatch-row" aria-hidden="true">${slowHex.map(h => `<span style="background:${h}"></span>`).join('')}</div>
+          <div><a class="btn btn--light" href="#/koleksiyon/slow">Koleksiyonu keşfet</a></div>
+        </div>
+        <div class="slide__media">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
+      </article>
+      <article class="slide slide--full" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
+        <div class="slide__media">${img('m/hero-botanica.webp', 'Kırmızı elbiseli model Kinetics oje tutuyor', '', false, 1920)}</div>
+        <div class="slide__text">
+          <p class="slide__kicker">Fırsat ürünleri</p>
+          <h2 class="slide__title">Seçili Shield<br>renklerinde %20</h2>
+          <p class="slide__lead">750 ₺ yerine 600 ₺. Stoklarla sınırlı.</p>
+          <div><a class="btn btn--light" href="#/kampanyalar">Fırsatları gör</a></div>
+        </div>
+      </article>
+    </div>
+    <div class="hero__ui">
+      <button class="hero__pause" aria-label="Otomatik geçişi durdur">${I.pause}</button>
+      <div class="hero__dots" role="group" aria-label="Slayt seç">${[1, 2, 3].map(n => `<button class="hero__dot" aria-label="${n}. slayt" ${n === 1 ? 'aria-current="true"' : ''}></button>`).join('')}</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section__head"><div><h2 class="section__title">Kategoriler</h2><p class="section__sub">Kalıcı ojeden ayak bakımına, salonda ve evde kullanılan tüm seriler.</p></div></div>
+      <div class="cats">${D.cats.map(c => { const p = visibleIn(c.slug)[c.slug === 'ekipmanlar' ? 0 : 0];
+        return `<a class="cat-tile" href="#/kategori/${c.slug}"><div class="cat-tile__img">${img(p.img[0], '')}</div><div><strong>${esc(c.name)}</strong><span>${visibleIn(c.slug).length} ürün</span></div></a>`; }).join('')}</div>
+    </div>
+  </section>
+
+  ${explorerHTML(slow, 'home-explorer')}
+
+  <section class="section">
+    <div class="wrap">
+      <div class="tabs" role="tablist" aria-label="Ürün listeleri">${Object.keys(tabs).map((k, i) => `<button role="tab" id="tab-${i}" aria-controls="panel" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-tab="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+      <div id="panel" role="tabpanel" aria-labelledby="tab-0">${grid(best, 'grid grid--5')}</div>
+    </div>
+  </section>
+
+  <section class="section section--fog">
+    <div class="wrap promos">
+      <a class="promo" href="#/kategori/ekipmanlar">${img('m/led.webp', 'Kinetics kablosuz UV LED lamba', '', false, 900)}
+        <div class="promo__text"><h3>Kablosuz LED lamba</h3><p>Shield kalıcı ojeyi 30 saniyede kürler. Salonda masadan masaya taşınır.</p><span class="link">Ekipmanlara bak</span></div></a>
+      <a class="promo" href="#/kategori/base-top-coat">${img('m/smarttop.webp', 'Shield Smart Top kutusu ve şişesi', '', false, 900)}
+        <div class="promo__text"><h3>Base & Top Coat</h3><p>MAX Base ile maksimum tutunma, MAX Top ile uzun süreli parlaklık.</p><span class="link">Base & Top serisini gör</span></div></a>
+    </div>
+  </section>
+
+  <section class="section section--ink">
+    <div class="wrap edu">
+      <div class="edu__video" style="background-image:url(video/film.webp)">
+        <video muted loop playsinline preload="none" poster="video/film.webp" aria-label="Kinetics marka filmi"><source src="video/film.mp4" type="video/mp4"></video>
+        <button class="vid-toggle" aria-label="Videoyu oynat">${I.play}</button>
+      </div>
+      <div>
+        <h2 class="section__title">Kinetics eğitimleri</h2>
+        <p class="section__sub">Canlı model üzerinde, alanında uzman eğitmenlerle. Temelden ustalığa beş program.</p>
+        <ul class="programs" style="margin-top:28px">${EDU.map(e => `<li><a href="#/egitimler#${e.id}"><strong>${esc(e.title)}</strong><em>${esc(e.days || '')}</em><span>${esc(e.short)}</span></a></li>`).join('')}</ul>
+        <a class="btn btn--light" style="margin-top:28px" href="#/egitimler">Eğitimleri incele</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section__head"><div><h2 class="section__title">Koleksiyonlar</h2><p class="section__sub">Her sezon sekiz yeni ton; her ton hem kalıcı hem günlük ojede.</p></div><a class="link" href="#/koleksiyonlar">Tüm koleksiyonlar</a></div>
+      <div class="cols">${D.cols.map(c => `<a class="col-card" href="#/koleksiyon/${c.slug}">${img(colImg[c.slug], '', '', false, 900).replace('<img', `<img style="object-position:${colPos[c.slug]}"`)}
+        <div class="col-card__text"><span>${esc(c.season)}</span><span class="col-card__name">${esc(c.name)}</span>
+        <div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`).join('')}</div>
+    </div>
+  </section>
+
+  <section class="samecolor" aria-label="Origin koleksiyon filmi">
+    <video muted loop playsinline autoplay preload="metadata" poster="video/origin.webp" aria-hidden="true"><source src="video/origin.mp4" type="video/mp4"></video>
+    <div class="samecolor__text"><h2>Same Color</h2><p>Shield kalıcı oje ile SolarGel günlük oje aynı tonu, aynı numarayla taşır. Rengini bir kez seç, iki formülde kullan.</p></div>
+  </section>`;
+}
+
+function mountHome() {
+  // slayt
+  const hero = $('.hero'), slides = $$('.slide', hero), dots = $$('.hero__dot', hero), pb = $('.hero__pause', hero);
+  let i = 0, timer = null, paused = reduceMotion, hold = false;
+  const go = n => {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((s, k) => { s.classList.toggle('is-active', k === i); s.setAttribute('aria-hidden', k !== i); s.inert = k !== i; });
+    dots.forEach((d, k) => k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'));
+    hero.dataset.tone = slides[i].dataset.tone;
+  };
+  const tick = () => { clearInterval(timer); if (!paused) timer = setInterval(() => { if (!hold) go(i + 1); }, 6500); };
+  const setPaused = v => { paused = v; pb.innerHTML = v ? I.play : I.pause; pb.setAttribute('aria-label', v ? 'Otomatik geçişi başlat' : 'Otomatik geçişi durdur'); tick(); };
+  dots.forEach((d, k) => d.addEventListener('click', () => { go(k); tick(); }));
+  pb.addEventListener('click', () => setPaused(!paused));
+  hero.addEventListener('mouseenter', () => hold = true); hero.addEventListener('mouseleave', () => hold = false);
+  hero.addEventListener('focusin', () => hold = true); hero.addEventListener('focusout', () => hold = false);
+  go(0); setPaused(paused);
+  hero._cleanup = () => clearInterval(timer);
+  // ton gezgini
+  mountExplorer($('#home-explorer'), D.cols.find(c => c.slug === 'slow'));
+  // sekmeler
+  const sale = D.products.filter(p => isSale(p) && p.stock && !p.camp);
+  const slow = D.cols.find(c => c.slug === 'slow');
+  const lists = {
+    'Çok satanlar': D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[0]).concat(D.cats.map(c => visibleIn(c.slug).filter(p => p.stock)[1])).filter(Boolean).slice(0, 10),
+    'Yeni gelenler': slow.shades.map(s => P.get(s.shield)).concat(D.products.filter(p => p.camp)).slice(0, 10),
+    'İndirimdekiler': sale.slice(0, 10),
+  };
+  const tabs = $$('[role=tab]');
+  const sel = t => { tabs.forEach(b => { const on = b === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }); $('#panel').setAttribute('aria-labelledby', t.id); $('#panel').innerHTML = grid(lists[t.dataset.tab], 'grid grid--5'); };
+  tabs.forEach((t, k) => { t.addEventListener('click', () => sel(t)); t.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(k + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; n.focus(); sel(n); } }); });
+  mountVideo($('.edu__video'));
+}
+
+function mountVideo(box) {
+  if (!box) return;
+  const v = $('video', box), b = $('.vid-toggle', box);
+  const set = playing => { b.innerHTML = playing ? I.pause : I.play; b.setAttribute('aria-label', playing ? 'Videoyu durdur' : 'Videoyu oynat'); };
+  b.addEventListener('click', () => { if (v.paused) { v.play(); set(true); } else { v.pause(); set(false); } });
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { v.play().then(() => set(true)).catch(() => {}); } else { v.pause(); set(false); } }, { threshold: .4 });
+    io.observe(box);
+  }
+}
+
+/* kategori */
+const LST = { stock: false, sale: false, color: '', sort: 'rec' };
+function pageCategory(slug) {
+  const c = C.get(slug); if (!c) return pageNotFound();
+  Object.assign(LST, { stock: false, sale: false, color: '', sort: 'rec' });
+  const items = visibleIn(slug);
+  const colors = [...new Map(items.filter(p => p.attrs['Ana Renk']).map(p => [p.attrs['Ana Renk'], p.hex])).entries()];
+  return `${crumbs(['#/kategori/' + slug, 'Ürünler'], [null, c.name])}
+  <div class="wrap">
+    <header class="page-head"><div><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
+    <div class="subcats" aria-label="Diğer kategoriler">${D.cats.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
+    <div class="toolbar">
+      <div class="toolbar__filters" role="group" aria-label="Filtreler">
+        <button class="pill" data-flt="stock" aria-pressed="false">Stokta olanlar</button>
+        <button class="pill" data-flt="sale" aria-pressed="false">İndirimli</button>
+        ${colors.length > 1 ? colors.map(([n, h]) => `<button class="pill" data-color="${esc(n)}" aria-pressed="false"><span class="dot" style="background:${h}"></span>${esc(n)}</button>`).join('') : ''}
+      </div>
+      <div class="select"><label for="sort" class="sr-only">Sırala</label><select id="sort">
+        <option value="rec">Önerilen sıralama</option><option value="asc">Fiyat: düşükten yükseğe</option><option value="desc">Fiyat: yüksekten düşüğe</option><option value="az">İsim: A-Z</option></select></div>
+    </div>
+    <div id="list"></div>
+    <div style="height:80px"></div>
+  </div>`;
+}
+function mountCategory(slug) {
+  const draw = () => {
+    let l = visibleIn(slug).filter(p => (!LST.stock || p.stock) && (!LST.sale || isSale(p)) && (!LST.color || p.attrs['Ana Renk'] === LST.color));
+    if (LST.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
+    if (LST.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
+    if (LST.sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    $('#count').textContent = `${l.length} ürün`;
+    $('#list').innerHTML = l.length ? grid(l) : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p><button class="btn btn--ghost" id="reset">Filtreleri temizle</button></div>`;
+    $('#reset')?.addEventListener('click', () => { Object.assign(LST, { stock: false, sale: false, color: '' }); $$('[data-flt],[data-color]').forEach(b => b.setAttribute('aria-pressed', 'false')); draw(); });
+  };
+  $$('[data-flt]').forEach(b => b.addEventListener('click', () => { LST[b.dataset.flt] = !LST[b.dataset.flt]; b.setAttribute('aria-pressed', LST[b.dataset.flt]); draw(); }));
+  $$('[data-color]').forEach(b => b.addEventListener('click', () => { LST.color = LST.color === b.dataset.color ? '' : b.dataset.color; $$('[data-color]').forEach(x => x.setAttribute('aria-pressed', x.dataset.color === LST.color)); draw(); }));
+  $('#sort').addEventListener('change', e => { LST.sort = e.target.value; draw(); });
+  draw();
+}
+
+/* ürün */
+function pageProduct(slug) {
+  const p = S.get(slug); if (!p) return pageNotFound();
+  const c = C.get(p.cat);
+  const polish = POLISH.has(p.cat) && p.code;
+  const twinCat = p.cat === 'gunluk-oje' ? 'kalici-oje' : 'gunluk-oje';
+  const twin = polish && !p.camp ? D.products.find(x => x.code === p.code && x.cat === twinCat && x.id !== p.id) : null;
+  const rel = visibleIn(p.cat).filter(x => x.id !== p.id).slice(0, 5);
+  const specs = Object.entries(p.attrs).filter(([k]) => k !== 'Marka');
+  if (p.sku) specs.push(['Stok kodu', p.sku]);
+  const col = p.col ? D.cols.find(x => x.slug === p.col) : null;
+  return `${crumbs(['#/kategori/' + p.cat, c.name], [null, polish ? shadeName(p) : p.name])}
+  <div class="wrap pdp">
+    <div class="gallery">
+      <div class="gallery__thumbs" role="group" aria-label="Ürün görselleri">${p.img.map((s, i) => `<button aria-pressed="${i === 0}" data-g="${i}" aria-label="Görsel ${i + 1}">${img(s, '')}</button>`).join('')}</div>
+      <div class="gallery__main">${img(p.img[0], p.name, '', true, 900)}</div>
+    </div>
+    <div class="pdp__info">
+      <div><p class="pdp__line">${esc(lineOf(p))}${col ? ` / <a class="link" href="#/koleksiyon/${col.slug}">${esc(col.name)} koleksiyonu</a>` : ''}</p>
+      <h1 class="pdp__name">${esc(p.name)}</h1></div>
+      ${polish ? `<p class="pdp__shade"><span class="dot" style="background:${p.hex}"></span><span><strong>#${p.code}</strong> ${esc([p.attrs['Ana Renk'], p.attrs['Bitiş'] && p.attrs['Bitiş'] + ' bitiş', p.attrs['Alt Ton'] && p.attrs['Alt Ton'].toLocaleLowerCase('tr') + ' alt ton'].filter(Boolean).join(', '))}</span></p>` : ''}
+      <div class="pdp__price price">${isSale(p) ? `<span class="sale">${money(p.price)}</span><s>${money(p.reg)}</s><small>%${pct(p)} indirim</small>` : money(p.price)}</div>
+      <p class="stock ${p.stock ? '' : 'stock--out'}">${p.stock ? 'Stokta, hemen kargoya hazır' : 'Şu an stokta yok'}</p>
+      ${p.short ? `<p style="color:#33302d">${esc(p.short)}</p>` : ''}
+      <div class="buy">
+        <div class="qty"><button type="button" data-q="-1" aria-label="Adedi azalt">${I.minus}</button><input id="qty" type="number" min="1" max="99" value="1" inputmode="numeric" aria-label="Adet"><button type="button" data-q="1" aria-label="Adedi artır">${I.plus}</button></div>
+        <button class="btn" id="pdp-add" ${p.stock ? '' : 'disabled'}>${p.stock ? 'Sepete ekle' : 'Stokta yok'}</button>
+      </div>
+      ${twin ? `<div class="twin">${img(twin.img[0], '')}<p>Bu ton ${twin.cat === 'kalici-oje' ? 'kalıcı oje' : 'günlük oje'} olarak da var: <a class="link" href="#/urun/${twin.slug}">${esc(twin.name)}</a>, ${money(twin.price)}</p></div>` : ''}
+      <div class="perks"><div>${I.shield}<span>Türkiye resmi Kinetics mağazası</span></div><div>${I.truck}<span>${money(DEMO.freeShip).replace(',00', '')} üzeri kargo ücretsiz</span></div><div>${I.back}<span>14 gün içinde koşulsuz iade</span></div></div>
+      <div class="acc">${p.desc.map((s, i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(s.t || 'Ürün hakkında')}</summary><div class="acc__body">${s.p.map(x => `<p>${esc(x)}</p>`).join('')}${s.l.length ? (/kullan/i.test(s.t) ? '<ol>' : '<ul>') + s.l.map(x => `<li>${esc(x)}</li>`).join('') + (/kullan/i.test(s.t) ? '</ol>' : '</ul>') : ''}</div></details>`).join('')}
+        ${specs.length ? `<details><summary>Özellikler</summary><div class="acc__body"><dl class="specs">${specs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>
+    </div>
+  </div>
+  <section class="section section--fog"><div class="wrap"><div class="section__head"><h2 class="section__title">${esc(c.name)} serisinden</h2><a class="link" href="#/kategori/${p.cat}">Tümünü gör</a></div>${grid(rel, 'grid grid--5')}</div></section>`;
+}
+function mountProduct(slug) {
+  const p = S.get(slug); if (!p) return;
+  const main = $('.gallery__main img');
+  $$('[data-g]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.g; main.src = 'img/' + p.img[i];
+    main.classList.toggle('cover', POLISH.has(p.cat) && i > 0);
+    $$('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  }));
+  const q = $('#qty');
+  $$('[data-q]').forEach(b => b.addEventListener('click', () => { q.value = Math.max(1, Math.min(99, (+q.value || 1) + +b.dataset.q)); }));
+  $('#pdp-add').addEventListener('click', () => Cart.add(p.id, Math.max(1, Math.min(99, +q.value || 1))));
+}
+
+/* koleksiyonlar */
+const COL_HERO = { slow: 'm/hero-slow.webp', botanica: 'm/hero-botanica.webp', sensory: 'm/col-sensory.webp' };
+function pageCollections() {
+  return `${crumbs([null, 'Koleksiyonlar'])}<div class="wrap"><header class="page-head"><div><h1>Koleksiyonlar</h1><p>Kinetics her sezon sekiz yeni ton çıkarır. Her ton hem Shield kalıcı ojede hem SolarGel günlük ojede aynı numarayla bulunur.</p></div></header>
+  <div class="cols" style="padding:40px 0 96px">${D.cols.map(c => `<a class="col-card" href="#/koleksiyon/${c.slug}">${img(COL_HERO[c.slug], '', '', false, 900)}<div class="col-card__text"><span>${esc(c.season)}</span><span class="col-card__name">${esc(c.name)}</span><span>${esc(c.desc)}</span><div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`).join('')}</div></div>`;
+}
+let COLF = 'all';
+function pageCollection(slug) {
+  const c = D.cols.find(x => x.slug === slug); if (!c) return pageNotFound();
+  COLF = 'all';
+  return `<section class="col-hero">${img(COL_HERO[slug], '', '', true, 1400)}<div class="wrap"><p>${esc(c.season)} koleksiyonu</p><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div></section>
+  ${explorerHTML(c, 'col-explorer')}
+  <section class="section"><div class="wrap"><div class="section__head"><h2 class="section__title">Koleksiyondaki tüm ürünler</h2>
+  <div class="toolbar__filters" role="group" aria-label="Formül"><button class="pill" data-cf="all" aria-pressed="true">Tümü</button><button class="pill" data-cf="kalici-oje" aria-pressed="false">Shield kalıcı</button><button class="pill" data-cf="gunluk-oje" aria-pressed="false">SolarGel günlük</button></div></div>
+  <div id="col-list"></div></div></section>`;
+}
+function mountCollection(slug) {
+  const c = D.cols.find(x => x.slug === slug); if (!c) return;
+  mountExplorer($('#col-explorer'), c);
+  const draw = () => { const l = D.products.filter(p => p.col === slug && (COLF === 'all' || p.cat === COLF)).sort((a, b) => a.code.localeCompare(b.code) || a.cat.localeCompare(b.cat)); $('#col-list').innerHTML = grid(l); };
+  $$('[data-cf]').forEach(b => b.addEventListener('click', () => { COLF = b.dataset.cf; $$('[data-cf]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
+  draw();
+}
+
+/* kampanyalar */
+function pageCampaigns() {
+  const sets = D.products.filter(p => p.camp === 'yeni-yil');
+  const sale = D.products.filter(p => isSale(p) && !p.camp);
+  return `${crumbs([null, 'Kampanyalar'])}<div class="wrap"><header class="page-head"><div><h1>Kampanyalar</h1><p>Yeni yıl setleri, indirimli ürünler ve K-Club üyelerine özel fırsatlar.</p></div></header></div>
+  <section class="section"><div class="wrap promos" style="align-items:stretch">
+    <div class="promo" style="min-height:560px">${img('m/yeni-yil.webp', 'SolarGel Yeni Yıl seti: Goldy, Iron Red, Verdict Green', '', true, 900).replace('<img', '<img style="object-fit:contain;background:#f3f1ec"')}</div>
+    <div style="display:flex;flex-direction:column;justify-content:center;gap:18px">
+      <p class="slide__kicker">Yeni yıl setleri</p><h2 class="section__title">Üç SolarGel tonu, tek kutuda ve %11 indirimli</h2>
+      <p class="section__sub">Işıltılı yeni yıl üçlüsü, Barbie pembeleri ya da her güne nude ve süt beyazı. Her set 1.350 ₺ yerine 1.199 ₺.</p>
+    </div></div>
+    <div class="wrap" style="margin-top:40px">${grid(sets)}</div></section>
+  <section class="section section--fog"><div class="wrap"><div class="section__head"><div><h2 class="section__title">İndirimdeki ürünler</h2><p class="section__sub">Seçili Shield renkleri, bakım ürünleri ve jellerde indirim. Stoklarla sınırlı.</p></div></div>${grid(sale)}</div></section>`;
+}
+
+/* eğitimler */
+const EDU = [
+  { id: 'manikur', title: 'Temel Eğitim: Manikür & Kalıcı Oje', days: '4 gün', short: 'Kombi manikür, doğru ürün kullanımı ve French.', text: 'Tırnak bakımında güçlü bir başlangıç yapmak isteyenler için. Manikür ve kalıcı oje uygulamalarında sağlam bir altyapı kurar; kombi manikür, doğru ürün kullanımı ve French uygulaması canlı model üzerinde birebir gösterilir.',
+    learn: ['Tırnak ve deri anatomisi', 'Aletlerin doğru tanıtımı ve kullanımı', 'Hijyen, dezenfeksiyon ve sterilizasyon kuralları', 'Kombi manikür teknikleri (frezelerle detaylı çalışma)', 'Kalıcı oje sürme teknikleri', 'Kusursuz French çizimi'],
+    who: ['Yeni başlayanlar', 'Profesyonelliğe adım atmak isteyenler', 'Kalıcı oje uygulamasını doğru öğrenmek isteyen güzellik uzmanları'] },
+  { id: 'protez', title: 'Temel Eğitim: Protez Tırnak', days: '3 gün', short: 'Alt şablon tekniğiyle salon hızında protez tırnak.', text: 'Protez tırnak uygulamalarında en çok kullanılan alt şablon tekniği üzerine kurulu program. Şablon yerleştirme, kesim, yapı oluşturma ve törpüleme teknikleriyle salon hızında uygulama öğretilir.',
+    learn: ['Şablon yapısı ve doğru yerleştirme teknikleri', 'Şablon kesme kuralları ve tırnak formuna göre uyarlama', 'Jel ile yapı kurma (oval, badem, küt şekil)', 'Doğru törpüleme, yüzey düzleştirme ve C kıvrımı', 'Ürün yapısına göre çalışma tekniği', 'Uygulamada hız ve simetri geliştirme'],
+    who: ['Protez tırnak alanına ilk adımını atmak isteyenler', 'Müşteri çalışmasına başlamak isteyenler', 'Uygulama hızını artırmak isteyen güzellik uzmanları'] },
+  { id: 'uzman', title: 'Uzman Geliştirme: Manikür, Protez, Üst Form', days: '2 gün', short: 'Deneyimli uzmanlar için hız ve detay programları.', text: 'Alanında deneyimli profesyonellerin seviyesini ileriye taşıyan programlar. Tekniğini geliştirmek, detaylı bilgi edinmek ve hız kazanmak isteyen uzmanlara özel.',
+    learn: ['Manikür geliştirme: kusursuz cep açma, tek parça kütikül kesimi, frezelerin doğru kullanımı', 'Protez geliştirme: alt şablonla hızlı ve temiz uygulama, şekil verme ve törpüleme', 'Üst form geliştirme: ombre, C kıvrım ve gradyan geçişli temiz baskı'],
+    who: ['Salonda aktif çalışan uzmanlar', 'Tekniğini bir üst seviyeye taşımak isteyenler'] },
+  { id: 'nailart', title: 'Nail Art Eğitimi', days: '2 gün', short: 'Fırça kontrolü, geçişler ve satılabilir tasarımlar.', text: 'Sanat ve tekniğin birleştiği bu eğitim; detaylı fırça kontrolü, renk uyumu, geçiş teknikleri ve kreatif desen oluşturma becerilerini geliştirmek için tasarlandı.',
+    learn: ['İnce fırçayla çizim teknikleri', 'Geçişli zeminler (ombre, gradyan)', 'Fransız art: tasarım bazlı French', 'Minimal, modern ve salon uygulamalarına uygun desenler', 'Renk kombinasyonları, kontrast ve gölge', 'Hızlı ve satılabilir nail art uygulamaları'],
+    who: ['Hizmetlerine nail art eklemek isteyen profesyoneller'] },
+  { id: 'pedikur', title: 'Pedikür Eğitimi', days: '', short: 'Sağlıklı ve estetik ayak bakımı, freze teknikleri.', text: 'Klasik bakımın ötesinde; ayak problemlerine profesyonel yaklaşım, freze teknikleri ve hijyen kurallarının bir araya geldiği kapsamlı program.',
+    learn: ['Ayak anatomisi ve tırnak yapısı', 'Medikal ve klasik pedikür arasındaki farklar', 'Topuk çatlağı ve nasır bakımı için freze kullanımı', 'Batık tırnak bakımı ve rahatlatıcı teknikler', 'Hijyen, sterilizasyon ve tek kullanımlık malzeme', 'Kalıcı oje ile pedikür kombinasyonu'],
+    who: ['Ayak sağlığına önem veren profesyoneller', 'Hizmet yelpazesini genişletmek isteyen manikür uzmanları', 'Salonunda VIP hizmet sunmak isteyen işletmeler'] },
+];
+const TRAINERS = [
+  { n: 'Suray Halbayeva', r: 'Profesyonel eğitmen, İstanbul', t: '2018\'den bu yana İstanbul\'da; yüzlerce öğrencinin meslek sahibi olmasına katkı sağladı. Kombi manikür ve yapısal protez tırnak.', q: 'Disiplinli bir uygulama, her zaman başarıyı getirir.' },
+  { n: 'Svetlana Bozan', r: 'Uluslararası nail eğitimcisi', t: '18 yıllık tecrübe, uluslararası jüri üyeliği. Kombine manikür, üst form, aquarelle nail art ve stamping.', q: 'Doğru bilgi, güvenle birleştiğinde en özel çalışmaları ortaya çıkarır.' },
+  { n: 'Yelena Çetin', r: 'Manikür & podoloji uzmanı, İzmir', t: '10 yılı aşkın deneyim. Kalıcı oje, protez tırnak, podolojik ayak bakımı ve batık tırnak çözümleri.', q: 'Her tırnak sağlıklı olmalı, her bakım estetik olmalı.' },
+  { n: 'Melek Erdoğan', r: 'Eğitmen, İzmir', t: 'Temiz ve simetrik üst form, hızlı manikür ve salon tipi günlük çalışma teknikleri. Staleks ile eğitim iş birliği.', q: 'Sadelik, ustalığın en net ifadesidir.' },
+];
+function pageEducation() {
+  return `${crumbs([null, 'Eğitimler'])}
+  <div class="wrap edu-hero">
+    <div><h1>Kinetics<br>eğitimleri</h1><p>Teori ve canlı model üzerinde uygulama. Manikürden nail art'a, temelden uzmanlığa beş program ve dört eğitmen.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px"><a class="btn" href="#/egitimler#kayit">Ön kayıt bırak</a><a class="btn btn--ghost" href="#/egitimler#egitmenler">Eğitmenleri tanı</a></div></div>
+    <div class="edu-hero__vid edu__video" style="background-image:url(video/nailart.webp)"><video muted loop playsinline preload="none" poster="video/nailart.webp" aria-label="Adım adım nail art uygulaması"><source src="video/nailart.mp4" type="video/mp4"></video><button class="vid-toggle" aria-label="Videoyu oynat">${I.play}</button></div>
+  </div>
+  <div class="wrap">${EDU.map(e => `<article class="prog" id="${e.id}">
+      <div class="prog__meta">${e.days ? `<strong>${esc(e.days)}</strong>` : ''}<span>Teori + canlı model</span><a class="link" href="#/egitimler#kayit" data-pick="${e.id}">Bilgi al</a></div>
+      <div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p></div>
+      <div><h3>Neler öğreneceksiniz</h3><ul>${e.learn.map(x => `<li>${esc(x)}</li>`).join('')}</ul><h3 style="margin-top:20px">Kimler katılmalı</h3><ul>${e.who.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    </article>`).join('')}</div>
+  <section class="section section--fog" id="egitmenler" style="scroll-margin-top:120px"><div class="wrap">
+    <div class="section__head"><div><h2 class="section__title">Eğitmenlerimiz</h2><p class="section__sub">Salon tecrübesini eğitime taşıyan dört uzman.</p></div></div>
+    <div class="trainers">${TRAINERS.map(t => `<article class="trainer"><span class="trainer__mono" aria-hidden="true">${t.n.split(' ').map(w => w[0]).join('')}</span><h3>${esc(t.n)}</h3><p><strong>${esc(t.r)}</strong></p><p>${esc(t.t)}</p><blockquote>${esc(t.q)}</blockquote></article>`).join('')}</div>
+  </div></section>
+  <section class="section"><div class="wrap"><div class="section__head"><div><h2 class="section__title">Etkinlikler</h2><p class="section__sub">Master Day ve teori + model workshop'larından afişler.</p></div></div>
+    <div class="posters">${img('m/edu-masterday.webp', 'Master Day: 3 uzman, 5 workshop, İzmir Hyatt Regency', '', false, 900)}${img('m/edu-teori.webp', 'Teori ve model üzerinde uygulama: Suray Halbayeva ve Anna Mryasova', '', false, 900)}</div></div></section>
+  <section class="section section--fog" id="kayit" style="scroll-margin-top:120px"><div class="wrap" style="max-width:820px">
+    <h2 class="section__title">Ön kayıt formu</h2><p class="section__sub" style="margin-bottom:28px">Ekibimiz eğitim tarihleri ve ücretler hakkında bilgi vermek için sizinle iletişime geçer.</p>
+    <form id="edu-form" class="form-grid" novalidate>
+      <div class="field"><label for="e-name">Ad soyad <span class="req" aria-hidden="true">*</span></label><input id="e-name" autocomplete="name" required></div>
+      <div class="field"><label for="e-tel">Telefon <span class="req" aria-hidden="true">*</span></label><input id="e-tel" type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx" required></div>
+      <div class="field"><label for="e-mail">E-posta</label><input id="e-mail" type="email" autocomplete="email"></div>
+      <div class="field"><label for="e-prog">Eğitim <span class="req" aria-hidden="true">*</span></label><select id="e-prog" required><option value="">Seçin</option>${EDU.map(e => `<option value="${e.id}">${esc(e.title)}</option>`).join('')}</select></div>
+      <div class="field field--full"><label for="e-msg">Mesajınız</label><textarea id="e-msg"></textarea></div>
+      <div class="field--full"><button class="btn" type="submit">Ön kaydı gönder</button> <p class="field__hint" style="margin-top:10px">Demo: form hiçbir yere gönderilmez.</p><p role="status" id="edu-msg" style="margin-top:12px;font-weight:600"></p></div>
+    </form></div></section>`;
+}
+function mountEducation(anchor) {
+  mountVideo($('.edu-hero__vid'));
+  $$('[data-pick]').forEach(a => a.addEventListener('click', () => { $('#e-prog').value = a.dataset.pick; }));
+  const f = $('#edu-form');
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const ok = validate(f, [['e-name', v => v.length > 2, 'Ad soyad girin.'], ['e-tel', v => v.replace(/\D/g, '').length >= 10, 'Telefon numarası en az 10 hane olmalı.'], ['e-prog', v => !!v, 'Bir eğitim seçin.']]);
+    if (ok) { $('#edu-msg').textContent = 'Ön kaydınız alındı. Eğitim ekibimiz sizinle iletişime geçecek.'; f.reset(); }
+  });
+  if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }), 60);
+}
+
+/* arama sonuçları */
+function pageSearch(q) {
+  const r = search(q);
+  return `${crumbs([null, 'Arama'])}<div class="wrap"><header class="page-head"><div><h1>"${esc(q)}"</h1><p>${r.prods.length} ürün bulundu</p></div></header>
+  <div style="padding:28px 0 96px">${r.cats.length || r.cols.length ? `<div class="res-cats">${r.cats.map(c => `<a class="pill" href="#/kategori/${c.slug}">${esc(c.name)} kategorisi</a>`).join('')}${r.cols.map(c => `<a class="pill" href="#/koleksiyon/${c.slug}">${esc(c.name)} koleksiyonu</a>`).join('')}</div>` : ''}
+  ${r.prods.length ? grid(r.prods) : `<div class="empty"><h2>Sonuç bulunamadı</h2><p>Renk kodunu (#689), ürün adını ya da "kalıcı oje", "lamba", "krem" gibi kategori adlarını deneyin.</p><a class="btn" href="#/kategori/kalici-oje">Kalıcı ojelere göz at</a></div>`}</div></div>`;
+}
+
+/* sepet sayfası */
+function pageCart() {
+  const lines = Cart.lines();
+  if (!lines.length) return `${crumbs([null, 'Sepet'])}<div class="wrap"><div class="empty" style="padding-block:96px 120px"><h2>Sepetin boş</h2><p>Kalıcı oje renklerinden ya da yeni yıl setlerinden başlayabilirsin.</p><a class="btn" href="#/kampanyalar">Kampanyalara bak</a></div></div>`;
+  return `${crumbs([null, 'Sepet'])}<div class="wrap"><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
+  <div class="wrap cart-page" style="padding-top:32px">
+    <div class="cart-rows">${lines.map(l => `<div class="cart-row">${img(l.p.img[0], l.p.name)}
+      <div class="cart-row__info"><a class="cart-row__name" href="#/urun/${l.p.slug}">${esc(l.p.name)}</a><span class="line__meta">${esc(lineOf(l.p))}</span>
+        <div class="qty qty--sm"><button data-dec="${l.id}" aria-label="Azalt">${I.minus}</button><input value="${l.qty}" data-set="${l.id}" inputmode="numeric" aria-label="Adet"><button data-inc="${l.id}" aria-label="Artır">${I.plus}</button></div></div>
+      <div class="cart-row__price price">${money(l.qty * l.p.price)}<button class="rm" data-rm="${l.id}">Kaldır</button></div></div>`).join('')}</div>
+    ${summaryHTML(false)}
+  </div>`;
+}
+function summaryHTML(checkout, pay = 'card') {
+  const sub = Cart.subtotal(), ship = Cart.shipping(), cod = checkout && pay === 'cod' ? DEMO.codFee : 0, sv = Cart.savings();
+  return `<aside class="summary" aria-label="Sipariş özeti"><h2>Sipariş özeti</h2>
+    ${checkout ? Cart.lines().map(l => lineHTML(l, false)).join('') : ''}
+    ${freeShipHTML()}
+    <div class="totals price"><div><span>Ara toplam</span><span>${money(sub)}</span></div>
+      ${sv > 0 ? `<div><span>İndirim kazancın</span><span style="color:var(--copper)">−${money(sv)}</span></div>` : ''}
+      <div><span>Kargo</span><span>${ship ? money(ship) : 'Ücretsiz'}</span></div>
+      ${cod ? `<div><span>Kapıda ödeme hizmet bedeli</span><span>${money(cod)}</span></div>` : ''}
+      <div class="grand"><span>Toplam</span><span>${money(sub + ship + cod)}</span></div></div>
+    ${checkout ? '' : '<a class="btn btn--block" href="#/odeme">Ödemeye geç</a><a class="link" href="#/kategori/kalici-oje" style="text-align:center">Alışverişe devam et</a>'}
+  </aside>`;
+}
+
+/* ödeme */
+const CITIES = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Şırnak,Sivas,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
+function pageCheckout() {
+  if (!Cart.lines().length) return pageCart();
+  const f = (id, label, attrs = '', full = false, hint = '') => `<div class="field ${full ? 'field--full' : ''}"><label for="${id}">${label} <span class="req" aria-hidden="true">*</span></label><input id="${id}" ${attrs} required aria-describedby="${id}-err${hint ? ` ${id}-hint` : ''}">${hint ? `<p class="field__hint" id="${id}-hint">${hint}</p>` : ''}<p class="field__err" id="${id}-err"></p></div>`;
+  return `${crumbs(['#/sepet', 'Sepet'], [null, 'Ödeme'])}<div class="wrap checkout">
+  <form id="co-form" novalidate>
+    <div id="err-box"></div>
+    <section class="co-step"><h2><span>1</span>İletişim ve teslimat</h2><div class="form-grid">
+      ${f('c-name', 'Ad', 'autocomplete="given-name"')}${f('c-surname', 'Soyad', 'autocomplete="family-name"')}
+      ${f('c-tel', 'Cep telefonu', 'type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx"')}${f('c-mail', 'E-posta', 'type="email" autocomplete="email"', false, 'Sipariş onayı bu adrese gider.')}
+      <div class="field"><label for="c-city">İl <span class="req" aria-hidden="true">*</span></label><select id="c-city" required aria-describedby="c-city-err" autocomplete="address-level1"><option value="">İl seçin</option>${CITIES.map(c => `<option>${c}</option>`).join('')}</select><p class="field__err" id="c-city-err"></p></div>
+      ${f('c-district', 'İlçe', 'autocomplete="address-level2"')}
+      <div class="field field--full"><label for="c-addr">Açık adres <span class="req" aria-hidden="true">*</span></label><textarea id="c-addr" required autocomplete="street-address" aria-describedby="c-addr-err" placeholder="Mahalle, sokak, bina ve daire no"></textarea><p class="field__err" id="c-addr-err"></p></div>
+      <label class="check field--full"><input type="checkbox" id="c-invoice"> Kurumsal fatura istiyorum (salon / işletme)</label>
+    </div></section>
+    <section class="co-step"><h2><span>2</span>Ödeme yöntemi</h2>
+      <div class="demo-note">Demo ödeme adımı: kart bilgisi hiçbir yere gönderilmez ve saklanmaz. Gerçek kart bilgisi girmeyin.</div>
+      <div class="pay-opts" role="radiogroup" aria-label="Ödeme yöntemi">
+        <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="card" checked> Kredi / banka kartı <small>Tek çekim veya taksit</small></label>
+          <div class="pay-opt__body"><div class="form-grid">
+            ${f('k-name', 'Kart üzerindeki isim', 'autocomplete="cc-name"', true)}
+            ${f('k-num', 'Kart numarası', 'inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" maxlength="19"', true)}
+            ${f('k-exp', 'Son kullanma', 'inputmode="numeric" autocomplete="cc-exp" placeholder="AA/YY" maxlength="5"')}
+            ${f('k-cvc', 'Güvenlik kodu', 'inputmode="numeric" autocomplete="cc-csc" placeholder="CVC" maxlength="4"')}
+            <div class="field field--full"><label for="k-inst">Taksit</label><select id="k-inst"><option>Tek çekim</option><option>2 taksit</option><option>3 taksit</option><option>6 taksit</option></select><p class="field__hint">Taksit seçenekleri bankaya göre değişir.</p></div>
+          </div></div></div>
+        <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="eft"> Havale / EFT <small>Sipariş 24 saat ayrılır</small></label>
+          <div class="pay-opt__body"><p style="font-size:var(--fs-sm)">Siparişi tamamladıktan sonra tutarı aşağıdaki hesaba sipariş numarasıyla gönderin.</p><p class="iban" style="margin-top:10px">TR00 0000 0000 0000 0000 0000 00</p><p class="field__hint">Örnek IBAN, demo amaçlıdır.</p></div></div>
+        <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="cod"> Kapıda ödeme <small>+${money(DEMO.codFee)} hizmet bedeli</small></label>
+          <div class="pay-opt__body"><p style="font-size:var(--fs-sm)">Kargo görevlisine nakit veya kartla ödeme yapabilirsiniz.</p></div></div>
+      </div>
+    </section>
+    <section class="co-step"><h2><span>3</span>Onay</h2>
+      <label class="check"><input type="checkbox" id="c-terms" aria-describedby="c-terms-err"> Ön bilgilendirme formunu ve mesafeli satış sözleşmesini okudum, onaylıyorum.</label>
+      <p class="field__err" id="c-terms-err"></p>
+      <button class="btn btn--block" type="submit" style="margin-top:20px" id="co-submit">Siparişi tamamla</button>
+    </section>
+  </form>
+  <div id="co-summary">${summaryHTML(true, 'card')}</div>
+  </div>`;
+}
+function focusEl(el) { el.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }); }
+function validate(form, rules) {
+  let errs = [];
+  rules.forEach(([id, test, msg]) => {
+    const el = document.getElementById(id); const v = el.type === 'checkbox' ? el.checked : el.value.trim();
+    const ok = test(v);
+    el.setAttribute('aria-invalid', !ok);
+    const e = document.getElementById(id + '-err'); if (e) e.textContent = ok ? '' : msg;
+    if (!ok) errs.push([id, msg]);
+  });
+  if (errs.length) focusEl(document.getElementById(errs[0][0]));
+  return errs.length ? errs : true;
+}
+function mountCheckout() {
+  const form = $('#co-form'); if (!form) return;
+  const pay = () => $('input[name=pay]:checked').value;
+  $$('input[name=pay]').forEach(r => r.addEventListener('change', () => { $('#co-summary').innerHTML = summaryHTML(true, pay()); }));
+  $('#k-num').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim(); });
+  $('#k-exp').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; });
+  $('#k-cvc').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const rules = [
+      ['c-name', v => v.length > 1, 'Adınızı girin.'], ['c-surname', v => v.length > 1, 'Soyadınızı girin.'],
+      ['c-tel', v => v.replace(/\D/g, '').length >= 10, 'Telefon numarası en az 10 hane olmalı.'],
+      ['c-mail', v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Geçerli bir e-posta adresi girin (ornek@mail.com).'],
+      ['c-city', v => !!v, 'İl seçin.'], ['c-district', v => v.length > 1, 'İlçe girin.'], ['c-addr', v => v.length > 9, 'Açık adresi en az 10 karakter olarak yazın.'],
+    ];
+    if (pay() === 'card') rules.push(
+      ['k-name', v => v.length > 3, 'Kart üzerindeki ismi yazın.'], ['k-num', v => v.replace(/\D/g, '').length >= 15, 'Kart numarası 15-16 hane olmalı.'],
+      ['k-exp', v => /^(0[1-9]|1[0-2])\/\d\d$/.test(v), 'Son kullanma tarihini AA/YY biçiminde girin.'], ['k-cvc', v => /^\d{3,4}$/.test(v), 'Güvenlik kodu 3 veya 4 hane olmalı.']);
+    rules.push(['c-terms', v => v === true, 'Devam etmek için sözleşmeyi onaylayın.']);
+    const r = validate(form, rules);
+    const box = $('#err-box');
+    if (r !== true) {
+      box.innerHTML = `<div class="err-summary" tabindex="-1" role="alert"><h2>${r.length} alanı düzeltin</h2><ul>${r.map(([id, m]) => `<li><a href="#" data-goto="${id}">${esc(m)}</a></li>`).join('')}</ul></div>`;
+      $$('[data-goto]', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); focusEl(document.getElementById(a.dataset.goto)); }));
+      focusEl($('.err-summary', box));
+      return;
+    }
+    box.innerHTML = '';
+    const btn = $('#co-submit'); btn.disabled = true; btn.textContent = 'Sipariş oluşturuluyor…';
+    const no = 'KNT-' + String(Date.now()).slice(-6);
+    const order = { no, total: Cart.subtotal() + Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), pay: pay(), mail: $('#c-mail').value.trim(), n: Cart.count() };
+    store.set('k_last_order', order);
+    setTimeout(() => { Cart.clear(); location.hash = '#/siparis/' + no; }, 700);
+  });
+}
+function pageOrder(no) {
+  const o = store.get('k_last_order', null);
+  const payTxt = { card: 'Kredi / banka kartı', eft: 'Havale / EFT', cod: 'Kapıda ödeme' };
+  return `<div class="wrap confirm"><div class="confirm__mark">${I.check}</div><h1>Siparişin alındı</h1>
+    <p>Sipariş numaran <strong style="color:var(--ink)">${esc(no)}</strong>${o && o.no === no ? `. ${o.n} ürün, toplam ${money(o.total)}, ödeme: ${payTxt[o.pay]}. Onay e-postası ${esc(o.mail)} adresine gönderilecek.` : '.'}</p>
+    <p class="field__hint">Demo: gerçek bir sipariş oluşturulmadı.</p>
+    <a class="btn" href="#/">Alışverişe devam et</a></div>`;
+}
+function pageNotFound() {
+  return `<div class="wrap empty" style="padding-block:120px"><h2>Sayfa bulunamadı</h2><p>Aradığın sayfa taşınmış olabilir. Arama kutusunu kullanabilir ya da ana sayfaya dönebilirsin.</p><a class="btn" href="#/">Ana sayfaya dön</a></div>`;
+}
+
+/* ---------------- yönlendirici ---------------- */
+let firstRoute = true;
+function renderRoute(scroll = true) {
+  const raw = location.hash.slice(1) || '/';
+  const [path, anchor] = raw.split('#');
+  const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const main = $('#main');
+  $('.hero')?._cleanup?.();
+  let html, mount = () => {}, title = 'Kinetics Türkiye — Profesyonel Tırnak Bakımı';
+  switch (seg[0]) {
+    case undefined: html = pageHome(); mount = mountHome; break;
+    case 'kategori': html = pageCategory(seg[1]); mount = () => mountCategory(seg[1]); title = (C.get(seg[1])?.name || 'Kategori') + ' | Kinetics'; break;
+    case 'urun': html = pageProduct(seg[1]); mount = () => mountProduct(seg[1]); title = (S.get(seg[1])?.name || 'Ürün') + ' | Kinetics'; break;
+    case 'koleksiyonlar': html = pageCollections(); title = 'Koleksiyonlar | Kinetics'; break;
+    case 'koleksiyon': html = pageCollection(seg[1]); mount = () => mountCollection(seg[1]); title = 'Koleksiyon | Kinetics'; break;
+    case 'kampanyalar': html = pageCampaigns(); title = 'Kampanyalar | Kinetics'; break;
+    case 'egitimler': html = pageEducation(); mount = () => mountEducation(anchor); title = 'Eğitimler | Kinetics'; break;
+    case 'ara': html = pageSearch(seg.slice(1).join('/')); title = 'Arama | Kinetics'; break;
+    case 'sepet': html = pageCart(); title = 'Sepet | Kinetics'; break;
+    case 'odeme': html = pageCheckout(); mount = mountCheckout; title = 'Ödeme | Kinetics'; break;
+    case 'siparis': html = pageOrder(seg[1]); title = 'Sipariş alındı | Kinetics'; break;
+    default: html = pageNotFound();
+  }
+  main.innerHTML = html;
+  document.title = title;
+  mount();
+  $$('#nav-list a').forEach(a => { if (a.getAttribute('href') === '#' + path) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (scroll && !anchor) { window.scrollTo(0, 0); if (!firstRoute) main.focus({ preventScroll: true }); }
+  firstRoute = false;
+}
+
+/* ---------------- başlat ---------------- */
+document.addEventListener('click', e => {
+  const add = e.target.closest('[data-add]'); if (add && !add.disabled) { Cart.add(add.dataset.add); return; }
+  const rm = e.target.closest('[data-rm]'); if (rm) { Cart.remove(rm.dataset.rm); return; }
+  const inc = e.target.closest('[data-inc]'); if (inc) { const it = Cart.items.find(i => i.id === +inc.dataset.inc); Cart.set(inc.dataset.inc, it.qty + 1); return; }
+  const dec = e.target.closest('[data-dec]'); if (dec) { const it = Cart.items.find(i => i.id === +dec.dataset.dec); Cart.set(dec.dataset.dec, it.qty - 1); return; }
+  if (e.target.closest('#drawer a')) closeDrawer();
+});
+document.addEventListener('change', e => { const s = e.target.closest('[data-set]'); if (s) Cart.set(s.dataset.set, +s.value || 1); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeDrawer();
+  if (e.key === 'Tab' && $('#drawer').classList.contains('open')) {
+    const f = $$('#drawer a, #drawer button, #drawer input').filter(x => !x.disabled);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+async function init() {
+  const res = await fetch('data.json');
+  D = await res.json();
+  D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
+  D.cats.forEach(c => C.set(c.slug, c));
+  buildIndex(); setupNav(); setupSearch();
+  $('#cart-btn').addEventListener('click', () => openDrawer());
+  $('#drawer-close').addEventListener('click', closeDrawer);
+  $('#scrim').addEventListener('click', closeDrawer);
+  $('#account-btn').addEventListener('click', () => toast('Demo sürümde üyelik girişi kapalı.'));
+  $('#kclub-form').addEventListener('submit', e => {
+    e.preventDefault(); const v = $('#kclub-email').value.trim();
+    $('#kclub-msg').textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Kaydın alındı. İlk kampanya e-postası yakında gelecek.' : 'Geçerli bir e-posta adresi girin.';
+  });
+  Cart.render();
+  window.addEventListener('hashchange', () => renderRoute());
+  renderRoute();
+}
+init().catch(err => { $('#main').innerHTML = `<div class="wrap empty"><h2>Mağaza yüklenemedi</h2><p>Sayfayı yenileyin. (${esc(err.message)})</p></div>`; });

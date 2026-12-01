@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinetics Türkiye — Profesyonel Tırnak Bakımı</title>
+<meta name="description" content="Kinetics Türkiye: Shield kalıcı oje, SolarGel günlük oje, jeller, el ve ayak bakımı, profesyonel eğitimler.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="img/m/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="data.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+
+<div class="announce" role="region" aria-label="Duyurular">
+  <p id="announce-text">Yeni yıl setleri geldi: 3 SolarGel tonu, 1.199 ₺</p>
+</div>
+
+<header class="header" id="header">
+  <div class="header__row wrap">
+    <button class="icon-btn header__menu" id="menu-btn" aria-label="Menüyü aç" aria-expanded="false" aria-controls="mobile-nav">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg>
+    </button>
+    <a href="#/" class="logo" aria-label="Kinetics ana sayfa"><img src="img/m/logo.png" alt="kinetics" width="132" height="37"></a>
+
+    <form class="search" id="search-form" role="search" autocomplete="off">
+      <label for="q" class="sr-only">Ürün, renk kodu veya kategori ara</label>
+      <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" name="q" type="search" placeholder="Ürün, renk kodu (#689) veya kategori ara" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
+      <div class="suggest" id="suggest" role="listbox" hidden></div>
+    </form>
+
+    <div class="header__actions">
+      <a href="#/egitimler" class="header__link hide-sm">Eğitimler</a>
+      <button class="icon-btn hide-sm" aria-label="Hesabım (demo)" id="account-btn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+      </button>
+      <button class="icon-btn cart-btn" id="cart-btn" aria-label="Sepet, 0 ürün">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="cart-count" id="cart-count" aria-hidden="true">0</span>
+      </button>
+    </div>
+  </div>
+
+  <nav class="nav wrap" aria-label="Ana menü">
+    <ul class="nav__list" id="nav-list"></ul>
+  </nav>
+</header>
+
+<nav class="mobile-nav" id="mobile-nav" aria-label="Mobil menü" hidden>
+  <div class="mobile-nav__head">
+    <img src="img/m/logo.png" alt="kinetics" width="110" height="31">
+    <button class="icon-btn" id="menu-close" aria-label="Menüyü kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <ul id="mobile-list"></ul>
+</nav>
+
+<main id="main" tabindex="-1"></main>
+
+<footer class="footer">
+  <div class="wrap footer__grid">
+    <div class="footer__brand">
+      <img src="img/m/logo.png" alt="kinetics" width="132" height="37" class="invert">
+      <p>Letonya'da kurulan profesyonel tırnak bakım markası Kinetics'in Türkiye resmi mağazası. Salon kalitesinde ürünler ve uzman eğitimler.</p>
+      <form class="kclub" id="kclub-form" novalidate>
+        <label for="kclub-email">K-Club bülteni: kampanyaları ilk sen duy</label>
+        <div class="kclub__row">
+          <input id="kclub-email" type="email" placeholder="E-posta adresin" autocomplete="email" required>
+          <button class="btn btn--light" type="submit">Katıl</button>
+        </div>
+        <p class="kclub__msg" id="kclub-msg" role="status"></p>
+      </form>
+    </div>
+    <div>
+      <h2 class="footer__h">Ürünler</h2>
+      <ul id="footer-cats"></ul>
+    </div>
+    <div>
+      <h2 class="footer__h">Keşfet</h2>
+      <ul>
+        <li><a href="#/koleksiyonlar">Koleksiyonlar</a></li>
+        <li><a href="#/kampanyalar">Kampanyalar</a></li>
+        <li><a href="#/egitimler">Eğitimler</a></li>
+        <li><a href="#/egitimler#egitmenler">Eğitmenlerimiz</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="footer__h">Yardım</h2>
+      <ul>
+        <li><a href="tel:+905415788667">+90 541 578 86 67</a></li>
+        <li><a href="mailto:info@kinetics.com.tr">info@kinetics.com.tr</a></li>
+        <li><a href="#/sepet">Sepetim</a></li>
+        <li><span>Mesafeli Satış Sözleşmesi</span></li>
+        <li><span>İptal ve İade Politikası</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap footer__base">
+    <p>© 2026 Kinetics Türkiye</p>
+    <p>Demo sürüm. Ürün, fiyat ve görseller kinetics.com.tr'den alınmıştır; ödeme adımı örnektir, hiçbir bilgi gönderilmez.</p>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Sepet" aria-hidden="true" tabindex="-1">
+  <div class="drawer__head">
+    <h2>Sepetin</h2>
+    <button class="icon-btn" id="drawer-close" aria-label="Sepeti kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="drawer__body" id="drawer-body"></div>
+  <div class="drawer__foot" id="drawer-foot"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
