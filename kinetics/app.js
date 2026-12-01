@@ -861,7 +861,7 @@ document.addEventListener('change', e => { const s = e.target.closest('[data-set
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#addbar').hidden) $('#addbar-close').click(); });
 
 async function init() {
-  const res = await fetch('data.json');
+  const res = await fetch('data.json?v=6');
   D = await res.json();
   D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
   D.cats.forEach(c => C.set(c.slug, c));
