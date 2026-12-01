@@ -25,3 +25,16 @@ Kurallar:
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
 Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bilgisayarda)" 08:07-23:07 saatte bir `/api/inbox` okur, iş varsa bilgisayardaki Remote Control oturumuna (bridge) iletir; bilgisayara mesaj izni olan tek sohbet: https://claude.ai/code/session_012ctgfRFSRiuCX7mqxRb6vJ
+
+## Token Tasarrufu (kurucu yetkisi, tüm sohbetler)
+Amaç: haftalık limit yetsin. Her sohbette geçerli.
+1. Cevap kısa. Dosya/log/çıktı sohbete dökme; yalnızca sonucu yaz.
+2. Aramada Grep/Glob kullan, büyük dosyayı komple okuma (offset+limit). Aynı dosyayı tekrar okuma.
+3. Bağımsız araç çağrılarını tek turda paralel yap. Gereksiz alt ajan (Agent) açma.
+4. MCP/araç şemalarını yalnızca gerektiğinde yükle (ToolSearch). Kullanılmayan MCP, bağlayıcı, skill yükleme; skill'i yalnızca işe uyuyorsa çağır.
+5. Uzun sohbet = pahalı: ~30-40 mesajda ya da konu değişince /compact öner; yeni iş için yeni oturum aç, ama gereksiz oturum açma.
+6. Önemli karar/bilgiyi sohbette tekrarlama; `notes/` altında MD dosyasına yaz (ör. `notes/<konu>.md`), sonraki sohbet oradan okusun. Sohbet sonu: kalıcı bilgi MD'ye, sohbet temiz.
+7. Rutin işte hafif model (Haiku/Sonnet), zor işte Opus. Düşünme eforu düşük başlat.
+8. Ofis: yalnızca `/api/inbox`; `open` 0 ise dur. `/api/state` yalnızca rapor.
+9. Büyük çıktı veren komutları `| head`, `--stat`, `-q` ile sınırla. Medya/log dosyasını okuma, özetle.
+10. Geçmiş sohbetleri silme/kısaltma yetkisi bu oturumda yok (claude.ai sohbet geçmişine araç erişimi yok). Kurucu elle siler; eski sohbet önemliyse "MD'ye özet yaz" iste.
