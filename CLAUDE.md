@@ -24,4 +24,4 @@ Kurallar:
 7. Bir işi yapamıyorsan (giriş, dosya, onay eksik) sessiz kalma: `inbox.update` `{id, blocked:"sebep, ne gerekli"}`. İş `takildi` olur, kurucu görür. Sonra sıradaki işe geç.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
-Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bilgisayarda)" 08:07-23:07 saatte bir `/api/inbox` okur, iş varsa bilgisayardaki Remote Control oturumuna (bridge) iletir; bilgisayara mesaj izni olan tek sohbet: https://claude.ai/code/session_012ctgfRFSRiuCX7mqxRb6vJ
+Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bulut)" 08:07-23:07 saatte bir, bilgisayardan bağımsız, her turda yeni bulut oturumu: `/api/inbox` okur, iş yoksa hemen biter, varsa işleri sırayla yapar; yapamadığını `blocked` ile işaretler. Bilgisayardaki eski postacı kapalı.

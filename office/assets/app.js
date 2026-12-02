@@ -416,7 +416,7 @@ function viewTask(m) {
     <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
     <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
     ${m.status === 'takildi' ? `<p class="task-blocked"><b>İş takıldı.</b> ${esc(m.blocked || 'Sebep yazılmamış.')} Aşağıdan cevap yaz ya da gerekeni ver, iş yeniden sıraya girer.</p>` : ''}
-    ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bilgisayar kapalı ya da bağlı değil olabilir; bağlanınca sırayla alınır.</p>' : ''}
+    ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bulut postacısı saat başı bakar, sıradaki turda alınır.</p>' : ''}
     ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
     ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
     ${(() => { const r = m.result || ((m.replies || []).slice(-1)[0] || {}).text; return r && done ? `<p class="card-sec">Sonuç</p><p class="task-result">${esc(String(r).slice(0, 400))}</p>` : ''; })()}
