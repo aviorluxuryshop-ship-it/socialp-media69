@@ -3,6 +3,7 @@
 ## Web sitesi
 Önce Chrome'da şablon galerilerinden (tema mağazaları) örnek al; düzen, tipografi, renk, animasyonu onlara dayandır. Sıfırdan "genel" tasarım yapma.
 Ara değişiklikleri Vercel'e ALMA (günlük limit hemen doluyor). Önce test et, sonra Claude önizleme sayfasına (Artifact) koy; kurucu telefondan ve bilgisayardan oradan bakar. Vercel'e yalnızca kurucu "canlıyı al" deyince yayınla.
+Canlı: site https://kinetics-turkiye.vercel.app (proje prj_2CgOrhmXyvtBuhBVWXU9p5bs7KCC, rootDirectory kinetics), CRM paneli https://kinetics-panel.vercel.app (proje prj_yMnX763aIYd6R8scgYXLkzgMMH4O, rootDirectory kinetics-panel). Takım team_PxFGsBSajcv5Hv7qwU48fSYX. Yayın: Vercel create_deployment, gitSource github aviorluxuryshop-ship-it/socialp-media69, ref claude/vigilant-fermi-0mui8g, sha, target production.
 Kinetics CRM paneli önizleme: https://claude.ai/artifact/4BQxGnMvqnXfUetnE53uib (kod `kinetics-panel/`, `scripts/onizleme_build.py`).
 Kinetics önizleme: https://claude.ai/artifact/TUF3nHELxXFyst58NBnrRL (sayfa `kinetics/scripts/onizleme_build.py <klasör>` ile üretilir; başka sohbetten bu URL'yi `url` olarak ver).
 
