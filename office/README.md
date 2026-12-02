@@ -112,3 +112,19 @@ curl -L -o logo.png "https://socialp-office.vercel.app/api/file?id=file_...&dl=1
 ## Yayın
 
 Vercel projesi GitHub `main` dalına bağlı (Root Directory `office`). `main`'e merge edilince deploy kendiliğinden başlar. Ücretsiz planda hesap başına günde 100 deploy sınırı var; küçük değişiklikleri biriktirip tek merge ile yayınla.
+
+## Postacıyı uyandırma (iş gelince)
+
+Kurucu iş yazınca, düzenleme isteyince ya da selam olmayan bir sohbet mesajı atınca `api/write.js` bulut postacısını API tetikleyicisiyle uyandırır (30 saniyede en çok bir kez). Postacı işleri bitirince `/api/inbox`'a yeniden bakar, iş kalmayana kadar sürer. Saatlik zamanlama yedek olarak kalır.
+
+Kurulum (bir kez):
+1. claude.ai/code/routines → "Ofis postacısı (bulut)" → ⋯ → Edit → Trigger satırında `+` → **API**. "Fire URL"i kopyala, **Generate token** de, token'ı hemen kopyala (bir kez görünür).
+2. Vercel → `socialp-office` → Settings → Environment Variables: `ROUTINE_FIRE_URL` (Fire URL) ve `ROUTINE_FIRE_TOKEN` (token). Production seçili olsun, kaydet.
+3. Yeni bir deploy gerekir (env değişkenleri deploy'dan sonra geçerli olur): `main`'e bir commit ya da Deploy Hook.
+
+Bu değişkenler yoksa uyandırma atlanır, saatlik zamanlama devam eder. Token'ı sohbete, repoya ya da koda yazma.
+
+## Bilgisayarı uyanık tutma (isteğe bağlı)
+
+Bilgisayar yalnızca tarayıcı/giriş gerektiren işler için gerekir; diğer işler bulutta yapılır. Windows'ta Claude açıkken uyumasın diye: `powershell -ExecutionPolicy Bypass -File office/scripts/keep_awake.ps1` (Ctrl+C ile durur). Ekran kapanabilir, bilgisayar uyumaz.
+
