@@ -108,3 +108,7 @@ curl -L -o logo.png "https://socialp-office.vercel.app/api/file?id=file_...&dl=1
 - `/api/state` ETag gönderir; sayfa veri değişmediyse 304 alır.
 - İş yapılamıyorsa sessiz kalma: `inbox.update { id, blocked: "sebep" }` işi `takildi` yapar, kurucu sebebi işte görür, cevap yazınca iş yeniden `yeni` olur.
 
+
+## Yayın
+
+Vercel projesi GitHub `main` dalına bağlı (Root Directory `office`). `main`'e merge edilince deploy kendiliğinden başlar. Ücretsiz planda hesap başına günde 100 deploy sınırı var; küçük değişiklikleri biriktirip tek merge ile yayınla.
