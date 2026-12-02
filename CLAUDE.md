@@ -24,4 +24,6 @@ Kurallar:
 7. Bir işi yapamıyorsan (giriş, dosya, onay eksik) sessiz kalma: `inbox.update` `{id, blocked:"sebep, ne gerekli"}`. İş `takildi` olur, kurucu görür. Sonra sıradaki işe geç.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
+Yayın: Vercel, GitHub `main` dalına bağlı (Root Directory `office`). Deploy'u kurucu yapar; Vercel API ile deploy etme (günlük 100 sınırı). Değişikliği dalda hazırla, istenince PR'ı `main`'e birleştir, deploy kendiliğinden başlar.
+
 Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bulut)" 08:07-23:07 saatte bir, bilgisayardan bağımsız, her turda yeni bulut oturumu: `/api/inbox` okur, iş yoksa hemen biter, varsa işleri sırayla yapar; yapamadığını `blocked` ile işaretler. Bilgisayardaki eski postacı kapalı.
