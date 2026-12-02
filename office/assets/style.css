@@ -678,3 +678,6 @@ body.is-dragging #view, body.is-dragging #command { outline: 2px dashed currentC
 .revise-form { margin: 14px 0 8px; }
 .dl-by + .mini-btn, .dl figcaption > .mini-btn { margin-top: 6px; }
 .task-blocked { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(194, 21, 31, 0.14); font-size: 13.5px; line-height: 1.5; }
+
+.card-model { margin: 0 0 8px; font-size: 12.5px; color: var(--text-dim); }
+.card-model b { color: var(--text); font-weight: 600; }

@@ -1,0 +1,42 @@
+// Which Claude model and effort each agent works with. Edit here; the postman
+// (cloud routine) reads the result through /api/inbox (`run`) and starts a
+// subagent with exactly this model and effort for the task.
+//   model:  haiku | sonnet | opus   (always the newest 5.x of that family, i.e. 5.5 today)
+//   effort: low | medium | high | xhigh
+// `rule` is added to the subagent's brief.
+export const MODEL_LABEL = { haiku: 'Haiku 5.5', sonnet: 'Sonnet 5.5', opus: 'Opus 5.5' };
+export const EFFORT_LABEL = { low: 'düşük', medium: 'orta', high: 'yüksek', xhigh: 'ekstra yüksek' };
+
+// The postman itself only reads the inbox and hands work out.
+export const POSTMAN = { model: 'sonnet', effort: 'low' };
+
+export const AGENT_MODELS = {
+  asistan: { model: 'sonnet', effort: 'medium' },
+  referans: { model: 'sonnet', effort: 'medium' },
+  kanca: { model: 'sonnet', effort: 'high' },
+  senaryo: { model: 'sonnet', effort: 'high' },
+  caption: { model: 'sonnet', effort: 'medium' },
+  editor: { model: 'opus', effort: 'high' },
+  ses: { model: 'sonnet', effort: 'high' },
+  renk: { model: 'sonnet', effort: 'high' },
+  kalite: { model: 'opus', effort: 'medium' },
+  karusel: { model: 'sonnet', effort: 'high' },
+  kapak: { model: 'sonnet', effort: 'medium' },
+  gorsel: { model: 'sonnet', effort: 'medium' },
+  planlayici: { model: 'sonnet', effort: 'medium' },
+  istatistik: { model: 'haiku', effort: 'medium', rule: 'Sayıları yalnızca araçtan ya da ofis verisinden al. Veri yoksa söyle, sayı uydurma.' },
+  trend: { model: 'sonnet', effort: 'high' },
+  dm: { model: 'sonnet', effort: 'medium' },
+  webtasarim: { model: 'opus', effort: 'high' },
+  webgelistirici: { model: 'opus', effort: 'high', xhigh: 'Yeni site kurulumu ya da zor hata ayıklama' },
+  sitebekcisi: { model: 'opus', effort: 'medium' },
+  teklif: { model: 'sonnet', effort: 'medium' },
+  musteri: { model: 'haiku', effort: 'low' },
+  reklam: { model: 'sonnet', effort: 'high', rule: 'Para harcama, kampanya yayınlama ya da bütçe değiştirme yok. Yalnızca plan ve rapor yaz; harcama için kurucunun onayını iste (blocked).' },
+  gecevardiyasi: { model: 'sonnet', effort: 'medium' },
+  arsivci: { model: 'haiku', effort: 'low' },
+};
+
+export function runFor(agentId) {
+  return AGENT_MODELS[agentId] || { model: 'sonnet', effort: 'medium' };
+}
