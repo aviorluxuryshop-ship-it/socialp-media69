@@ -1,6 +1,7 @@
 // Socialp Media Web Design Office: interface logic.
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
+import { AGENT_MODELS, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -598,6 +599,7 @@ function openAgentCard(id) {
       <button class="card-close" type="button" data-close aria-label="Kartı kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8"/></svg></button>
     </div>
     <p class="card-role">${esc(a.role)}</p>
+    ${AGENT_MODELS[id] ? `<p class="card-model">Çalıştığı yapay zekâ: <b>${esc(MODEL_LABEL[AGENT_MODELS[id].model])}</b>, ${esc(EFFORT_LABEL[AGENT_MODELS[id].effort])} çaba${AGENT_MODELS[id].xhigh ? ` (${esc(AGENT_MODELS[id].xhigh)}: ekstra yüksek)` : ''}</p>` : ''}
     <p class="card-status"><span class="dot ${st}" aria-hidden="true"></span>${statusText}${rec && rec.note && !a.human ? `, ${esc(rec.note)}` : ''}${rec && !a.human ? ` <span style="color:var(--text-faint)">${esc(ago(rec.at))}</span>` : ''}</p>
     ${open.length ? `<p class="card-sec">Üzerindeki işler</p><ul class="list">${open.map((m) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(m.text)}</p></div><span class="status status-${esc(m.status)}">${esc(INBOX_STATUS[m.status])}</span></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<p class="card-sec">Son işleri</p><ul class="list">${recent.map((x) => `<li class="row" style="grid-template-columns:1fr auto"><div><p class="row-title">${esc(x.title)}</p>${x.project ? `<p class="row-meta">${esc(x.project)}</p>` : ''}</div><span class="row-time">${esc(ago(x.at))}</span></li>`).join('')}</ul>` : ''}

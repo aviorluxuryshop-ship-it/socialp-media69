@@ -1,4 +1,5 @@
 import { whoIs, loadDb, send } from './_lib.js';
+import { runFor } from '../lib/models.js';
 
 // Small view for agents and the postman: only what is open, so a check costs a
 // few tokens instead of the whole office. {"open":0} means: nothing to do.
@@ -12,8 +13,8 @@ export default async function handler(req, res) {
   try {
     const { db } = await loadDb();
     const tasks = db.inbox.filter((m) => OPEN.has(m.status)).map((m) => ({
-      id: m.id, status: m.status, agent: m.agent, text: m.text, project: m.project || undefined,
-      steps: m.steps ? m.steps.map((s) => `${s.agent}:${s.status}`) : undefined,
+      id: m.id, status: m.status, agent: m.agent, run: runFor(m.agent), text: m.text, project: m.project || undefined,
+      steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
       attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
       revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,
       lastReply: m.replies && m.replies.length ? cut(m.replies[m.replies.length - 1].text, 300) : undefined,

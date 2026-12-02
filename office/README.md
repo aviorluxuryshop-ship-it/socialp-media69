@@ -128,3 +128,7 @@ Bu değişkenler yoksa uyandırma atlanır, saatlik zamanlama devam eder. Token'
 
 Bilgisayar yalnızca tarayıcı/giriş gerektiren işler için gerekir; diğer işler bulutta yapılır. Windows'ta Claude açıkken uyumasın diye: `powershell -ExecutionPolicy Bypass -File office/scripts/keep_awake.ps1` (Ctrl+C ile durur). Ekran kapanabilir, bilgisayar uyumaz.
 
+## Ajan modelleri
+
+`lib/models.js` her ajanın modelini ve çabasını tutar (haiku | sonnet | opus, çaba low | medium | high | xhigh; hepsi güncel 5.5 sürümü). `GET /api/inbox` her işe `run` (ve ekip adımlarına ayrı `run`) ekler; postacı işi bu model ve çabayla bir alt ajana yaptırır. Ajan kartında "Çalıştığı yapay zekâ" satırı görünür. Değiştirmek için dosyayı düzenle, `main`'e merge et.
+
