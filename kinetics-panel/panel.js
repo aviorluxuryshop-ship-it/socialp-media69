@@ -837,10 +837,25 @@ const F = {
   rep: { chs: [...CH_KEYS], gran: null }
 };
 
+/* Geri dön: panel içinde gelinen sayfaya döner; doğrudan açılmışsa üst sayfaya gider */
+let CUR_PATH = '';
+const NAVSTACK = [];
+function trackNav() {
+  const h = location.hash || '#/';
+  if (NAVSTACK.length > 1 && NAVSTACK[NAVSTACK.length - 2] === h) NAVSTACK.pop();
+  else if (NAVSTACK[NAVSTACK.length - 1] !== h) NAVSTACK.push(h);
+}
+function goBack(fallback) {
+  if (NAVSTACK.length > 1) history.back();
+  else location.hash = fallback || '#/';
+}
+const backBtn = href => `<button type="button" class="crumb" data-back="${href}">${ico('back')}Geri dön</button>`;
 function ph(title, sub, actions = '', crumb = '') {
+  if (!crumb && CUR_PATH !== '') crumb = backBtn('#/');
   return `<div class="ph"><div class="ph__t">${crumb}<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="ph__actions">${actions}</div>` : ''}</div>`;
 }
-const crumb = (href, t) => `<a class="crumb" href="${href}">${ico('back')}${esc(t)}</a>`;
+const crumb = href => backBtn(href);
+main.addEventListener('click', e => { const b = e.target.closest('[data-back]'); if (b) goBack(b.dataset.back); });
 const kpi = (label, icon, val, sub) => `<div class="card kpi"><span class="kpi__l">${ico(icon)}${label}</span><span class="kpi__val">${val}</span>${sub ? `<span class="kpi__d">${sub}</span>` : ''}</div>`;
 
 /* ---------- Genel bakış ---------- */
@@ -1893,6 +1908,8 @@ function render() {
   const query = {};
   /* Sorgu yalnızca hash değiştiğinde uygulanır; aynı sayfada yeniden çizimde filtreyi ezmesin */
   if (qs && raw !== consumedQuery) { new URLSearchParams(qs).forEach((v, k) => { query[k] = v; }); consumedQuery = raw; }
+  CUR_PATH = path;
+  trackNav();
   let route = ROUTES.find(r => r[0].test(path));
   let m = route ? path.match(route[0]) : null;
   if (pageCleanup) { pageCleanup(); pageCleanup = null; }
