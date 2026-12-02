@@ -272,6 +272,30 @@ const OPS = {
   },
 };
 
+// Starts the postman routine through its API trigger (claude.ai > Routines > API).
+// Needs ROUTINE_FIRE_URL and ROUTINE_FIRE_TOKEN in the Vercel project; without them
+// the hourly schedule is the only wake-up. Never fails the write.
+async function wakePostman() {
+  const url = process.env.ROUTINE_FIRE_URL;
+  const token = process.env.ROUTINE_FIRE_TOKEN;
+  if (!url || !token) return;
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'anthropic-beta': 'experimental-cc-routine-2026-04-01',
+        'anthropic-version': '2023-06-01',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'Ofiste yeni iş var. /api/inbox oku.' }),
+      signal: AbortSignal.timeout(3500),
+    });
+  } catch {
+    /* the schedule still catches it */
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
   const who = await whoIs(req);
@@ -289,10 +313,22 @@ export default async function handler(req, res) {
     if (who === 'founder' && !FOUNDER_OPS.has(op)) return send(res, 403, { error: `Bu işlem ajanlara açık: ${op}` });
   }
   try {
+    let wake = false;
     const { result } = await updateDb((db) => {
       const at = new Date().toISOString();
-      return list.map(({ op, data }) => OPS[op](db, data || {}, at, who));
+      const out = list.map(({ op, data }) => OPS[op](db, data || {}, at, who));
+      // The founder wrote work (a task, a revision, a chat line that is not a greeting):
+      // wake the cloud postman, at most once every 30 s.
+      const work = who === 'founder' && list.some(({ op, data }, i) => op === 'inbox.add'
+        || (op === 'chat.add' && !(out[i] && out[i].greeting))
+        || (op === 'inbox.update' && data && data.revise));
+      if (work && !(db.postmanWokeAt && Date.parse(at) - Date.parse(db.postmanWokeAt) < 30000)) {
+        db.postmanWokeAt = at;
+        wake = true;
+      }
+      return out;
     });
+    if (wake) await wakePostman();
     return send(res, 200, { ok: true, results: result });
   } catch (err) {
     return send(res, 400, { error: String(err && err.message).slice(0, 200) });
