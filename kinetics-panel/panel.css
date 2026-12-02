@@ -144,7 +144,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .ph h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .ph p { color: var(--muted); margin-top: 4px; }
 .ph__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.crumb { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px 0 8px; margin: 0 0 10px -2px; border: 1px solid var(--line-2); border-radius: 17px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; touch-action: manipulation; }
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 12px -2px; }
+.crumbs__path { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
+.crumbs__path a { text-decoration: none; }
+.crumbs__path a:hover { color: var(--ink); text-decoration: underline; }
+.crumbs__path span[aria-hidden] { opacity: .5; }
+.crumbs__path [aria-current] { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.crumb { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px 0 8px; margin: 0; border: 1px solid var(--line-2); border-radius: 17px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; touch-action: manipulation; }
 .crumb:hover { background: var(--surface-2); }
 .crumb svg { width: 16px; height: 16px; }
 

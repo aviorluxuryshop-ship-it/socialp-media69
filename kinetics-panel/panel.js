@@ -851,10 +851,15 @@ function goBack(fallback) {
 }
 const backBtn = href => `<button type="button" class="crumb" data-back="${href}">${ico('back')}Geri dön</button>`;
 function ph(title, sub, actions = '', crumb = '') {
-  if (!crumb && CUR_PATH !== '') crumb = backBtn('#/');
-  return `<div class="ph"><div class="ph__t">${crumb}<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="ph__actions">${actions}</div>` : ''}</div>`;
+  let bar = '';
+  if (CUR_PATH !== '') {
+    const parent = crumb || { href: '#/', t: 'Genel bakış' };
+    const sep = '<span aria-hidden="true">/</span>';
+    bar = `<div class="crumbs">${backBtn(parent.href)}<nav class="crumbs__path" aria-label="Sayfa yolu"><a href="#/">Genel bakış</a>${parent.href !== '#/' ? sep + `<a href="${parent.href}">${esc(parent.t)}</a>` : ''}${sep}<span aria-current="page">${title}</span></nav></div>`;
+  }
+  return `<div class="ph"><div class="ph__t">${bar}<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="ph__actions">${actions}</div>` : ''}</div>`;
 }
-const crumb = href => backBtn(href);
+const crumb = (href, t) => ({ href, t });
 main.addEventListener('click', e => { const b = e.target.closest('[data-back]'); if (b) goBack(b.dataset.back); });
 const kpi = (label, icon, val, sub) => `<div class="card kpi"><span class="kpi__l">${ico(icon)}${label}</span><span class="kpi__val">${val}</span>${sub ? `<span class="kpi__d">${sub}</span>` : ''}</div>`;
 
