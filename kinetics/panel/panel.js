@@ -63,22 +63,28 @@ const I = {
   note: '<path d="M4 4h16v12H8l-4 4z"/>'
 };
 const ico = (n, a = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${a}>${I[n]}</svg>`;
+/* Panel /panel/ altında çalışırken site dosyaları bir üsttedir; önizlemede aynı klasördedir */
+const ROOT = location.pathname.split('/').includes('panel') ? '../' : './';
+const imgSrc = p => (!p || !p.img) ? 'data:,' : /^(data:|https?:|blob:)/.test(p.img) ? p.img : ROOT + 'img/' + p.img;
 
 /* ================= Sabitler ================= */
 const CH = {
   web: { name: 'Web sitesi', short: 'Web', mark: 'K', store: 'kinetics.com.tr', carrier: null },
   ty: { name: 'Trendyol', short: 'Trendyol', mark: 'TY', store: 'Kinetics Türkiye Resmi Mağaza', carrier: 'Trendyol Express', fee: .19 },
-  hb: { name: 'Hepsiburada', short: 'Hepsiburada', mark: 'HB', store: 'Kinetics Official', carrier: 'HepsiJet', fee: .17 },
-  amz: { name: 'Amazon', short: 'Amazon', mark: 'A', store: 'Kinetics Beauty TR', carrier: 'Aras Kargo', fee: .15 }
+  hb: { name: 'Hepsiburada', short: 'Hepsiburada', mark: 'HB', store: 'Kinetics Official', carrier: 'Aras Kargo', fee: .17 },
+  amz: { name: 'Amazon', short: 'Amazon', mark: 'A', store: 'Kinetics Beauty TR', carrier: 'Aras Kargo', fee: .15 },
+  wa: { name: 'WhatsApp', short: 'WhatsApp', mark: 'WA', store: 'WhatsApp siparişleri', carrier: null, manual: true },
+  shop: { name: 'Dükkan', short: 'Dükkan', mark: 'D', store: 'Mağaza satışı', carrier: null, manual: true }
 };
 const CH_KEYS = Object.keys(CH);
+const MP_KEYS = ['web', 'ty', 'hb', 'amz'];
 const chTag = c => `<span class="ch ch--${c}">${esc(CH[c].short)}</span>`;
 const ST = {
   new: { t: 'Yeni', c: 'new' }, prep: { t: 'Hazırlanıyor', c: 'prep' }, ship: { t: 'Kargoda', c: 'ship' },
   done: { t: 'Teslim edildi', c: 'done' }, cancel: { t: 'İptal', c: 'cancel' }, return: { t: 'İade', c: 'return' }
 };
 const stTag = s => `<span class="pill pill--${ST[s].c}">${ST[s].t}</span>`;
-const CARRIERS = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo'];
+const CARRIERS = ['Aras Kargo', 'Trendyol Express'];
 const CARI_TYPES = { kurumsal: 'Kurumsal', bireysel: 'Bireysel', pazaryeri: 'Pazar yeri' };
 const MOVE = {
   satis: { t: 'Satış faturası', sign: 1 }, odeme: { t: 'Ödeme', sign: 1 },
@@ -120,7 +126,7 @@ function slug(s) { return norm(s).replace(/ /g, '.'); }
 function phone() { return '05' + pick(['32', '33', '35', '42', '44', '52', '54', '55']) + ' ' + rint(100, 999) + ' ' + pad(rint(10, 99)) + ' ' + pad(rint(10, 99)); }
 function address(city) { return `${pick(MAH)} Mah. ${pick(SOK)} Sok. No: ${rint(1, 140)}/${rint(1, 18)}, ${city}`; }
 function tracking(carrier) {
-  const pre = { 'Yurtiçi Kargo': '1', 'Aras Kargo': '3', 'MNG Kargo': '5', 'Sürat Kargo': '7', 'PTT Kargo': 'KP', 'Trendyol Express': 'TEX', 'HepsiJet': 'HJ' }[carrier] || '9';
+  const pre = { 'Aras Kargo': '3', 'Trendyol Express': 'TEX' }[carrier] || '9';
   return pre + digits(12 - pre.length);
 }
 function orderNo(ch) {
@@ -137,15 +143,15 @@ function generate(products) {
   R = rngFrom(20261201);
   const now = Date.now();
   const today = startOfDay(now);
-  const D = { v: 3, anchor: dayKey(now), seq: { o: 1, c: 1, k: 1001, m: 1 }, products: [], customers: [], orders: [], caris: [], moves: [], stockMoves: [], syncs: [], intg: {} };
+  const D = { v: 4, anchor: dayKey(now), seq: { o: 1, c: 1, k: 1001, m: 1, man: 0 }, siteSeen: [], products: [], customers: [], orders: [], caris: [], moves: [], stockMoves: [], syncs: [], intg: {} };
 
   /* Ürünler ve stok */
   for (const p of products) {
     const big = ['ekipmanlar'].includes(p.cat);
     const min = big ? 4 : 12;
-    const roll = R();
-    const stock = roll < .035 ? 0 : roll < .11 ? rint(1, min - 1) : rint(min + 2, big ? 40 : 220);
-    D.products.push({ id: p.id, sku: 'KN-' + p.id, name: p.name, cat: p.cat, price: p.price, img: p.img, stock, min });
+    let stock = 0;
+    if (p.inStock) { const roll = R(); stock = roll < .08 ? rint(1, min - 1) : rint(min + 2, big ? 40 : 220); }
+    D.products.push({ id: p.id, slug: p.slug, sku: p.sku || 'KN-' + p.id, name: p.name, cat: p.cat, price: p.price, reg: p.reg, img: p.img, hidden: !!p.hidden, stock, min });
   }
 
   /* Müşteriler */
@@ -282,9 +288,9 @@ function generate(products) {
   D.stockMoves.sort((a, b) => b.at - a.at);
 
   /* Entegrasyonlar */
-  for (const c of CH_KEYS) D.intg[c] = { on: true, orders: true, stock: true, price: c !== 'amz', lastSync: now - rint(3, 40) * 60000 };
+  for (const c of MP_KEYS) D.intg[c] = { on: true, orders: true, stock: true, price: c !== 'amz', lastSync: now - rint(3, 40) * 60000 };
   for (let i = 0; i < 6; i++) {
-    const c = pick(CH_KEYS);
+    const c = pick(MP_KEYS);
     D.syncs.push({ ch: c, at: now - (i * 47 + rint(5, 40)) * 60000, n: rint(0, 3), ok: true });
   }
   D.syncs.sort((a, b) => b.at - a.at);
@@ -312,7 +318,7 @@ function applyStatus(o, st, base) {
   const clamp = t => Math.min(t, now - 60000);
   if (st === 'cancel') { o.status = 'cancel'; o.log.push({ at: clamp(base + 3 * 3600000), t: 'Sipariş iptal edildi' }); return; }
   if (st === 'new') return;
-  const carrier = CH[o.ch].carrier || wpick([['Yurtiçi Kargo', 45], ['Aras Kargo', 25], ['MNG Kargo', 15], ['Sürat Kargo', 10], ['PTT Kargo', 5]]);
+  const carrier = CH[o.ch].carrier || wpick([['Aras Kargo', 62], ['Trendyol Express', 38]]);
   o.cargo = { carrier, no: tracking(carrier), desi: Math.max(1, Math.ceil(o.items.reduce((s, i) => s + i.qty, 0) / 4)), labelAt: clamp(t1) };
   o.status = 'prep';
   o.log.push({ at: clamp(t1), t: `Kargo etiketi oluşturuldu (${carrier})` });
@@ -340,12 +346,21 @@ function shiftDates(D) {
   D.moves.forEach(m => { m.at = sh(m.at); });
   D.stockMoves.forEach(m => { m.at = sh(m.at); });
   D.syncs.forEach(s => { s.at = sh(s.at); });
-  CH_KEYS.forEach(c => { D.intg[c].lastSync = sh(D.intg[c].lastSync); });
+  MP_KEYS.forEach(c => { D.intg[c].lastSync = sh(D.intg[c].lastSync); });
   D.anchor = dayKey(Date.now());
 }
 
 let saveT = 0;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { store.set('kp_db', db); }, 150); }
+/* Panelden eklenen ürünlerin görselleri yalnızca 'kn_catalog' içinde durur; böylece depolama iki kat dolmaz */
+const dbReplacer = (k, v) => (k === 'imgs' || (k === 'img' && typeof v === 'string' && v.startsWith('data:'))) ? undefined : v;
+let saveWarned = false;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try { localStorage.setItem('kp_db', JSON.stringify(db, dbReplacer)); saveWarned = false; }
+    catch (e) { if (!saveWarned) { saveWarned = true; toast('Tarayıcı depolaması dolu: değişiklikler kaydedilemedi.'); } }
+  }, 150);
+}
 
 /* ================= Sorgular ================= */
 const P = id => db.products.find(p => p.id === id);
@@ -611,7 +626,7 @@ function prepareOrders(ids, carrier, desi) {
   for (const id of ids) {
     const o = O(id);
     if (!o || o.status !== 'new') continue;
-    const car = CH[o.ch].carrier || carrier || CARRIERS[0];
+    const car = CARRIERS.includes(carrier) ? carrier : (CH[o.ch].carrier || CARRIERS[0]);
     o.cargo = { carrier: car, no: tracking(car), desi: desi || Math.max(1, Math.ceil(o.items.reduce((s, i) => s + i.qty, 0) / 4)), labelAt: Date.now() };
     o.status = 'prep';
     logOrder(o, `Kargo etiketi oluşturuldu (${car})`);
@@ -640,11 +655,11 @@ function deliverOrder(id) {
 }
 function cancelOrder(id) {
   const o = O(id);
-  if (!o || !['new', 'prep'].includes(o.status)) return false;
+  if (!o || !canCancel(o)) return false;
   o.status = 'cancel'; logOrder(o, 'Sipariş iptal edildi, ürünler stoğa geri alındı');
   for (const it of o.items) {
     const p = P(it.pid); if (!p) continue;
-    p.stock += it.qty;
+    setStock(p, p.stock + it.qty);
     db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: 'giris', qty: it.qty, at: Date.now(), note: `İptal: sipariş ${o.no}` });
   }
   if (o.cari) {
@@ -676,6 +691,7 @@ function postToCari(o, silent) {
 }
 
 function syncChannel(ch) {
+  if (ch === 'web') { const w = importSiteOrders(); db.intg.web.lastSync = Date.now(); db.syncs.unshift({ ch: 'web', at: Date.now(), n: w, ok: true }); db.syncs = db.syncs.slice(0, 30); save(); return w; }
   const n = Math.random() < .25 ? 0 : 1 + Math.floor(Math.random() * 3);
   const now = Date.now();
   const made = [];
@@ -694,7 +710,7 @@ function syncChannel(ch) {
       const p = pick(avail); if (used.has(p.id)) continue; used.add(p.id);
       const qty = Math.min(p.stock, Math.random() < .8 ? 1 : 2);
       items.push({ pid: p.id, qty, price: p.price });
-      p.stock -= qty;
+      setStock(p, p.stock - qty);
     }
     if (!items.length) continue;
     const o = makeOrder(db, { ch, cust, items, at: now - i * 45000 });
@@ -712,8 +728,8 @@ function syncChannel(ch) {
 /* ================= Gezinme ================= */
 const NAV = [
   ['Genel', [['', 'Genel bakış', 'home']]],
-  ['Satış', [['siparisler', 'Siparişler', 'orders', () => db.orders.filter(o => o.status === 'new').length], ['kargo', 'Kargo', 'truck', () => db.orders.filter(o => o.status === 'prep').length], ['musteriler', 'Müşteriler', 'users'], ['cari', 'Cari hesaplar', 'ledger']]],
-  ['Ürün', [['stok', 'Stok', 'box', () => db.products.filter(p => stockState(p) !== 'ok').length]]],
+  ['Satış', [['siparisler', 'Siparişler', 'orders', () => db.orders.filter(o => o.status === 'new').length], ['siparis-ekle', 'Sipariş ekle', 'plus'], ['kargo', 'Kargo', 'truck', () => db.orders.filter(o => o.status === 'prep').length], ['musteriler', 'Müşteriler', 'users'], ['cari', 'Cari hesaplar', 'ledger']]],
+  ['Ürün', [['stok', 'Stok', 'box', () => db.products.filter(p => stockState(p) !== 'ok').length], ['urun-ekle', 'Ürün ekle', 'plus']]],
   ['Analiz', [['raporlar', 'Raporlar', 'chart']]],
   ['Sistem', [['entegrasyonlar', 'Pazar yerleri', 'plug'], ['ayarlar', 'Ayarlar', 'gear']]]
 ];
@@ -905,9 +921,9 @@ function pageDashboard() {
         <section class="card"><div class="card__h"><h2>Son siparişler</h2><a class="link" href="#/siparisler">Tümünü gör</a></div>
           <div class="card__b--flush"><div class="list">${db.orders.slice(0, 6).map(o => `<a class="list__row" href="#/siparis/${o.id}"><div class="grow"><div class="cell-main">${esc(C(o.custId).name)}</div><div class="cell-sub">${chTag(o.ch)} · ${fDT(o.at)}</div></div><div class="list__end"><div class="cell-main num">${money0(o.total)}</div>${stTag(o.status)}</div></a>`).join('')}</div></div></section>
         <section class="card"><div class="card__h"><h2>Stoğu azalanlar</h2><a class="link" href="#/stok?durum=low">Stoğa git</a></div>
-          <div class="card__b--flush"><div class="list">${low.slice(0, 6).map(x => `<a class="list__row" href="#/urun/${x.id}"><img src="${esc(x.img)}" alt="" width="40" height="40" loading="lazy"><div class="grow"><div class="cell-main">${esc(x.name)}</div><div class="cell-sub">${esc(x.sku)} · en az ${x.min}</div></div><div class="list__end"><div class="cell-main num">${num(x.stock)} adet</div>${stockTag(x)}</div></a>`).join('') || '<p class="card__b cell-sub">Tüm ürünlerde stok yeterli.</p>'}</div></div></section>
+          <div class="card__b--flush"><div class="list">${low.slice(0, 6).map(x => `<a class="list__row" href="#/urun/${x.id}"><img src="${esc(imgSrc(x))}" alt="" width="40" height="40" loading="lazy"><div class="grow"><div class="cell-main">${esc(x.name)}</div><div class="cell-sub">${esc(x.sku)} · en az ${x.min}</div></div><div class="list__end"><div class="cell-main num">${num(x.stock)} adet</div>${stockTag(x)}</div></a>`).join('') || '<p class="card__b cell-sub">Tüm ürünlerde stok yeterli.</p>'}</div></div></section>
         <section class="card"><div class="card__h"><h2>En çok satanlar</h2><small>${rangeLabel()}</small></div>
-          <div class="card__b--flush"><div class="list">${top.map(([pid, r]) => { const x = P(pid); return `<a class="list__row" href="#/urun/${pid}"><img src="${esc(x.img)}" alt="" width="40" height="40" loading="lazy"><div class="grow"><div class="cell-main">${esc(x.name)}</div><div class="cell-sub">${num(r.q)} adet satıldı</div></div><div class="list__end cell-main num">${money0(r.v)}</div></a>`; }).join('') || '<p class="card__b cell-sub">Bu dönemde satış yok.</p>'}</div></div></section>
+          <div class="card__b--flush"><div class="list">${top.map(([pid, r]) => { const x = P(pid); return `<a class="list__row" href="#/urun/${pid}"><img src="${esc(imgSrc(x))}" alt="" width="40" height="40" loading="lazy"><div class="grow"><div class="cell-main">${esc(x.name)}</div><div class="cell-sub">${num(r.q)} adet satıldı</div></div><div class="list__end cell-main num">${money0(r.v)}</div></a>`; }).join('') || '<p class="card__b cell-sub">Bu dönemde satış yok.</p>'}</div></div></section>
       </div>`,
     mount() { mountRange(main, 'rp', render); }
   };
@@ -926,8 +942,8 @@ function pageOrders(query) {
   if (query.durum && ST[query.durum]) { f.st = query.durum; f.page = 1; }
   if (query.kanal && CH[query.kanal]) { f.ch = query.kanal; f.page = 1; }
   return {
-    html: ph('Siparişler', 'Web sitesi ve pazar yerlerinden gelen siparişleri buradan onaylayıp kargoya hazırlayın.',
-      `<button class="btn btn--ghost" id="sync-all">${ico('sync')}Pazar yerlerinden çek</button>`) +
+    html: ph('Siparişler', 'Web sitesi, pazar yerleri, WhatsApp ve dükkan siparişleri tek listede. Manuel satışı “Sipariş ekle” ile girin.',
+      `<a class="btn" href="#/siparis-ekle">${ico('plus')}Sipariş ekle</a><button class="btn btn--ghost" id="sync-all">${ico('sync')}Yeni siparişleri çek</button>`) +
       `<div class="chips" id="f-ch" role="group" aria-label="Kanal"></div>
       <div class="bar mt">
         <div class="grow search-in">${ico('search')}<label class="sr-only" for="f-q">Siparişlerde ara</label><input class="input" id="f-q" type="search" placeholder="Sipariş no, müşteri, şehir veya takip no" value="${esc(f.q)}"></div>
@@ -983,7 +999,7 @@ function pageOrders(query) {
       $('#sync-all').addEventListener('click', e => {
         const b = e.currentTarget; setBusy(b, true);
         setTimeout(() => {
-          const n = ['ty', 'hb', 'amz'].reduce((s, c) => s + syncChannel(c), 0);
+          const n = ['web', 'ty', 'hb', 'amz'].reduce((s, c) => s + syncChannel(c), 0);
           setBusy(b, false);
           toast(n ? `${n} yeni pazar yeri siparişi alındı` : 'Yeni sipariş yok, tüm kanallar güncel');
           f.page = 1; draw(); renderNav('siparisler');
@@ -1018,13 +1034,12 @@ function pageOrders(query) {
 function prepDialog(ids, after) {
   if (!ids.length) return;
   const orders = ids.map(O);
-  const needCarrier = orders.some(o => o.ch === 'web');
-  const def = store.get('kp_carrier', CARRIERS[0]);
+  const saved = store.get('kp_carrier', '');
+  const def = orders.length === 1 && CARRIERS.includes(CH[orders[0].ch].carrier) ? CH[orders[0].ch].carrier : (CARRIERS.includes(saved) ? saved : CARRIERS[0]);
   openModal(ids.length > 1 ? `${ids.length} siparişi kargoya hazırla` : `${orders[0].no} kargoya hazırla`,
     `<form class="form" id="prep-form" novalidate>
-      ${needCarrier ? `<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Web siparişleri için kargo firması</legend>
-        <div class="radios">${CARRIERS.map(c => `<label class="radio"><input type="radio" name="car" value="${c}" ${c === def ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div></fieldset>` : ''}
-      ${orders.some(o => o.ch !== 'web') ? `<div class="note">${ico('info')}<span>Pazar yeri siparişleri kendi anlaşmalı kargosuyla gönderilir: Trendyol Express, HepsiJet, Amazon için Aras Kargo.</span></div>` : ''}
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Kargo firması</legend>
+        <div class="radios">${CARRIERS.map(c => `<label class="radio"><input type="radio" name="car" value="${c}" ${c === def ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div></fieldset>
       ${ids.length === 1 ? `<div class="field"><label for="desi">Desi</label><input class="input" id="desi" type="number" inputmode="numeric" min="1" max="50" value="${Math.max(1, Math.ceil(orders[0].items.reduce((s, i) => s + i.qty, 0) / 4))}"><span class="err" id="desi-err" hidden></span></div>` : ''}
       <div class="form__actions"><button type="button" class="btn btn--ghost" data-close>Vazgeç</button><button type="submit" class="btn">${ico('label')}Etiketi oluştur</button></div>
     </form>`, body => {
@@ -1075,10 +1090,11 @@ function pageOrder(id) {
   if (o.cargo && o.status !== 'cancel') acts.push(`<button class="btn btn--ghost" id="a-label">Kargo etiketi</button>`);
   if (o.status !== 'cancel') {
     if (k) acts.push(`<a class="btn btn--ghost" href="#/cari/${k.id}">${ico('ledger')}Cari: ${esc(k.code)}</a>`);
-    else acts.push(`<button class="btn btn--ghost" id="a-cari">${ico('ledger')}${ck ? 'Cari hesaba işle' : 'Cari hesap oluştur ve işle'}</button>`);
+    else if (c.id !== 'c-walkin') acts.push(`<button class="btn btn--ghost" id="a-cari">${ico('ledger')}${ck ? 'Cari hesaba işle' : 'Cari hesap oluştur ve işle'}</button>`);
   }
-  if (['new', 'prep'].includes(o.status)) acts.push(`<button class="btn btn--danger" id="a-cancel">Siparişi iptal et</button>`);
+  if (canCancel(o)) acts.push(`<button class="btn btn--danger" id="a-cancel">Siparişi iptal et</button>`);
   const fee = CH[o.ch].fee ? o.total * CH[o.ch].fee : 0;
+  const rem = o.manual ? round2(o.total - (o.paid || 0)) : 0;
   return {
     html: ph(`Sipariş ${esc(o.no)}`, `${fDT(o.at)} · ${CH[o.ch].name}`, acts.join(''), crumb('#/siparisler', 'Siparişler')) +
       `<div class="card card__b">${o.status === 'cancel' ? `<div class="note" style="color:var(--bad);background:var(--bad-bg)">${ico('alert')}<span>Bu sipariş iptal edildi. Ürünler stoğa geri alındı.</span></div>` :
@@ -1086,20 +1102,20 @@ function pageOrder(id) {
       <div class="grid g-2 mt">
         <div class="grid">
           <section class="card"><div class="card__h"><h2>Ürünler</h2>${stTag(o.status)}</div>
-            <div class="card__b--flush"><div class="items">${o.items.map(i => { const p = P(i.pid); return `<div class="item"><img src="${esc(p.img)}" alt="" width="48" height="48" loading="lazy"><div style="min-width:0"><a class="cell-main" style="text-decoration:none" href="#/urun/${p.id}">${esc(p.name)}</a><div class="cell-sub">${esc(p.sku)} · ${i.qty} × ${money(i.price)}</div></div><div class="cell-main num">${money(i.qty * i.price)}</div></div>`; }).join('')}</div>
-            <div class="totals"><div><span>Ara toplam</span><span class="num">${money(o.subtotal)}</span></div><div><span>Kargo</span><span class="num">${o.shipping ? money(o.shipping) : 'Ücretsiz'}</span></div>
+            <div class="card__b--flush"><div class="items">${o.items.map(i => { const p = P(i.pid); return `<div class="item"><img src="${esc(imgSrc(p))}" alt="" width="48" height="48" loading="lazy"><div style="min-width:0"><a class="cell-main" style="text-decoration:none" href="#/urun/${p.id}">${esc(p.name)}</a><div class="cell-sub">${esc(p.sku)} · ${i.qty} × ${money(i.price)}</div></div><div class="cell-main num">${money(i.qty * i.price)}</div></div>`; }).join('')}</div>
+            <div class="totals"><div><span>Ara toplam</span><span class="num">${money(o.subtotal)}</span></div>${o.discount ? `<div><span>İndirim</span><span class="num">−${money(o.discount)}</span></div>` : ''}<div><span>Kargo</span><span class="num">${o.shipping ? money(o.shipping) : (o.manual ? '—' : 'Ücretsiz')}</span></div>
             <div class="big"><span>Toplam</span><span class="num">${money(o.total)}</span></div>
             ${fee ? `<div class="cell-sub"><span>Tahmini ${esc(CH[o.ch].name)} komisyonu (%${Math.round(CH[o.ch].fee * 100)})</span><span class="num">−${money(fee)}</span></div><div class="cell-sub"><span>Komisyon sonrası size kalan</span><span class="num">${money(o.total - fee)}</span></div>` : ''}</div></div></section>
           <section class="card"><div class="card__h"><h2>Sipariş geçmişi</h2></div><div class="card__b"><div class="timeline">${[...o.log].reverse().map(l => `<div class="tl"><div class="tl__meta">${fDT(l.at)}</div><div class="tl__txt">${esc(l.t)}</div></div>`).join('')}</div></div></section>
         </div>
         <div class="grid" style="align-content:start">
           <section class="card"><div class="card__h"><h2>Müşteri</h2><a class="link" href="#/musteri/${c.id}">Profili aç</a></div><div class="card__b">
-            <dl class="dl"><dt>Ad</dt><dd>${esc(c.name)}</dd><dt>Telefon</dt><dd>${esc(c.phone)}</dd><dt>E-posta</dt><dd>${esc(c.email)}</dd><dt>Teslimat adresi</dt><dd>${esc(c.address)}</dd></dl></div></section>
+            <dl class="dl"><dt>Ad</dt><dd>${esc(c.name)}</dd><dt>Telefon</dt><dd>${esc(c.phone)}</dd><dt>E-posta</dt><dd>${esc(c.email || '—')}</dd><dt>Teslimat adresi</dt><dd>${esc(c.address)}</dd>${o.note ? `<dt>Not</dt><dd>${esc(o.note)}</dd>` : ''}</dl></div></section>
           <section class="card"><div class="card__h"><h2>Kargo</h2></div><div class="card__b">
             ${o.cargo ? `<dl class="dl"><dt>Firma</dt><dd>${esc(o.cargo.carrier)}</dd><dt>Takip no</dt><dd class="num">${esc(o.cargo.no)}</dd><dt>Desi</dt><dd>${o.cargo.desi}</dd><dt>Etiket</dt><dd>${fDT(o.cargo.labelAt)}</dd>${o.cargo.shipAt ? `<dt>Kargoya verildi</dt><dd>${fDT(o.cargo.shipAt)}</dd>` : ''}${o.cargo.doneAt ? `<dt>Teslim</dt><dd>${fDT(o.cargo.doneAt)}</dd>` : ''}</dl>`
-              : `<p class="cell-sub">${o.status === 'cancel' ? 'İptal edilen sipariş için kargo oluşturulmadı.' : 'Kargo etiketi henüz oluşturulmadı. “Kargoya hazırla” ile etiketi oluşturun.'}</p>`}</div></section>
+              : `<p class="cell-sub">${o.status === 'cancel' ? 'İptal edilen sipariş için kargo oluşturulmadı.' : (o.manual && o.status === 'done') ? 'Dükkanda elden teslim edildi, kargo yok.' : 'Kargo etiketi henüz oluşturulmadı. “Kargoya hazırla” ile etiketi oluşturun.'}</p>`}</div></section>
           <section class="card"><div class="card__h"><h2>Ödeme</h2></div><div class="card__b">
-            <dl class="dl"><dt>Yöntem</dt><dd>${esc(o.pay)}</dd><dt>Kanal</dt><dd>${chTag(o.ch)}</dd>${o.ch !== 'web' ? `<dt>Mağaza</dt><dd>${esc(CH[o.ch].store)}</dd>` : ''}<dt>Cari</dt><dd>${k ? `<a class="link" href="#/cari/${k.id}">${esc(k.code)} · ${esc(k.title)}</a>` : 'İşlenmedi'}</dd></dl></div></section>
+            <dl class="dl"><dt>Yöntem</dt><dd>${esc(o.pay)}</dd><dt>Kanal</dt><dd>${chTag(o.ch)}</dd>${o.ch !== 'web' ? `<dt>Mağaza</dt><dd>${esc(CH[o.ch].store)}</dd>` : ''}<dt>Cari</dt><dd>${k ? `<a class="link" href="#/cari/${k.id}">${esc(k.code)} · ${esc(k.title)}</a>` : (o.manual ? 'Kayıtsız müşteri' : 'İşlenmedi')}</dd>${o.manual ? `<dt>Ödenen</dt><dd>${money(o.paid || 0)}</dd><dt>Kalan</dt><dd>${rem > 0.004 && o.status !== 'cancel' ? `<span style="color:var(--bad)">${money(rem)}</span>` : 'Ödendi'}</dd>` : ''}</dl>${o.manual && o.status !== 'cancel' && rem > 0.004 ? `<button class="btn btn--sm" id="a-pay" style="margin-top:14px">${ico('money')}Ödeme al</button>` : ''}</div></section>
         </div>
       </div>`,
     mount() {
@@ -1109,7 +1125,8 @@ function pageOrder(id) {
       on('#a-done', () => { deliverOrder(o.id); toast('Sipariş teslim edildi olarak işaretlendi'); render(); });
       on('#a-label', () => openModal('Kargo etiketi', labelHtml(o) + `<p class="cell-sub" style="margin-top:12px">Demo etiket. Gerçek kullanımda kargo firmasının etiketi buradan yazdırılır.</p><div class="form__actions" style="margin-top:12px"><button class="btn" data-close>Kapat</button></div>`));
       on('#a-cari', () => { postToCari(o); render(); });
-      on('#a-cancel', () => openModal('Siparişi iptal et', `<p>${esc(o.no)} numaralı sipariş iptal edilecek ve ${num(o.items.reduce((s, i) => s + i.qty, 0))} ürün stoğa geri alınacak.${o.ch !== 'web' ? ` İptal bilgisi ${CH[o.ch].name}’a da gönderilir.` : ''}</p>
+      on('#a-pay', () => payDialog(o));
+      on('#a-cancel', () => openModal('Siparişi iptal et', `<p>${esc(o.no)} numaralı sipariş iptal edilecek ve ${num(o.items.reduce((s, i) => s + i.qty, 0))} ürün stoğa geri alınacak.${o.ch !== 'web' && !o.manual ? ` İptal bilgisi ${CH[o.ch].name}’a da gönderilir.` : ''}</p>
         <div class="form__actions" style="margin-top:18px"><button class="btn btn--ghost" data-close>Vazgeç</button><button class="btn btn--copper" id="cf-cancel">Siparişi iptal et</button></div>`, b => {
         $('#cf-cancel', b).addEventListener('click', () => { cancelOrder(o.id); closeModal(); toast('Sipariş iptal edildi'); render(); });
       }));
@@ -1211,7 +1228,7 @@ function pageStock(query) {
   const units = ps.reduce((s, p) => s + p.stock, 0);
   const out = ps.filter(p => p.stock <= 0).length, low = ps.filter(p => stockState(p) === 'low').length;
   return {
-    html: ph('Stok', 'Stok web sitesi ve pazar yerleriyle birlikte güncellenir. Kritik seviyenin altındaki ürünleri buradan takip edin.') +
+    html: ph('Stok', 'Stok web sitesiyle birlikte güncellenir: manuel satış ve site siparişi stoğu düşürür. Yeni ürünü buradan ekleyin.', `<a class="btn" href="#/urun-ekle">${ico('plus')}Ürün ekle</a>`) +
       `<div class="grid g-kpi">
         ${kpi('Ürün çeşidi', 'box', num(ps.length), `${num(Object.keys(CATS).length)} kategori`)}
         ${kpi('Depodaki adet', 'orders', num(units), 'Tüm ürünlerin toplamı')}
@@ -1237,12 +1254,12 @@ function pageStock(query) {
         if (f.page > pages) f.page = pages;
         const rows = list.slice((f.page - 1) * size, f.page * size);
         $('#s-tbl').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl tbl--cards"><thead><tr><th>Ürün</th><th>Kategori</th><th class="r">Fiyat</th><th class="r">Stok</th><th class="r">30 gün satış</th><th>Durum</th><th class="r">İşlem</th></tr></thead><tbody>
-          ${rows.map(p => `<tr data-href="#/urun/${p.id}"><td class="c-full"><div class="cell-prod"><img src="${esc(p.img)}" alt="" width="44" height="44" loading="lazy"><div><a class="cell-main" style="text-decoration:none" href="#/urun/${p.id}">${esc(p.name)}</a><div class="cell-sub">${esc(p.sku)}</div></div></div></td>
+          ${rows.map(p => `<tr data-href="#/urun/${p.id}"><td class="c-full"><div class="cell-prod"><img src="${esc(imgSrc(p))}" alt="" width="44" height="44" loading="lazy"><div><a class="cell-main" style="text-decoration:none" href="#/urun/${p.id}">${esc(p.name)}</a><div class="cell-sub">${esc(p.sku)}</div></div></div></td>
             <td class="c-hide">${esc(CATS[p.cat])}</td>
             <td class="r" data-l="Fiyat"><span class="num">${money(p.price)}</span></td>
             <td class="r" data-l="Stok"><span class="cell-main num">${num(p.stock)}</span><div class="cell-sub">en az ${p.min}</div></td>
             <td class="r c-hide"><span class="num">${num(sold.get(p.id))}</span></td>
-            <td data-l="Durum">${stockTag(p)}</td>
+            <td data-l="Durum">${stockTag(p)}${p.hidden ? ' <span class="pill">Sitede yok</span>' : ''}</td>
             <td class="r"><button class="btn btn--ghost btn--sm" data-adj="${p.id}">Stok güncelle</button></td></tr>`).join('')}
           </tbody></table></div>${pager(list.length, f.page, size)}` : emptyBox('Ürün bulunamadı', 'Aramayı veya filtreleri değiştirin.');
       };
@@ -1273,7 +1290,7 @@ function pageStock(query) {
 
 function stockDialog(p, after) {
   openModal('Stok güncelle', `<form class="form" id="st-form" novalidate>
-    <div class="cell-prod"><img src="${esc(p.img)}" alt="" width="44" height="44"><div><div class="cell-main">${esc(p.name)}</div><div class="cell-sub">Şu an ${num(p.stock)} adet · en az ${p.min}</div></div></div>
+    <div class="cell-prod"><img src="${esc(imgSrc(p))}" alt="" width="44" height="44"><div><div class="cell-main">${esc(p.name)}</div><div class="cell-sub">Şu an ${num(p.stock)} adet · en az ${p.min}</div></div></div>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">İşlem</legend>
       <div class="radios"><label class="radio"><input type="radio" name="t" value="giris" checked><span>Depo girişi</span></label><label class="radio"><input type="radio" name="t" value="cikis"><span>Çıkış / fire</span></label><label class="radio"><input type="radio" name="t" value="sayim"><span>Sayım sonucu</span></label></div></fieldset>
     <div class="form-2">
@@ -1307,7 +1324,7 @@ function stockDialog(p, after) {
       const next = calc();
       const minV = Math.max(0, Math.floor(Number($('#st-min', body).value) || 0));
       const diff = next - p.stock;
-      p.stock = next; p.min = minV;
+      setStock(p, next); p.min = minV;
       const note = $('#st-n', body).value.trim() || { giris: 'Depo girişi', cikis: 'Çıkış / fire', sayim: 'Sayım düzeltmesi' }[type()];
       db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: type() === 'sayim' ? 'sayim' : type(), qty: type() === 'sayim' ? diff : n, at: Date.now(), note });
       save();
@@ -1328,7 +1345,7 @@ function pageProduct(id) {
   const s30 = sold30(p.id);
   const cover = s30 ? Math.floor(p.stock / (s30 / 30)) : null;
   return {
-    html: ph(esc(p.name), `${esc(p.sku)} · ${esc(CATS[p.cat])}`, `<button class="btn" id="p-adj">Stok güncelle</button>`, crumb('#/stok', 'Stok')) +
+    html: ph(esc(p.name), `${esc(p.sku)} · ${esc(CATS[p.cat])}`, `<a class="btn btn--ghost" href="#/urun-duzenle/${p.id}">Düzenle</a><button class="btn" id="p-adj">Stok güncelle</button>`, crumb('#/stok', 'Stok')) +
       `<div class="grid g-kpi">
         ${kpi('Stok', 'box', num(p.stock) + ' adet', stockTag(p) + ` kritik seviye ${p.min}`)}
         ${kpi('Satış fiyatı', 'money', money(p.price), 'Tüm kanallarda aynı')}
@@ -1338,11 +1355,21 @@ function pageProduct(id) {
       <div class="grid g-2 mt">
         <section class="card"><div class="card__h"><h2>Stok hareketleri</h2></div><div class="card__b">${moves.length ? `<div class="timeline">${moves.map(m => `<div class="tl"><div class="tl__meta">${fDT(m.at)}</div><div class="tl__txt"><strong>${m.type === 'giris' ? '+' : m.type === 'cikis' ? '−' : m.qty >= 0 ? '+' : '−'}${num(Math.abs(m.qty))}</strong> · ${esc(m.note)}</div></div>`).join('')}</div>` : '<p class="cell-sub">Henüz hareket yok.</p>'}</div></section>
         <div class="grid" style="align-content:start">
+          <section class="card"><div class="card__h"><h2>Web sitesi</h2>${p.hidden ? '<span class="pill">Yayında değil</span>' : '<span class="pill pill--ok">Yayında</span>'}</div><div class="card__b form">
+            <label class="switch"><span>Web sitesinde göster</span><input type="checkbox" id="p-web" ${p.hidden ? '' : 'checked'}></label>
+            <p class="cell-sub">${p.added ? 'Bu ürün panelden eklendi.' : 'Katalog ürünü.'} Fiyat, stok ve yayın değişiklikleri siteye anında yansır.</p>
+            <a class="link" href="${ROOT}#/urun/${esc(p.slug)}" target="_blank" rel="noopener">Sitede aç</a>
+            ${p.added ? `<button class="btn btn--danger btn--sm" id="p-del" type="button">Ürünü sil</button>` : ''}
+          </div></section>
           <section class="card"><div class="card__h"><h2>Kanallara göre satış</h2><small>Son 90 gün</small></div><div class="card__b">${hbars(CH_KEYS.map(c => ({ html: chTag(c), v: by[c] || 0, c: `var(--ch-${c})` })), v => num(v) + ' adet')}</div></section>
           <section class="card"><div class="card__h"><h2>Son siparişler</h2></div><div class="card__b--flush"><div class="list">${orders.map(o => `<a class="list__row" href="#/siparis/${o.id}"><div class="grow"><div class="cell-main">${esc(o.no)}</div><div class="cell-sub">${chTag(o.ch)} · ${fDate(o.at)}</div></div>${stTag(o.status)}</a>`).join('') || '<p class="card__b cell-sub">Bu ürün için sipariş yok.</p>'}</div></div></section>
         </div>
       </div>`,
-    mount() { $('#p-adj').addEventListener('click', () => stockDialog(p, () => render())); }
+    mount() {
+      $('#p-adj').addEventListener('click', () => stockDialog(p, () => render()));
+      $('#p-web').addEventListener('change', e => { p.hidden = !e.target.checked; save(); publishCatalog(); toast(p.hidden ? 'Ürün web sitesinden kaldırıldı' : 'Ürün web sitesinde yayında'); render(); });
+      const del = $('#p-del'); if (del) del.addEventListener('click', () => deleteProductDialog(p));
+    }
   };
 }
 
@@ -1761,7 +1788,7 @@ function pageReports() {
         <section class="card"><div class="card__h"><h2>Sipariş durumları</h2></div><div class="card__b">${hbars(Object.keys(ST).filter(k => stCount[k]).map(k => ({ html: stTag(k), v: stCount[k] })), v => num(v) + ' sipariş')}</div></section>
       </div>
       <section class="card mt"><div class="card__h"><h2>En çok satan 10 ürün</h2></div><div class="card__b--flush">${top.length ? `<div class="tbl-wrap"><table class="tbl tbl--cards"><thead><tr><th>Ürün</th><th>Kategori</th><th class="r">Adet</th><th class="r">Ciro</th></tr></thead><tbody>
-        ${top.map(([pid, r]) => { const x = P(pid); return `<tr data-href="#/urun/${pid}"><td class="c-full"><div class="cell-prod"><img src="${esc(x.img)}" alt="" width="44" height="44" loading="lazy"><div><a class="cell-main" style="text-decoration:none" href="#/urun/${pid}">${esc(x.name)}</a><div class="cell-sub">${esc(x.sku)}</div></div></div></td><td class="c-hide">${esc(CATS[x.cat])}</td><td class="r" data-l="Adet"><span class="num">${num(r.q)}</span></td><td class="r" data-l="Ciro"><span class="cell-main num">${money0(r.v)}</span></td></tr>`; }).join('')}
+        ${top.map(([pid, r]) => { const x = P(pid); return `<tr data-href="#/urun/${pid}"><td class="c-full"><div class="cell-prod"><img src="${esc(imgSrc(x))}" alt="" width="44" height="44" loading="lazy"><div><a class="cell-main" style="text-decoration:none" href="#/urun/${pid}">${esc(x.name)}</a><div class="cell-sub">${esc(x.sku)}</div></div></div></td><td class="c-hide">${esc(CATS[x.cat])}</td><td class="r" data-l="Adet"><span class="num">${num(r.q)}</span></td><td class="r" data-l="Ciro"><span class="cell-main num">${money0(r.v)}</span></td></tr>`; }).join('')}
         </tbody></table></div>` : emptyBox('Bu dönemde satış yok', 'Tarih aralığını genişletin.')}</div></section>`,
     mount() {
       mountRange(main, 'rp', () => { f.gran = null; render(); });
@@ -1790,8 +1817,8 @@ function pageIntegrations() {
   const m30 = Date.now() - 30 * DAY;
   return {
     html: ph('Pazar yerleri', 'Web sitesi, Trendyol, Hepsiburada ve Amazon siparişleri bu panele akar; stok ve fiyat buradan tüm kanallara gönderilir.', `<button class="btn" id="i-all">${ico('sync')}Tümünü eşitle</button>`) +
-      `<div class="note">${ico('info')}<span>Bu bir demo paneldir: gerçek mağaza hesaplarına bağlanmaz. “Eşitle” düğmesi örnek sipariş üretir; canlı kurulumda her pazar yerinin API anahtarı burada tanımlanır.</span></div>
-      <div class="grid g-2e mt">${CH_KEYS.map(c => {
+      `<div class="note">${ico('info')}<span>Web sitesi gerçek bağlantıdır: sitede verilen siparişler buraya düşer, panelde eklenen ürün ve stok siteye yansır. Trendyol, Hepsiburada ve Amazon demo bağlantıdır; “Eşitle” örnek sipariş üretir.</span></div>
+      <div class="grid g-2e mt">${MP_KEYS.map(c => {
         const it = db.intg[c];
         const os = db.orders.filter(o => o.ch === c);
         const today = os.filter(o => o.at >= t0).length, wait = os.filter(o => o.status === 'new').length;
@@ -1820,7 +1847,7 @@ function pageIntegrations() {
           render();
         }, 1100);
       };
-      $('#i-all').addEventListener('click', e => doSync(CH_KEYS.filter(c => db.intg[c].on), e.currentTarget));
+      $('#i-all').addEventListener('click', e => doSync(MP_KEYS.filter(c => db.intg[c].on), e.currentTarget));
       function onClick(e) {
         const s = e.target.closest('[data-sync]');
         if (s && !s.disabled) { doSync([s.dataset.sync], s); return; }
@@ -1841,7 +1868,7 @@ function pageIntegrations() {
 /* ---------- Ayarlar ---------- */
 function pageSettings() {
   const pref = (() => { try { return localStorage.getItem('kp_theme') || 'system'; } catch (e) { return 'system'; } })();
-  const car = store.get('kp_carrier', CARRIERS[0]);
+  const car = CARRIERS.includes(store.get('kp_carrier', '')) ? store.get('kp_carrier', '') : CARRIERS[0];
   return {
     html: ph('Ayarlar', 'Görünüm ve kargo tercihleri bu tarayıcıda saklanır.') +
       `<div class="grid g-2e">
@@ -1856,10 +1883,10 @@ function pageSettings() {
           <p class="cell-sub">Web sitesinde 1.500 ₺ ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde 89,90 ₺ kargo ücreti alınır.</p>
         </div></section>
         <section class="card"><div class="card__h"><h2>Demo verisi</h2></div><div class="card__b form">
-          <p>Paneldeki siparişler, müşteriler ve cari hareketler örnek veridir. Sıfırlarsanız yaptığınız tüm değişiklikler silinir ve veri baştan üretilir.</p>
+          <p>Paneldeki siparişler, müşteriler ve cari hareketler örnek veridir. Sıfırlarsanız eklediğiniz ürünler, manuel siparişler ve siteden gelen siparişler dahil tüm değişiklikler silinir; web sitesi de ilk haline döner.</p>
           <div id="reset-box"><button class="btn btn--danger" id="reset-1">Demo verisini sıfırla</button></div>
         </div></section>
-        <section class="card"><div class="card__h"><h2>Hesap</h2></div><div class="card__b"><dl class="dl"><dt>Firma</dt><dd>Kinetics Türkiye</dd><dt>Kullanıcı</dt><dd>Yönetici</dd><dt>Bağlı kanallar</dt><dd>${CH_KEYS.filter(c => db.intg[c].on).map(c => CH[c].name).join(', ') || 'Yok'}</dd></dl></div></section>
+        <section class="card"><div class="card__h"><h2>Hesap</h2></div><div class="card__b"><dl class="dl"><dt>Firma</dt><dd>Kinetics Türkiye</dd><dt>Kullanıcı</dt><dd>Yönetici</dd><dt>Bağlı kanallar</dt><dd>${MP_KEYS.filter(c => db.intg[c].on).map(c => CH[c].name).join(', ') || 'Yok'}</dd></dl></div></section>
       </div>`,
     mount() {
       main.querySelectorAll('input[name=th]').forEach(r => r.addEventListener('change', () => { setTheme(r.value); toast('Tema güncellendi'); }));
@@ -1870,8 +1897,9 @@ function pageSettings() {
         $('#reset-no').addEventListener('click', () => render());
         $('#reset-yes').addEventListener('click', () => {
           store.del('kp_db');
+          try { localStorage.removeItem('kn_site_orders'); } catch (e) { /* yok say */ }
           db = generate(SRC_PRODUCTS);
-          store.set('kp_db', db);
+          save(); publishCatalog();
           Object.values(F).forEach(x => { if (x.sel) x.sel.clear(); if ('page' in x) x.page = 1; });
           toast('Demo verisi sıfırlandı');
           location.hash = '#/';
@@ -1887,13 +1915,466 @@ function notFound(title, href, label) {
   return { html: ph(esc(title), 'Kayıt silinmiş veya bağlantı hatalı olabilir.') + `<div class="card">${emptyBox('Aradığınız kayıt yok', 'Listeye dönüp yeniden seçin.', `<a class="btn" href="${href}">${label}</a>`)}</div>`, mount() {} };
 }
 
+/* ================= Web sitesi entegrasyonu =================
+   Panel ve web sitesi aynı adreste (/panel) çalıştığı için tarayıcı depolamasını paylaşır:
+   - 'kn_catalog': panelden eklenen/değiştirilen ürünler ve stok adetleri (site okur)
+   - 'kn_site_orders': sitede verilen siparişler (panel okur) */
+let BASE = new Map();
+let pubT = 0;
+const NO_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e9e6e2"/><path d="M18 44l10-12 8 9 6-6 8 9z" fill="#c9c4bf"/><circle cx="24" cy="24" r="4" fill="#c9c4bf"/></svg>');
+function catalogDirty() { clearTimeout(pubT); pubT = setTimeout(publishCatalog, 120); }
+function setStock(p, n) { p.stock = Math.max(0, Math.round(n)); p.touched = true; catalogDirty(); }
+function toSiteProduct(p) {
+  const w = p.web || {};
+  const desc = [];
+  const paras = String(w.long || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  if (paras.length) desc.push({ t: 'Ürün Hakkında', p: paras, l: [] });
+  if (w.features && w.features.length) desc.push({ t: 'Öne Çıkan Özellikler', p: [], l: w.features });
+  const attrs = { Marka: 'Kinetics' };
+  if (w.colorName) attrs['Ana Renk'] = w.colorName;
+  return { id: p.id, slug: p.slug, name: p.name, cat: p.cat, price: p.price, reg: p.reg || p.price, img: (p.imgs && p.imgs.length) ? p.imgs : [p.img], short: w.short || '', desc, attrs, sku: p.sku, code: w.code || '', hex: w.hex || null, hidden: !!p.hidden, qty: p.stock };
+}
+function publishCatalog() {
+  clearTimeout(pubT);
+  if (!db) return true;
+  const o = { v: 1, at: Date.now(), added: [], edits: {}, qty: {} };
+  for (const p of db.products) {
+    if (p.added) { o.added.push(toSiteProduct(p)); continue; }
+    const b = BASE.get(p.id); if (!b) continue;
+    const e = {};
+    if (p.name !== b.name) e.name = p.name;
+    if (p.price !== b.price) e.price = p.price;
+    if (p.reg !== b.reg) e.reg = p.reg;
+    if (!!p.hidden !== b.hidden) e.hidden = !!p.hidden;
+    if (Object.keys(e).length) o.edits[p.id] = e;
+    if (p.touched) o.qty[p.id] = p.stock;
+  }
+  const empty = !o.added.length && !Object.keys(o.edits).length && !Object.keys(o.qty).length;
+  try {
+    if (empty) localStorage.removeItem('kn_catalog'); else localStorage.setItem('kn_catalog', JSON.stringify(o));
+    return true;
+  } catch (e) {
+    toast('Tarayıcı depolaması dolu: son değişiklik web sitesine aktarılamadı. Görselleri küçültün veya demo verisini sıfırlayın.');
+    return false;
+  }
+}
+function importSiteOrders() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('kn_site_orders') || '[]'); } catch (e) { return 0; }
+  if (!Array.isArray(list)) return 0;
+  const seen = new Set(db.siteSeen);
+  let n = 0, changed = false;
+  for (const so of list) {
+    if (!so || !so.no || seen.has(so.no)) continue;
+    seen.add(so.no); db.siteSeen.push(so.no); changed = true;
+    const items = (so.items || []).filter(i => P(i.id)).map(i => ({ pid: i.id, qty: Math.max(1, i.qty | 0), price: Number(i.price) || P(i.id).price }));
+    if (!items.length) continue;
+    const d10 = String(so.tel || '').replace(/\D/g, '').slice(-10);
+    let cust = d10.length === 10 ? db.customers.find(c => String(c.phone).replace(/\D/g, '').slice(-10) === d10) : null;
+    if (!cust) {
+      const nm = `${so.name || ''} ${so.surname || ''}`.trim() || 'Web müşterisi';
+      cust = { id: 'c' + db.seq.c++, kind: so.invoice ? 'kurumsal' : 'bireysel', name: nm, contact: nm, phone: so.tel || '—', email: '', city: so.city || '—', address: [so.addr, so.district, so.city].filter(Boolean).join(', '), source: 'web', taxNo: '', createdAt: so.at, notes: [] };
+      db.customers.push(cust);
+    }
+    const subtotal = round2(items.reduce((s, i) => s + i.qty * i.price, 0));
+    const o = { id: 'o' + db.seq.o++, no: so.no, ch: 'web', custId: cust.id, at: so.at, items, subtotal, shipping: round2(Math.max(0, (so.total || subtotal) - subtotal)), total: round2(so.total || subtotal), pay: { card: 'Kredi / banka kartı', eft: 'Havale/EFT', cod: 'Kapıda ödeme' }[so.pay] || 'Kredi / banka kartı', status: 'new', cargo: null, cari: null, log: [{ at: so.at, t: 'Web sitesinden sipariş alındı' }] };
+    db.orders.push(o);
+    for (const it of items) {
+      const p = P(it.pid); setStock(p, p.stock - it.qty);
+      db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: 'cikis', qty: it.qty, at: so.at, note: `Sipariş ${o.no} (Web sitesi)` });
+    }
+    n++;
+  }
+  if (n) { db.orders.sort((a, b) => b.at - a.at); db.intg.web.lastSync = Date.now(); db.syncs.unshift({ ch: 'web', at: Date.now(), n, ok: true }); db.syncs = db.syncs.slice(0, 30); }
+  if (changed) save();
+  return n;
+}
+function softRefresh() { if (/^(siparis-ekle|urun-ekle|urun-duzenle)/.test(CUR_PATH)) return; render(); }
+window.addEventListener('storage', e => { if (e.key === 'kn_site_orders' && db) { const n = importSiteOrders(); if (n) { toast(`${n} yeni web siparişi alındı`); softRefresh(); } } });
+window.addEventListener('focus', () => { if (!db) return; const n = importSiteOrders(); if (n) { toast(`${n} yeni web siparişi alındı`); softRefresh(); } });
+
+/* ================= Manuel sipariş (WhatsApp, dükkan) ================= */
+const PAY_METHODS = [['nakit', 'Nakit'], ['pos', 'Kredi kartı (POS)'], ['eft', 'Havale / EFT'], ['veresiye', 'Daha sonra öde']];
+const payLabel = k => (PAY_METHODS.find(m => m[0] === k) || [0, k])[1];
+const canCancel = o => ['new', 'prep'].includes(o.status) || (o.manual && o.status === 'done');
+function walkinCustomer() {
+  let c = C('c-walkin');
+  if (!c) { c = { id: 'c-walkin', kind: 'bireysel', name: 'Dükkan müşterisi (kayıtsız)', contact: '', phone: '—', email: '', city: '—', address: '—', source: 'shop', taxNo: '', createdAt: Date.now(), notes: [] }; db.customers.push(c); }
+  return c;
+}
+function recordPayment(o, amount, label) {
+  o.paid = round2((o.paid || 0) + amount);
+  logOrder(o, `Ödeme alındı: ${money(amount)} (${label})`);
+  if (o.cari) db.moves.unshift({ id: 'm' + db.seq.m++, cariId: o.cari, type: 'tahsilat', amount, at: Date.now(), desc: `${label} tahsilatı, sipariş ${o.no}`, doc: o.no });
+  save();
+}
+function createManualOrder(d) {
+  const now = Date.now();
+  const cust = d.custId === 'c-walkin' ? walkinCustomer() : C(d.custId);
+  const items = d.items.map(i => ({ pid: i.pid, qty: i.qty, price: round2(i.price) }));
+  const subtotal = round2(items.reduce((s, i) => s + i.qty * i.price, 0));
+  const discount = round2(Math.min(d.discount || 0, subtotal));
+  const shipping = round2(d.shipFee || 0);
+  const total = round2(subtotal - discount + shipping);
+  db.seq.man = (db.seq.man || 0) + 1;
+  const no = (d.ch === 'wa' ? 'WA-' : 'DK-') + String(db.seq.man).padStart(5, '0');
+  const o = { id: 'o' + db.seq.o++, no, ch: d.ch, manual: true, custId: cust.id, at: now, items, subtotal, discount, shipping, total, pay: payLabel(d.method), paid: 0, note: d.note || '', status: d.deliver === 'hand' ? 'done' : 'new', cargo: null, cari: null, log: [{ at: now, t: `Manuel sipariş oluşturuldu (${CH[d.ch].name})` }] };
+  if (d.deliver === 'hand') o.log.push({ at: now, t: 'Elden teslim edildi' });
+  db.orders.unshift(o);
+  for (const it of items) {
+    const p = P(it.pid); setStock(p, p.stock - it.qty);
+    db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: 'cikis', qty: it.qty, at: now, note: `Manuel sipariş ${no} (${CH[d.ch].name})` });
+  }
+  if (d.addr && cust.id !== 'c-walkin' && d.addr !== cust.address) cust.address = d.addr;
+  if (cust.id !== 'c-walkin') {
+    const k = createCariForCustomer(cust);
+    o.cari = k.id;
+    db.moves.unshift({ id: 'm' + db.seq.m++, cariId: k.id, type: 'satis', amount: total, at: now, desc: `${CH[d.ch].name} siparişi ${no}`, doc: no });
+    logOrder(o, `Cari hesaba işlendi (${k.code})`);
+  }
+  if (d.paid > 0) recordPayment(o, round2(d.paid), payLabel(d.method));
+  save();
+  return o;
+}
+function payDialog(o) {
+  const rem = round2(o.total - (o.paid || 0));
+  openModal('Ödeme al', `<form class="form" id="pay-form" novalidate>
+    <p>${esc(o.no)} için kalan tutar: <strong>${money(rem)}</strong></p>
+    <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Ödeme yöntemi</legend>
+      <div class="radios">${PAY_METHODS.slice(0, 3).map((m, i) => `<label class="radio"><input type="radio" name="pm" value="${m[0]}" ${i === 0 ? 'checked' : ''}><span>${m[1]}</span></label>`).join('')}</div></fieldset>
+    <div class="field"><label for="pay-a">Tutar (₺) *</label><input class="input" id="pay-a" type="number" inputmode="decimal" step="0.01" min="0.01" value="${rem}"><span class="err" id="pay-a-err" hidden></span></div>
+    <div class="form__actions"><button type="button" class="btn btn--ghost" data-close>Vazgeç</button><button class="btn" type="submit">Ödemeyi kaydet</button></div></form>`, body => {
+    $('#pay-form', body).addEventListener('submit', e => {
+      e.preventDefault();
+      const a = round2(Number($('#pay-a', body).value));
+      if (!(a > 0) || a > rem + 0.004) { const er = $('#pay-a-err', body); er.hidden = false; er.textContent = `Tutar 0’dan büyük ve kalan ${money(rem)} tutarını geçmeyecek biçimde olmalı.`; $('#pay-a', body).setAttribute('aria-invalid', 'true'); $('#pay-a', body).focus(); return; }
+      recordPayment(o, a, payLabel(body.querySelector('input[name=pm]:checked').value));
+      closeModal(); toast(`${money(a)} ödeme kaydedildi`); render();
+    });
+  });
+}
+
+let MO = null;
+function pageManualOrder() {
+  MO = { ch: 'shop', mode: 'reg', cust: null, lines: [], method: 'nakit', paid: null, discount: 0, shipFee: 0, deliver: 'hand', addr: '', note: '' };
+  const radio = (name, items, cur) => `<div class="radios">${items.map(([v, t]) => `<label class="radio"><input type="radio" name="${name}" value="${v}" ${v === cur ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  return {
+    html: ph('Manuel sipariş', 'WhatsApp’tan gelen veya dükkandan alınan satışı girin. Stok otomatik düşer, ödeme ve cari hesap kaydedilir.', '', crumb('#/siparisler', 'Siparişler')) +
+      `<form id="mo-form" class="grid g-2" novalidate>
+        <div class="grid" style="align-content:start;min-width:0">
+          <div id="mo-err"></div>
+          <section class="card"><div class="card__h"><h2>Satış kaynağı</h2></div><div class="card__b"><fieldset class="field" style="border:0;padding:0;margin:0"><legend class="sr-only">Satış kaynağı</legend>${radio('mo-ch', [['shop', 'Dükkan'], ['wa', 'WhatsApp']], 'shop')}</fieldset></div></section>
+          <section class="card"><div class="card__h"><h2>Müşteri</h2></div><div class="card__b form">
+            <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="sr-only">Müşteri türü</legend>${radio('mo-mode', [['reg', 'Kayıtlı müşteri'], ['new', 'Yeni müşteri'], ['walk', 'Kayıtsız']], 'reg')}</fieldset>
+            <div id="mo-pane-reg"><div class="field"><label for="mo-cq">Müşteri ara</label><input class="input" id="mo-cq" type="search" autocomplete="off" placeholder="Ad, telefon veya şehir yazın"></div><div id="mo-cres" class="mo-res"></div><div id="mo-csel"></div></div>
+            <div id="mo-pane-new" hidden><div class="form-2">
+              <div class="field"><label for="mo-n-name">Ad soyad / salon adı *</label><input class="input" id="mo-n-name" maxlength="80" autocomplete="off"><span class="err" id="mo-n-name-err" hidden></span></div>
+              <div class="field"><label for="mo-n-phone">Telefon *</label><input class="input" id="mo-n-phone" type="tel" inputmode="tel" placeholder="0532 123 45 67"><span class="err" id="mo-n-phone-err" hidden></span></div>
+              <div class="field"><label for="mo-n-city">Şehir</label><select class="select" id="mo-n-city">${CITY_NAMES.map(x => `<option${x === 'İstanbul' ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+            </div></div>
+            <p id="mo-pane-walk" class="cell-sub" hidden>Müşteri kaydı açılmaz. Yalnızca dükkanda elden teslim edilen ve tamamı ödenen satışlar için kullanılır.</p>
+          </div></section>
+          <section class="card"><div class="card__h"><h2>Ürünler</h2><small id="mo-count"></small></div><div class="card__b">
+            <div class="field"><label for="mo-pq">Ürün ara</label><input class="input" id="mo-pq" type="search" autocomplete="off" placeholder="Ürün adı, renk kodu veya SKU"></div>
+            <div id="mo-pres" class="mo-res"></div>
+            <div id="mo-lines" class="mo-lines"></div>
+          </div></section>
+          <section class="card"><div class="card__h"><h2>Teslimat</h2></div><div class="card__b form">
+            <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="sr-only">Teslimat</legend>${radio('mo-del', [['hand', 'Elden teslim edildi'], ['ship', 'Kargoyla gönderilecek']], 'hand')}</fieldset>
+            <div class="field" id="mo-addr-f" hidden><label for="mo-addr">Teslimat adresi *</label><textarea class="input" id="mo-addr" maxlength="240" placeholder="Mahalle, sokak, bina, daire, ilçe / il"></textarea><span class="err" id="mo-addr-err" hidden></span></div>
+            <div class="field"><label for="mo-note">Not (isteğe bağlı)</label><input class="input" id="mo-note" maxlength="160" placeholder="Örn. WhatsApp’tan sipariş, kapıda ödeme istemedi"></div>
+          </div></section>
+        </div>
+        <div class="grid" style="align-content:start;min-width:0"><section class="card mo-sum"><div class="card__h"><h2>Özet ve ödeme</h2></div><div class="card__b form">
+          <div class="totals" style="padding:0;border:0"><div><span>Ara toplam</span><span class="num" id="mo-sub">${money(0)}</span></div></div>
+          <div class="form-2">
+            <div class="field"><label for="mo-disc">İndirim (₺)</label><input class="input" id="mo-disc" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+            <div class="field"><label for="mo-ship">Kargo ücreti (₺)</label><input class="input" id="mo-ship" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+          </div>
+          <div class="totals" style="padding:0;border:0"><div class="big"><span>Toplam</span><span class="num" id="mo-tot">${money(0)}</span></div></div>
+          <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Ödeme yöntemi</legend>${radio('mo-pay', PAY_METHODS, 'nakit')}</fieldset>
+          <div class="field"><label for="mo-paid">Alınan ödeme (₺)</label><input class="input" id="mo-paid" type="number" inputmode="decimal" min="0" step="0.01"><span class="cell-sub" id="mo-rem"></span><span class="err" id="mo-paid-err" hidden></span></div>
+          <button class="btn" type="submit" id="mo-submit">Siparişi kaydet</button>
+        </div></section></div>
+      </form>`,
+    mount() {
+      const f = $('#mo-form');
+      const sub = () => round2(MO.lines.reduce((s, l) => s + l.qty * l.price, 0));
+      const tot = () => round2(Math.max(0, sub() - Math.min(MO.discount, sub())) + MO.shipFee);
+      const drawSum = () => {
+        $('#mo-sub').textContent = money(sub()); $('#mo-tot').textContent = money(tot());
+        const pd = $('#mo-paid');
+        if (MO.method === 'veresiye') { pd.value = '0'; pd.disabled = true; MO.paid = 0; }
+        else { pd.disabled = false; if (MO.paid == null) pd.value = tot() ? String(tot()) : ''; }
+        const paid = MO.method === 'veresiye' ? 0 : (MO.paid == null ? tot() : MO.paid);
+        const rem = round2(tot() - paid);
+        $('#mo-rem').textContent = !tot() ? '' : rem > 0.004 ? `Kalan ${money(rem)} cari hesaba borç yazılır.` : rem < -0.004 ? '' : 'Tamamı ödendi.';
+        $('#mo-count').textContent = MO.lines.length ? `${num(MO.lines.reduce((s, l) => s + l.qty, 0))} ürün` : '';
+      };
+      const drawLines = () => {
+        $('#mo-lines').innerHTML = MO.lines.length ? MO.lines.map(l => { const p = P(l.pid); return `<div class="mo-line" data-l="${p.id}">
+          <img src="${esc(imgSrc(p))}" alt="" width="44" height="44">
+          <div class="mo-line__n"><div class="cell-main">${esc(p.name)}</div><div class="cell-sub">${esc(p.sku)} · stokta ${num(p.stock)} adet</div></div>
+          <button type="button" class="icon-btn" data-lrm="${p.id}" aria-label="${esc(p.name)} satırını kaldır"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <label class="mo-line__f">Adet<input class="input" type="number" inputmode="numeric" min="1" max="${p.stock}" step="1" value="${l.qty}" data-mq="${p.id}" aria-label="${esc(p.name)} adedi"></label>
+          <label class="mo-line__f">Birim fiyat (₺)<input class="input" type="number" inputmode="decimal" min="0" step="0.01" value="${l.price}" data-mp="${p.id}" aria-label="${esc(p.name)} birim fiyatı"></label>
+          <div class="mo-line__t"><span class="cell-sub">Satır toplamı</span><strong class="num" data-lt="${p.id}">${money(l.qty * l.price)}</strong></div></div>`; }).join('')
+          : '<p class="cell-sub" style="margin-top:12px">Henüz ürün eklenmedi. Yukarıdan arayıp ekleyin.</p>';
+        drawSum();
+      };
+      const drawProd = () => {
+        const q = norm($('#mo-pq').value);
+        const box = $('#mo-pres');
+        if (q.length < 2) { box.innerHTML = ''; return; }
+        const rs = db.products.filter(p => norm(p.name + ' ' + p.sku).includes(q)).slice(0, 8);
+        box.innerHTML = rs.length ? rs.map(p => `<button type="button" class="mo-res__row" data-padd="${p.id}" ${p.stock > 0 ? '' : 'disabled'}><img src="${esc(imgSrc(p))}" alt="" width="36" height="36"><span class="mo-res__t"><span class="cell-main">${esc(p.name)}</span><span class="cell-sub">${esc(p.sku)} · ${money(p.price)}</span></span><span class="pill pill--${p.stock > 0 ? (stockState(p) === 'ok' ? 'ok' : 'warn') : 'bad'}">${p.stock > 0 ? num(p.stock) + ' adet' : 'Tükendi'}</span></button>`).join('') : '<p class="cell-sub">Eşleşen ürün yok.</p>';
+      };
+      const drawCust = () => {
+        const q = norm($('#mo-cq').value);
+        const box = $('#mo-cres');
+        if (q.length < 2) { box.innerHTML = ''; return; }
+        const rs = db.customers.filter(c => c.id !== 'c-walkin' && norm(c.name + ' ' + c.phone + ' ' + c.city).includes(q)).slice(0, 6);
+        box.innerHTML = rs.length ? rs.map(c => `<button type="button" class="mo-res__row" data-csel="${c.id}"><span class="mo-res__t"><span class="cell-main">${esc(c.name)}</span><span class="cell-sub">${esc(c.phone)} · ${esc(c.city)}</span></span></button>`).join('') : '<p class="cell-sub">Eşleşen müşteri yok. “Yeni müşteri” seçeneğini kullanın.</p>';
+      };
+      const drawSel = () => {
+        $('#mo-csel').innerHTML = MO.cust ? `<div class="mo-chosen"><div><div class="cell-main">${esc(C(MO.cust).name)}</div><div class="cell-sub">${esc(C(MO.cust).phone)} · ${esc(C(MO.cust).city)}</div></div><button type="button" class="link" data-cclear>Değiştir</button></div>` : '';
+      };
+      const setMode = m => {
+        MO.mode = m;
+        $('#mo-pane-reg').hidden = m !== 'reg'; $('#mo-pane-new').hidden = m !== 'new'; $('#mo-pane-walk').hidden = m !== 'walk';
+      };
+      const setDeliver = d => {
+        MO.deliver = d; $('#mo-addr-f').hidden = d !== 'ship';
+        if (d === 'ship' && !$('#mo-addr').value && MO.mode === 'reg' && MO.cust) $('#mo-addr').value = C(MO.cust).address || '';
+      };
+      f.addEventListener('change', e => {
+        const t = e.target;
+        if (t.name === 'mo-ch') { MO.ch = t.value; if (t.value === 'wa' && MO.deliver === 'hand' && !MO.lines.length) { f.querySelector('input[name=mo-del][value=ship]').checked = true; setDeliver('ship'); } }
+        else if (t.name === 'mo-mode') setMode(t.value);
+        else if (t.name === 'mo-del') setDeliver(t.value);
+        else if (t.name === 'mo-pay') { MO.method = t.value; MO.paid = null; drawSum(); }
+      });
+      f.addEventListener('input', e => {
+        const t = e.target;
+        if (t.id === 'mo-cq') drawCust();
+        else if (t.id === 'mo-pq') drawProd();
+        else if (t.id === 'mo-disc') { MO.discount = Math.max(0, Number(t.value) || 0); drawSum(); }
+        else if (t.id === 'mo-ship') { MO.shipFee = Math.max(0, Number(t.value) || 0); drawSum(); }
+        else if (t.id === 'mo-paid') { MO.paid = t.value === '' ? 0 : Math.max(0, Number(t.value) || 0); drawSum(); }
+        else if (t.dataset.mq) { const l = MO.lines.find(x => x.pid === +t.dataset.mq); l.qty = Math.max(0, Math.floor(Number(t.value) || 0)); const c = $(`[data-lt="${l.pid}"]`); c.textContent = money(l.qty * l.price); MO.paid = null; drawSum(); }
+        else if (t.dataset.mp) { const l = MO.lines.find(x => x.pid === +t.dataset.mp); l.price = Math.max(0, Number(t.value) || 0); const c = $(`[data-lt="${l.pid}"]`); c.textContent = money(l.qty * l.price); MO.paid = null; drawSum(); }
+      });
+      f.addEventListener('click', e => {
+        const t = e.target;
+        const pa = t.closest('[data-padd]');
+        if (pa) {
+          const p = P(Number(pa.dataset.padd)); const ex = MO.lines.find(l => l.pid === p.id);
+          if (ex) { if (ex.qty < p.stock) ex.qty++; else toast(`Stokta ${num(p.stock)} adet var`); } else MO.lines.push({ pid: p.id, qty: 1, price: p.price });
+          MO.paid = null; $('#mo-pq').value = ''; $('#mo-pres').innerHTML = ''; drawLines(); return;
+        }
+        const rm = t.closest('[data-lrm]');
+        if (rm) { MO.lines = MO.lines.filter(l => l.pid !== +rm.dataset.lrm); MO.paid = null; drawLines(); return; }
+        const cs = t.closest('[data-csel]');
+        if (cs) { MO.cust = cs.dataset.csel; $('#mo-cq').value = ''; $('#mo-cres').innerHTML = ''; drawSel(); if (MO.deliver === 'ship') $('#mo-addr').value = C(MO.cust).address || ''; return; }
+        if (t.closest('[data-cclear]')) { MO.cust = null; drawSel(); $('#mo-cq').focus(); }
+      });
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const errs = [];
+        const need = (ok, id, msg) => { if (!ok) errs.push([id, msg]); };
+        const lines = MO.lines.filter(l => l.qty > 0);
+        need(lines.length > 0, 'mo-pq', 'En az bir ürün ekleyin.');
+        lines.forEach(l => { const p = P(l.pid); need(l.qty <= p.stock, 'mo-pq', `${p.name}: stokta ${num(p.stock)} adet var, ${num(l.qty)} adet girilemez.`); need(l.price >= 0, 'mo-pq', `${p.name}: birim fiyat geçersiz.`); });
+        let custId = null;
+        if (MO.mode === 'reg') { need(!!MO.cust, 'mo-cq', 'Müşteri seçin veya “Yeni müşteri” / “Kayıtsız” seçeneğini kullanın.'); custId = MO.cust; }
+        if (MO.mode === 'new') {
+          need($('#mo-n-name').value.trim().length >= 3, 'mo-n-name', 'En az 3 karakterlik bir ad girin.');
+          need(rePhone($('#mo-n-phone').value.trim()), 'mo-n-phone', 'Telefonu 05XX XXX XX XX biçiminde girin.');
+        }
+        const total = tot();
+        const paid = MO.method === 'veresiye' ? 0 : (MO.paid == null ? total : MO.paid);
+        need(paid <= total + 0.004, 'mo-paid', `Alınan ödeme toplamdan (${money(total)}) fazla olamaz.`);
+        if (MO.mode === 'walk') {
+          need(MO.deliver === 'hand', 'mo-del', 'Kayıtsız müşteriye kargo gönderilemez; müşteriyi seçin veya ekleyin.');
+          need(total - paid <= 0.004, 'mo-paid', 'Kayıtsız müşteri için ödeme tam alınmalı; veresiye için müşteri kaydı gerekir.');
+        }
+        if (MO.deliver === 'ship') need($('#mo-addr').value.trim().length >= 10, 'mo-addr', 'Kargo için açık adresi en az 10 karakter olarak yazın.');
+        const box = $('#mo-err');
+        if (errs.length) {
+          box.innerHTML = `<div class="err-summary" role="alert" tabindex="-1"><h2>${errs.length} noktayı düzeltin</h2><ul>${errs.map(([id, m]) => `<li><a href="#" data-goto="${id}">${esc(m)}</a></li>`).join('')}</ul></div>`;
+          $$('[data-goto]', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); const el = document.getElementById(a.dataset.goto) || f.querySelector(`[name=${a.dataset.goto}]`); if (el) el.focus(); }));
+          $('.err-summary', box).focus(); window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        box.innerHTML = '';
+        if (MO.mode === 'new') {
+          const nm = $('#mo-n-name').value.trim();
+          const nc = { id: 'c' + db.seq.c++, kind: 'bireysel', name: nm, contact: nm, phone: $('#mo-n-phone').value.trim(), email: '', city: $('#mo-n-city').value, address: $('#mo-addr').value.trim() || $('#mo-n-city').value, source: MO.ch, taxNo: '', createdAt: Date.now(), notes: [] };
+          db.customers.push(nc); custId = nc.id;
+        }
+        if (MO.mode === 'walk') custId = 'c-walkin';
+        const o = createManualOrder({ ch: MO.ch, custId, items: lines.map(l => ({ pid: l.pid, qty: l.qty, price: l.price })), discount: MO.discount, shipFee: MO.shipFee, method: MO.method, paid, deliver: MO.deliver, addr: MO.deliver === 'ship' ? $('#mo-addr').value.trim() : '', note: $('#mo-note').value.trim() });
+        toast(`${o.no} kaydedildi, stok düşüldü`);
+        location.hash = '#/siparis/' + o.id;
+      });
+      drawLines(); drawSel(); setMode('reg'); setDeliver('hand');
+    }
+  };
+}
+
+/* ================= Ürün ekleme ve düzenleme ================= */
+const POLISH_CATS = new Set(['kalici-oje', 'gunluk-oje', 'biobased']);
+function compressImage(file) {
+  return new Promise((res, rej) => {
+    if (!/^image\//.test(file.type)) { rej(new Error('Yalnızca görsel dosyası seçin.')); return; }
+    if (file.size > 12 * 1024 * 1024) { rej(new Error('Görsel 12 MB’tan büyük olamaz.')); return; }
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('Görsel okunamadı.'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => rej(new Error('Görsel açılamadı.'));
+      im.onload = () => {
+        const sc = Math.min(1, 800 / Math.max(im.width, im.height));
+        const w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+        res(c.toDataURL('image/jpeg', .74));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function slugify(s) { return norm(s).replace(/#/g, '').replace(/ +/g, '-').slice(0, 60) || 'urun'; }
+
+let PF = null;
+function pageProductForm(idStr) {
+  const edit = idStr != null ? P(Number(idStr)) : null;
+  if (idStr != null && !edit) return notFound('Ürün bulunamadı', '#/stok', 'Stoğa dön');
+  const locked = !!edit && !edit.added;
+  const w = (edit && edit.web) || {};
+  PF = { imgs: edit && edit.added ? [...(edit.imgs || [])] : [] };
+  const v = (x, d = '') => esc(x == null || x === '' ? d : x);
+  return {
+    html: ph(edit ? 'Ürünü düzenle' : 'Yeni ürün', edit ? esc(edit.name) : 'Eklenen ürün kaydedilince web sitesinde de görünür. Stok bu panelden yönetilir.', '', crumb(edit ? '#/urun/' + edit.id : '#/stok', edit ? 'Ürün' : 'Stok')) +
+      `<form id="pf-form" novalidate class="grid g-2">
+        <div class="grid" style="align-content:start;min-width:0">
+          <div id="pf-err"></div>
+          ${locked ? `<div class="note">${ico('info')}<span>Bu ürün Kinetics kataloğundan geldi. Ad, fiyat, kritik stok seviyesi ve web yayın durumunu değiştirebilirsiniz; kategori ve görseller sabittir.</span></div>` : ''}
+          <section class="card"><div class="card__h"><h2>Ürün bilgileri</h2></div><div class="card__b form">
+            <div class="field"><label for="pf-name">Ürün adı *</label><input class="input" id="pf-name" maxlength="120" value="${v(edit && edit.name)}" autocomplete="off"><span class="err" id="pf-name-err" hidden></span></div>
+            <div class="form-2">
+              <div class="field"><label for="pf-cat">Kategori *</label><select class="select" id="pf-cat" ${locked ? 'disabled' : ''}><option value="">Seçin</option>${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${edit && edit.cat === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><span class="err" id="pf-cat-err" hidden></span></div>
+              <div class="field"><label for="pf-sku">Stok kodu (SKU)</label><input class="input" id="pf-sku" maxlength="30" value="${v(edit && edit.sku)}" placeholder="Boş bırakılırsa otomatik" ${locked ? 'disabled' : ''}><span class="err" id="pf-sku-err" hidden></span></div>
+            </div>
+            <div class="field"><label for="pf-short">Kısa açıklama *</label><textarea class="input" id="pf-short" maxlength="240" ${locked ? 'disabled' : ''} placeholder="Ürün sayfasının üstünde görünen 1-2 cümle">${v(w.short)}</textarea><span class="err" id="pf-short-err" hidden></span></div>
+            <div class="field"><label for="pf-long">Ayrıntılı açıklama</label><textarea class="input" id="pf-long" maxlength="2000" ${locked ? 'disabled' : ''} placeholder="Ürün hakkında paragraflar. Boş satırla paragraf ayırın.">${v(w.long)}</textarea></div>
+            <div class="field"><label for="pf-feat">Öne çıkan özellikler</label><textarea class="input" id="pf-feat" maxlength="1200" ${locked ? 'disabled' : ''} placeholder="Her satıra bir özellik yazın">${esc((w.features || []).join('\n'))}</textarea></div>
+            <div id="pf-color" ${edit && POLISH_CATS.has(edit.cat) ? '' : 'hidden'}><div class="form-2">
+              <div class="field"><label for="pf-colname">Ana renk</label><input class="input" id="pf-colname" maxlength="30" value="${v(w.colorName)}" placeholder="Örn. Kırmızı" ${locked ? 'disabled' : ''}></div>
+              <div class="field"><label for="pf-code">Renk numarası</label><input class="input" id="pf-code" maxlength="6" inputmode="numeric" value="${v(w.code)}" placeholder="Örn. 688" ${locked ? 'disabled' : ''}></div>
+              <div class="field"><label for="pf-hex">Renk örneği</label><input class="input" id="pf-hex" type="color" value="${v(w.hex, '#a2552a')}" ${locked ? 'disabled' : ''} style="padding:4px"></div>
+            </div></div>
+          </div></section>
+          <section class="card"><div class="card__h"><h2>Görseller</h2><small>${locked ? 'Katalog görseli' : 'En fazla 3, ilki ana görsel'}</small></div><div class="card__b">
+            ${locked ? `<img src="${esc(imgSrc(edit))}" alt="" width="120" height="120" style="width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px">` : `<div class="field"><label for="pf-img">Görsel seçin *</label><input class="input" id="pf-img" type="file" accept="image/*" multiple style="height:auto;padding:8px"><span class="cell-sub">Görseller tarayıcıda 800 piksele küçültülür. Beyaz zeminli, ürünü tam gösteren fotoğraflar en iyi sonucu verir.</span><span class="err" id="pf-img-err" hidden></span></div><div id="pf-imgs" class="pf-imgs"></div>`}
+          </div></section>
+        </div>
+        <div class="grid" style="align-content:start;min-width:0"><section class="card"><div class="card__h"><h2>Fiyat ve stok</h2></div><div class="card__b form">
+          <div class="field"><label for="pf-price">Satış fiyatı (₺) *</label><input class="input" id="pf-price" type="number" inputmode="decimal" min="0.01" step="0.01" value="${v(edit && edit.price)}"><span class="err" id="pf-price-err" hidden></span></div>
+          <div class="field"><label for="pf-reg">İndirim öncesi fiyat (₺)</label><input class="input" id="pf-reg" type="number" inputmode="decimal" min="0.01" step="0.01" value="${edit && edit.reg > edit.price ? v(edit.reg) : ''}" placeholder="İndirim yoksa boş bırakın"><span class="err" id="pf-reg-err" hidden></span></div>
+          ${edit ? `<div class="field"><span class="lbl">Stok</span><span class="cell-main">${num(edit.stock)} adet</span><span class="cell-sub">Stoğu ürün sayfasındaki “Stok güncelle” ile değiştirin.</span></div>` : `<div class="field"><label for="pf-stock">Başlangıç stoğu (adet) *</label><input class="input" id="pf-stock" type="number" inputmode="numeric" min="0" step="1" value="0"><span class="err" id="pf-stock-err" hidden></span></div>`}
+          <div class="field"><label for="pf-min">Kritik stok seviyesi</label><input class="input" id="pf-min" type="number" inputmode="numeric" min="0" step="1" value="${edit ? edit.min : 5}"></div>
+          <label class="switch"><span>Web sitesinde yayınla</span><input type="checkbox" id="pf-pub" ${!edit || !edit.hidden ? 'checked' : ''}></label>
+          <button class="btn" type="submit" id="pf-submit">${edit ? 'Değişiklikleri kaydet' : 'Ürünü ekle'}</button>
+        </div></section></div>
+      </form>`,
+    mount() {
+      const f = $('#pf-form');
+      const drawImgs = () => {
+        const box = $('#pf-imgs'); if (!box) return;
+        box.innerHTML = PF.imgs.map((s, i) => `<div class="pf-img"><img src="${esc(s)}" alt="Görsel ${i + 1}" width="96" height="96"><button type="button" class="icon-btn" data-irm="${i}" aria-label="${i + 1}. görseli kaldır"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${i === 0 ? '<span class="pill pill--ok">Ana görsel</span>' : ''}</div>`).join('');
+      };
+      drawImgs();
+      $('#pf-cat').addEventListener('change', e => { $('#pf-color').hidden = !POLISH_CATS.has(e.target.value); });
+      const fi = $('#pf-img');
+      if (fi) fi.addEventListener('change', async () => {
+        const er = $('#pf-img-err'); er.hidden = true;
+        const files = [...fi.files];
+        for (const file of files) {
+          if (PF.imgs.length >= 3) { er.hidden = false; er.textContent = 'En fazla 3 görsel eklenebilir.'; break; }
+          try { PF.imgs.push(await compressImage(file)); } catch (e) { er.hidden = false; er.textContent = e.message; }
+        }
+        fi.value = ''; drawImgs();
+      });
+      f.addEventListener('click', e => { const r = e.target.closest('[data-irm]'); if (r) { PF.imgs.splice(Number(r.dataset.irm), 1); drawImgs(); } });
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const val = id => ($('#' + id) || { value: '' }).value.trim();
+        const rules = [
+          ['pf-name', x => x.length >= 3, 'Ürün adını en az 3 karakter olarak yazın.'],
+          ['pf-price', x => Number(x) > 0, 'Satış fiyatı 0’dan büyük olmalı.'],
+          ['pf-reg', x => !x || Number(x) >= Number(val('pf-price')), 'İndirim öncesi fiyat satış fiyatından küçük olamaz.']
+        ];
+        if (!locked) {
+          rules.push(['pf-cat', x => !!x, 'Kategori seçin.'], ['pf-short', x => x.length >= 10, 'Kısa açıklamayı en az 10 karakter yazın.']);
+          const sku = val('pf-sku');
+          rules.push(['pf-sku', x => !x || !db.products.some(p => p.sku.toLowerCase() === x.toLowerCase() && (!edit || p.id !== edit.id)), 'Bu stok kodu başka bir üründe kullanılıyor.']);
+        }
+        if (!edit) rules.push(['pf-stock', x => /^\d+$/.test(x), 'Başlangıç stoğunu tam sayı olarak girin (0 olabilir).']);
+        const ok = validateFields(f, rules);
+        if (!ok) return;
+        if (!locked && !PF.imgs.length) { const er = $('#pf-img-err'); er.hidden = false; er.textContent = 'En az bir görsel ekleyin.'; $('#pf-img').focus(); return; }
+        const price = round2(Number(val('pf-price')));
+        const reg = val('pf-reg') ? round2(Number(val('pf-reg'))) : price;
+        const min = Math.max(0, Math.floor(Number(val('pf-min')) || 0));
+        const hidden = !$('#pf-pub').checked;
+        const code = val('pf-code');
+        const webData = () => ({ short: val('pf-short'), long: val('pf-long'), features: val('pf-feat').split('\n').map(s => s.trim()).filter(Boolean), colorName: val('pf-colname'), code, hex: code ? val('pf-hex') : '' });
+        if (edit) {
+          edit.name = val('pf-name'); edit.price = price; edit.reg = reg; edit.min = min; edit.hidden = hidden;
+          if (edit.added) {
+            edit.sku = val('pf-sku') || edit.sku; edit.cat = $('#pf-cat').value; edit.web = webData();
+            edit.imgs = [...PF.imgs]; edit.img = PF.imgs[0];
+          }
+          save(); if (!publishCatalog()) return;
+          toast('Ürün güncellendi' + (hidden ? ', web sitesinde gizli' : ', web sitesinde de güncellendi'));
+          location.hash = '#/urun/' + edit.id; return;
+        }
+        const id = Math.max(...db.products.map(p => p.id), 9000000) + 1;
+        const stock = Math.floor(Number(val('pf-stock')));
+        const p = { id, slug: slugify(val('pf-name')) + '-' + id, sku: val('pf-sku') || 'KN-' + id, name: val('pf-name'), cat: $('#pf-cat').value, price, reg, img: PF.imgs[0], imgs: [...PF.imgs], hidden, stock, min, added: true, touched: true, web: webData() };
+        db.products.push(p);
+        if (stock > 0) db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: id, type: 'giris', qty: stock, at: Date.now(), note: 'İlk stok girişi (yeni ürün)' });
+        save();
+        if (!publishCatalog()) { db.products.pop(); save(); return; }
+        toast(hidden ? 'Ürün eklendi, web sitesinde gizli' : 'Ürün eklendi ve web sitesinde yayında');
+        location.hash = '#/urun/' + id;
+      });
+    }
+  };
+}
+function deleteProductDialog(p) {
+  const used = db.orders.filter(o => o.items.some(i => i.pid === p.id)).length;
+  if (used) { openModal('Ürün silinemez', `<p>Bu ürün ${num(used)} siparişte yer alıyor. Geçmiş kayıtlar bozulmasın diye silinemez. Bunun yerine “Web sitesinde yayınla” seçeneğini kapatarak siteden kaldırabilirsiniz.</p><div class="form__actions" style="margin-top:16px"><button class="btn" data-close>Tamam</button></div>`); return; }
+  openModal('Ürünü sil', `<p><strong>${esc(p.name)}</strong> hem panelden hem web sitesinden kalıcı olarak silinecek.</p><div class="form__actions" style="margin-top:18px"><button class="btn btn--ghost" data-close>Vazgeç</button><button class="btn btn--copper" id="cf-del">Ürünü sil</button></div>`, b => {
+    $('#cf-del', b).addEventListener('click', () => {
+      db.products = db.products.filter(x => x.id !== p.id); db.stockMoves = db.stockMoves.filter(m => m.pid !== p.id);
+      save(); publishCatalog(); closeModal(); toast('Ürün silindi'); location.hash = '#/stok';
+    });
+  });
+}
+
 /* ================= Yönlendirici ================= */
 const ROUTES = [
   [/^$/, () => pageDashboard(), ''],
   [/^siparisler$/, (m, q) => pageOrders(q), 'siparisler'],
+  [/^siparis-ekle$/, () => pageManualOrder(), 'siparis-ekle'],
   [/^siparis\/([\w-]+)$/, m => pageOrder(m[1]), 'siparisler'],
   [/^kargo$/, () => pageCargo(), 'kargo'],
   [/^stok$/, (m, q) => pageStock(q), 'stok'],
+  [/^urun-ekle$/, () => pageProductForm(null), 'urun-ekle'],
+  [/^urun-duzenle\/(\d+)$/, m => pageProductForm(m[1]), 'stok'],
   [/^urun\/(\d+)$/, m => pageProduct(m[1]), 'stok'],
   [/^musteriler$/, () => pageCustomers(), 'musteriler'],
   [/^musteri\/([\w-]+)$/, m => pageCustomer(m[1]), 'musteriler'],
@@ -1947,22 +2428,35 @@ window.addEventListener('hashchange', () => { consumedQuery = ''; render(); });
 
 /* ================= Başlat ================= */
 let SRC_PRODUCTS = [];
+/* Kayıtlı veriyi yükledikten sonra: eklenen ürünlerin görselleri 'kn_catalog'dan geri alınır, kargo firmaları yeni listeye uydurulur */
+function restoreAdded() {
+  let cat = null;
+  try { cat = JSON.parse(localStorage.getItem('kn_catalog') || 'null'); } catch (e) { cat = null; }
+  const by = new Map(((cat && cat.added) || []).map(a => [a.id, a]));
+  for (const p of db.products) if (p.added) { const a = by.get(p.id); p.imgs = a ? a.img : []; p.img = p.imgs[0] || ''; }
+}
+function normalizeDb() {
+  db.siteSeen = db.siteSeen || []; db.seq.man = db.seq.man || 0;
+  for (const o of db.orders) if (o.cargo && !CARRIERS.includes(o.cargo.carrier)) o.cargo.carrier = 'Aras Kargo';
+}
 async function boot() {
   main.innerHTML = '<div class="card">' + emptyBox('Panel yükleniyor', 'Siparişler ve stok hazırlanıyor.') + '</div>';
   try {
-    const res = await fetch('products.json');
+    const res = await fetch(ROOT + 'data.json');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    CATS = data.cats;
-    SRC_PRODUCTS = data.products;
+    CATS = Object.fromEntries(data.cats.map(c => [c.slug, c.name]));
+    SRC_PRODUCTS = data.products.map(p => ({ id: p.id, slug: p.slug, name: p.name.replace(/–/g, '-'), cat: p.cat, price: p.price, reg: p.reg, img: p.img[0], sku: p.sku, hidden: !!p.hidden, inStock: !!p.stock }));
+    BASE = new Map(SRC_PRODUCTS.map(p => [p.id, { name: p.name, price: p.price, reg: p.reg, hidden: p.hidden }]));
   } catch (e) {
     main.innerHTML = `<div class="card">${emptyBox('Ürün verisi yüklenemedi', 'Bağlantınızı kontrol edip sayfayı yenileyin.', '<button class="btn" onclick="location.reload()">Sayfayı yenile</button>')}</div>`;
     return;
   }
   const saved = store.get('kp_db', null);
-  if (saved && saved.v === 3 && Array.isArray(saved.orders)) { db = saved; shiftDates(db); }
+  if (saved && saved.v === 4 && Array.isArray(saved.orders)) { db = saved; shiftDates(db); restoreAdded(); normalizeDb(); }
   else db = generate(SRC_PRODUCTS);
-  save();
+  importSiteOrders();
+  save(); publishCatalog();
   setCollapsed(root.classList.contains('nav-collapsed'));
   applyTheme();
   render();

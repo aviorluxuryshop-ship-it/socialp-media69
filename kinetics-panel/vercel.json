@@ -1,7 +1,9 @@
 {
-  "headers": [
-    { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
-    { "source": "/img/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-    { "source": "/(panel\\.js|panel\\.css|products\\.json|index\\.html)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] }
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "destination": "https://kinetics-turkiye.vercel.app/panel/",
+      "permanent": false
+    }
   ]
 }

@@ -51,8 +51,9 @@ const pct = p => Math.round((1 - p.price / p.reg) * 100);
 const shadeName = p => (p.name.match(/[–-]\s*([^–#]+?)\s*,?\s*#\d{3}/) || [])[1] || p.name;
 const lineOf = p => p.cat === 'kalici-oje' ? 'Shield kalıcı oje' : p.cat === 'gunluk-oje' ? (p.camp ? 'SolarGel set' : 'SolarGel günlük oje') : C.get(p.cat)?.name || '';
 const visibleIn = slug => D.products.filter(p => p.cat === slug && !p.hidden);
+const imgUrl = s => /^(data:|https?:|blob:)/.test(s) ? s : 'img/' + s;
 const img = (src, alt, cls = '', eager = false, w = 600) =>
-  `<img src="img/${src}" alt="${esc(alt)}" width="${w}" height="${w}" ${cls ? `class="${cls}"` : ''} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  `<img src="${imgUrl(src)}" alt="${esc(alt)}" width="${w}" height="${w}" ${cls ? `class="${cls}"` : ''} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 
 function priceHTML(p, cls = 'card__price') {
   return isSale(p)
@@ -87,12 +88,13 @@ const Cart = {
   add(id, qty = 1) {
     const p = P.get(+id); if (!p || !p.stock) return;
     const it = this.items.find(i => i.id === p.id);
+    if (p.qty != null && (it ? it.qty : 0) + qty > p.qty) { toast(`Bu üründen stokta yalnızca ${p.qty} adet var.`); return; }
     if (it) it.qty = Math.min(99, it.qty + qty); else this.items.push({ id: p.id, qty });
     this.save();
     const b = $('#cart-btn'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
     showAddbar(p, qty);
   },
-  set(id, qty) { const it = this.items.find(i => i.id === +id); if (!it) return; it.qty = Math.max(1, Math.min(99, qty)); this.save(); },
+  set(id, qty) { const it = this.items.find(i => i.id === +id); if (!it) return; const p = P.get(+id); const cap = p && p.qty != null ? Math.max(1, p.qty) : 99; if (p && p.qty != null && qty > cap) toast(`Bu üründen stokta yalnızca ${p.qty} adet var.`); it.qty = Math.max(1, Math.min(99, cap, qty)); this.save(); },
   remove(id) { this.items = this.items.filter(i => i.id !== +id); this.save(); },
   clear() { this.items = []; this.save(); },
   lines() { return this.items.map(i => ({ ...i, p: P.get(i.id) })).filter(l => l.p); },
@@ -128,7 +130,7 @@ let returnTo = store.get('k_return', '');
 let addbarTimer = null;
 function showAddbar(p, qty) {
   const bar = $('#addbar');
-  $('#addbar-img').src = 'img/' + p.img[0];
+  $('#addbar-img').src = imgUrl(p.img[0]);
   $('#addbar-title').textContent = qty > 1 ? `${qty} adet sepete eklendi` : 'Ürün sepete eklendi';
   $('#addbar-name').textContent = p.name;
   bar.hidden = false;
@@ -279,7 +281,7 @@ function mountExplorer(root, col) {
     root.style.setProperty('--accent', p.hex);
     $$('.chip-swatch', root).forEach((b, i) => b.setAttribute('aria-pressed', i === st.i));
     $$('.formula button', root).forEach(b => b.setAttribute('aria-pressed', b.dataset.f === st.f));
-    const src = 'img/' + (p.img[1] || p.img[0]);
+    const src = imgUrl(p.img[1] || p.img[0]);
     if (first || reduceMotion) { im.src = src; im.alt = `${shadeName(p)} manikür görünümü`; return; }
     im.classList.add('out');
     const pre = new Image(); pre.src = src;
@@ -572,7 +574,7 @@ function mountProduct(slug) {
   const p = S.get(slug); if (!p) return;
   const main = $('.gallery__main img');
   $$('[data-g]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.g; main.src = 'img/' + p.img[i];
+    const i = +b.dataset.g; main.src = imgUrl(p.img[i]);
     main.classList.toggle('cover', POLISH.has(p.cat) && i > 0);
     $$('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b));
   }));
@@ -812,6 +814,7 @@ function mountCheckout() {
     const no = 'KNT-' + String(Date.now()).slice(-6);
     const order = { no, total: Cart.subtotal() + Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), pay: pay(), n: Cart.count() };
     store.set('k_last_order', order);
+    siteOrderLog({ no, at: Date.now(), name: $('#c-name').value.trim(), surname: $('#c-surname').value.trim(), tel: $('#c-tel').value.trim(), city: $('#c-city').value, district: $('#c-district').value.trim(), addr: $('#c-addr').value.trim(), invoice: $('#c-invoice').checked, pay: pay(), items: Cart.lines().map(l => ({ id: l.id, qty: l.qty, price: l.p.price })), subtotal: Cart.subtotal(), shipping: Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), total: order.total });
     setTimeout(() => { Cart.clear(); location.hash = '#/siparis/' + no; }, 700);
   });
 }
@@ -891,11 +894,48 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const s = e.target.closest('[data-set]'); if (s) Cart.set(s.dataset.set, +s.value || 1); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#addbar').hidden) $('#addbar-close').click(); });
 
-async function init() {
-  const res = await fetch('data.json?v=6');
-  D = await res.json();
+/* Yönetim panelinden eklenen/değiştirilen ürünler ve stok (aynı adreste, /panel): localStorage 'kn_catalog' */
+function applyCatalog(data) {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem('kn_catalog') || 'null'); } catch (e) { o = null; }
+  if (!o || o.v !== 1) return;
+  const have = new Set(data.products.map(p => p.id));
+  (o.added || []).forEach(a => {
+    if (have.has(a.id)) return;
+    data.products.push({ slug: 'urun-' + a.id, short: '', desc: [], attrs: {}, sku: '', code: '', hex: null, hidden: false, reg: a.price, ...a, stock: (a.qty || 0) > 0 });
+  });
+  const by = new Map(data.products.map(p => [p.id, p]));
+  Object.entries(o.edits || {}).forEach(([id, e]) => { const p = by.get(+id); if (p) Object.assign(p, e); });
+  Object.entries(o.qty || {}).forEach(([id, q]) => { const p = by.get(+id); if (p) { p.qty = q; p.stock = q > 0; } });
+}
+/* Web siparişleri panel için kaydedilir: 'kn_site_orders' */
+function siteOrderLog(o) {
+  try {
+    const l = JSON.parse(localStorage.getItem('kn_site_orders') || '[]');
+    l.push(o);
+    localStorage.setItem('kn_site_orders', JSON.stringify(l.slice(-200)));
+  } catch (e) { /* depolama kapalıysa sipariş yine tamamlanır */ }
+}
+
+let RAW = '';
+function loadData() {
+  D = JSON.parse(RAW);
+  applyCatalog(D);
+  P.clear(); S.clear(); C.clear();
   D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
   D.cats.forEach(c => C.set(c.slug, c));
+}
+/* Panelde ürün ya da stok değişince açık site sekmesi de güncellenir (ödeme ve sepet sayfaları hariç, yazılan bilgi kaybolmasın) */
+window.addEventListener('storage', e => {
+  if (e.key !== 'kn_catalog' || !RAW) return;
+  loadData(); buildIndex(); Cart.render();
+  if (!/^#\/(odeme|siparis)/.test(location.hash)) renderRoute(false);
+});
+
+async function init() {
+  const res = await fetch('data.json?v=6');
+  RAW = await res.text();
+  loadData();
   buildIndex(); setupNav(); setupSearch();
   $('#cart-btn').addEventListener('click', () => { location.hash = '#/sepet'; });
   $('#addbar-close').addEventListener('click', () => { clearTimeout(addbarTimer); $('#addbar').classList.remove('show'); $('#addbar').hidden = true; });
