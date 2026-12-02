@@ -292,7 +292,11 @@ mark { background: none; color: inherit; font-weight: 700; }
 .samecolor__text p { max-width: 46ch; color: #e4e0dc; }
 
 /* ---------- listing ---------- */
-.crumbs { font-size: var(--fs-xs); color: var(--stone); padding-block: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
+.crumbs { font-size: var(--fs-xs); color: var(--stone); padding-block: 16px; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.crumbs__path { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.back-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px 0 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em; transition: border-color .2s, background .2s; touch-action: manipulation; }
+.back-btn:hover { border-color: var(--ink); background: var(--fog); }
+.back-btn .ico { width: 16px; height: 16px; }
 .crumbs a:hover { color: var(--ink); text-decoration: underline; }
 .crumbs span[aria-hidden] { opacity: .5; }
 .page-head { padding: 8px 0 32px; display: grid; grid-template-columns: 1fr auto; gap: 16px 32px; align-items: end; border-bottom: 1px solid var(--line); }

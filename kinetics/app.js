@@ -296,7 +296,23 @@ function mountExplorer(root, col) {
 }
 
 /* ---------------- sayfalar ---------------- */
-const crumbs = (...items) => `<nav class="crumbs wrap" aria-label="Sayfa yolu"><a href="#/">Ana sayfa</a>${items.map(([h, t]) => `<span aria-hidden="true">/</span>${h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`}`).join('')}</nav>`;
+/* Geri dön: site içinde gelinen sayfaya döner; sayfa doğrudan açıldıysa bir üst sayfaya gider */
+const NAVSTACK = [];
+function trackNav() {
+  const h = location.hash || '#/';
+  if (NAVSTACK.length > 1 && NAVSTACK[NAVSTACK.length - 2] === h) NAVSTACK.pop();
+  else if (NAVSTACK[NAVSTACK.length - 1] !== h) NAVSTACK.push(h);
+}
+function goBack(fallback) {
+  if (NAVSTACK.length > 1) history.back();
+  else location.hash = fallback || '#/';
+}
+const backBtn = href => `<button type="button" class="back-btn" data-back="${href}">${I.chev}Geri dön</button>`;
+function crumbBar(withBack, items) {
+  const parent = [...items].reverse().find(([h]) => h);
+  return `<div class="crumbs wrap">${withBack ? backBtn(parent ? parent[0] : '#/') : ''}<nav class="crumbs__path" aria-label="Sayfa yolu"><a href="#/">Ana sayfa</a>${items.map(([h, t]) => `<span aria-hidden="true">/</span>${h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`}`).join('')}</nav></div>`;
+}
+const crumbs = (...items) => crumbBar(true, items);
 
 function pageHome() {
   const sets = D.products.filter(p => p.camp === 'yeni-yil');
@@ -566,7 +582,7 @@ let COLF = 'all';
 function pageCollection(slug) {
   const c = D.cols.find(x => x.slug === slug); if (!c) return pageNotFound();
   COLF = 'all';
-  return `<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
+  return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
   ${explorerHTML(c, 'col-explorer')}
   <section class="section"><div class="wrap"><div class="section__head"><h2 class="section__title">Koleksiyondaki tüm ürünler</h2>
   <div class="toolbar__filters" role="group" aria-label="Formül"><button class="pill" data-cf="all" aria-pressed="true">Tümü</button><button class="pill" data-cf="kalici-oje" aria-pressed="false">Shield kalıcı</button><button class="pill" data-cf="gunluk-oje" aria-pressed="false">SolarGel günlük</button></div></div>
@@ -671,9 +687,9 @@ function pageSearch(q) {
 /* sepet sayfası */
 function pageCart() {
   const lines = Cart.lines();
-  if (!lines.length) return `${crumbs([null, 'Sepet'])}<div class="wrap"><div class="empty" style="padding-block:96px 120px"><h2>Sepetin boş</h2><p>Kalıcı oje renklerinden ya da yeni yıl setlerinden başlayabilirsin.</p><a class="btn" href="#/kampanyalar">Kampanyalara bak</a></div></div>`;
+  if (!lines.length) return `${crumbBar(true, [[null, 'Sepet']])}<div class="wrap"><div class="empty" style="padding-block:96px 120px"><h2>Sepetin boş</h2><p>Kalıcı oje renklerinden ya da yeni yıl setlerinden başlayabilirsin.</p><a class="btn" href="#/kampanyalar">Kampanyalara bak</a></div></div>`;
   const back = returnTo && returnTo.startsWith('#/urun/') ? S.get(returnTo.slice(7)) : null;
-  return `${crumbs([null, 'Sepet'])}<div class="wrap"><button class="back-link" id="cart-back">${I.chev} ${back ? `${esc(back.name)} sayfasına geri dön` : 'Alışverişe geri dön'}</button><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
+  return `${crumbBar(false, [[null, 'Sepet']])}<div class="wrap"><button class="back-link" id="cart-back">${I.chev} ${back ? `${esc(back.name)} sayfasına geri dön` : 'Alışverişe geri dön'}</button><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
   <div class="wrap cart-page" style="padding-top:32px">
     <div class="cart-rows">${lines.map(l => `<div class="cart-row">${img(l.p.img[0], l.p.name)}
       <div class="cart-row__info"><a class="cart-row__name" href="#/urun/${l.p.slug}">${esc(l.p.name)}</a><span class="line__meta">${esc(lineOf(l.p))}</span>
@@ -795,7 +811,7 @@ function pageOrder(no) {
     <a class="btn" href="#/">Alışverişe devam et</a></div>`;
 }
 function pageNotFound() {
-  return `<div class="wrap empty" style="padding-block:120px"><h2>Sayfa bulunamadı</h2><p>Aradığın sayfa taşınmış olabilir. Arama kutusunu kullanabilir ya da ana sayfaya dönebilirsin.</p><a class="btn" href="#/">Ana sayfaya dön</a></div>`;
+  return `${crumbs([null, 'Sayfa bulunamadı'])}<div class="wrap empty" style="padding-block:96px 120px"><h2>Sayfa bulunamadı</h2><p>Aradığın sayfa taşınmış olabilir. Arama kutusunu kullanabilir ya da ana sayfaya dönebilirsin.</p><a class="btn" href="#/">Ana sayfaya dön</a></div>`;
 }
 
 /* ---------------- yönlendirici ---------------- */
@@ -806,6 +822,7 @@ function renderRoute(scroll = true) {
   const [path, anchor] = raw.split('#');
   const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
   const main = $('#main');
+  trackNav();
   let html, mount = () => {}, title = 'Kinetics Türkiye — Profesyonel Tırnak Bakımı';
   switch (seg[0]) {
     case undefined: html = pageHome(); mount = mountHome; break;
@@ -852,6 +869,7 @@ window.addEventListener('scroll', () => $('#header').classList.toggle('is-scroll
 
 /* ---------------- başlat ---------------- */
 document.addEventListener('click', e => {
+  const bk = e.target.closest('[data-back]'); if (bk) { goBack(bk.dataset.back); return; }
   const add = e.target.closest('[data-add]'); if (add && !add.disabled) { Cart.add(add.dataset.add); flashAdded(add); return; }
   const rm = e.target.closest('[data-rm]'); if (rm) { Cart.remove(rm.dataset.rm); return; }
   const inc = e.target.closest('[data-inc]'); if (inc) { const it = Cart.items.find(i => i.id === +inc.dataset.inc); Cart.set(inc.dataset.inc, it.qty + 1); return; }
