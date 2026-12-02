@@ -219,11 +219,10 @@ function setupSearch() {
 
 /* ---------------- menü ---------------- */
 function setupNav() {
-  const feature = P.get(D.cols[0].shades[0].shield);
   const mega = `<div class="mega" id="mega"><div class="wrap mega__grid">${D.cats.map(c => {
     const p = visibleIn(c.slug)[0];
     return `<a class="mega__cat" href="#/kategori/${c.slug}">${img(p.img[0], '')}<span><strong>${esc(c.name)}</strong><span>${visibleIn(c.slug).length} ürün</span></span></a>`;
-  }).join('')}<a class="mega__all" href="#/urunler">Tüm ürünleri gör</a><a class="mega__feature" href="#/koleksiyon/slow">${img(feature.img[1], '')}<p>Slow koleksiyonu</p></a></div></div>`;
+  }).join('')}<a class="mega__all" href="#/urunler">Tüm ürünleri gör</a></div></div>`;
   const links = [['#/kategori/kalici-oje', 'Kalıcı Oje'], ['#/kategori/gunluk-oje', 'Günlük Oje'], ['#/kategori/el-ve-ayak-bakimi', 'El & Ayak'], ['#/koleksiyonlar', 'Koleksiyonlar'], ['#/egitimler', 'Eğitimler']];
   $('#nav-list').innerHTML = `<li class="nav__item"><button aria-expanded="false" aria-controls="mega" id="mega-btn">Tüm ürünler</button>${mega}</li>` +
     links.map(([h, t]) => `<li class="nav__item"><a href="${h}">${t}</a></li>`).join('') +
@@ -315,24 +314,24 @@ function crumbBar(withBack, items) {
 const crumbs = (...items) => crumbBar(true, items);
 
 function pageHome() {
-  const sets = D.products.filter(p => p.camp === 'yeni-yil');
-  const set = sets[0];
   const slow = D.cols.find(c => c.slug === 'slow');
+  const bot = D.cols.find(c => c.slug === 'botanica');
+  const botHex = bot.shades.map(s => P.get(s.shield).hex);
   const slowHex = slow.shades.map(s => P.get(s.shield).hex);
   const total = D.products.filter(p => !p.hidden).length;
 
   return `
-  <section class="hero" aria-roledescription="carousel" aria-label="Kampanyalar" data-tone="dark">
+  <section class="hero" aria-roledescription="carousel" aria-label="Kampanyalar ve koleksiyonlar" data-tone="light">
     <div class="hero__track">
-      <article class="slide" aria-roledescription="slide" aria-label="1 / 3" data-tone="dark">
+      <article class="slide slide--botanica slide--bleed" aria-roledescription="slide" aria-label="1 / 3" data-tone="light">
         <div class="slide__text">
-          <p class="slide__kicker">Yeni yıl koleksiyonu</p>
-          <h1 class="slide__title">Üç ton,<br>tek kutu.</h1>
-          <p class="slide__lead">Altın simli Goldy, ışıltılı Iron Red ve koyu Verdict Green. SolarGel günlük oje seti.</p>
-          <p class="slide__price price">${money(set.price)} <s>${money(set.reg)}</s></p>
-          <div><a class="btn" href="#/kampanyalar">Setleri incele</a></div>
+          <p class="slide__kicker">${esc(bot.season)} koleksiyonu</p>
+          <h1 class="slide__title slide__title--tracked" lang="en">Botanica</h1>
+          <p class="slide__lead">${esc(bot.desc)}</p>
+          <div class="swatch-row" aria-hidden="true">${botHex.map(h => `<span style="background:${h}"></span>`).join('')}</div>
+          <div><a class="btn btn--light" href="#/koleksiyon/botanica">Koleksiyonu keşfet</a></div>
         </div>
-        <div class="slide__media" style="background:#fbf8ee">${img('m/yeni-yil.webp', 'SolarGel yeni yıl seti: Goldy, Iron Red ve Verdict Green', '', true, 900)}</div>
+        <div class="slide__media" style="background:#011616"><picture><source media="(max-width: 760px)" srcset="img/m/kv-botanica.webp"><img src="img/m/banner-botanica.webp" alt="Kırmızı elbiseli model tropik yapraklar arasında Kinetics oje tutuyor" width="1600" height="567" fetchpriority="high" decoding="async"></picture></div>
       </article>
       <article class="slide slide--dark" aria-roledescription="slide" aria-label="2 / 3" data-tone="light">
         <div class="slide__text">
@@ -344,14 +343,14 @@ function pageHome() {
         </div>
         <div class="slide__media" style="background:#fff">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
       </article>
-      <article class="slide slide--botanica" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
+      <article class="slide slide--dark" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
         <div class="slide__text">
           <p class="slide__kicker">Fırsat ürünleri</p>
           <h2 class="slide__title">Seçili Shield<br>renklerinde %20</h2>
           <p class="slide__lead">750 ₺ yerine 600 ₺. Stoklarla sınırlı.</p>
           <div><a class="btn btn--light" href="#/kampanyalar">Fırsatları gör</a></div>
         </div>
-        <div class="slide__media" style="background:#0a1d17">${img('m/hero-botanica.webp', 'Kırmızı elbiseli model Kinetics oje tutuyor', '', false, 1600)}</div>
+        <div class="slide__media" style="background:linear-gradient(90deg,#c7cbd2,#d1d7dd)">${img('m/hero-holiday.webp', 'Kinetics Shield kalıcı oje şişeleri', '', false, 1200)}</div>
       </article>
     </div>
     <div class="hero__ui">
@@ -369,6 +368,11 @@ function pageHome() {
   </section>
 
   ${explorerHTML(slow, 'home-explorer')}
+
+  <section class="samecolor" aria-label="Origin koleksiyon filmi">
+    <video muted loop playsinline autoplay preload="metadata" poster="video/origin.webp" aria-hidden="true"><source src="video/origin.mp4" type="video/mp4"></video>
+    <div class="samecolor__text"><h2>Same Color</h2><p>Shield kalıcı oje ile SolarGel günlük oje aynı tonu, aynı numarayla taşır. Rengini bir kez seç, iki formülde kullan.</p></div>
+  </section>
 
   <section class="section section--fog">
     <div class="wrap promos">
@@ -399,11 +403,6 @@ function pageHome() {
       <div class="section__head"><div><h2 class="section__title">Koleksiyonlar</h2><p class="section__sub">Her sezon sekiz yeni ton; her ton hem kalıcı hem günlük ojede.</p></div><a class="link" href="#/koleksiyonlar">Tüm koleksiyonlar</a></div>
       <div class="cols">${D.cols.map(colCard).join('')}</div>
     </div>
-  </section>
-
-  <section class="samecolor" aria-label="Origin koleksiyon filmi">
-    <video muted loop playsinline autoplay preload="metadata" poster="video/origin.webp" aria-hidden="true"><source src="video/origin.mp4" type="video/mp4"></video>
-    <div class="samecolor__text"><h2>Same Color</h2><p>Shield kalıcı oje ile SolarGel günlük oje aynı tonu, aynı numarayla taşır. Rengini bir kez seç, iki formülde kullan.</p></div>
   </section>`;
 }
 
@@ -422,6 +421,20 @@ function mountHome() {
   hero.addEventListener('animationend', e => { if (e.animationName === 'dotfill') go(i + 1); });
   dots.forEach((d, k) => d.addEventListener('click', () => go(k)));
   pb.addEventListener('click', () => setPaused(!paused));
+  // elle kaydırma: parmak ya da fare ile sola/sağa sürükle; ok tuşları da çalışır
+  const track = $('.hero__track', hero);
+  let sx = 0, sy = 0, sid = null, moved = false;
+  track.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; sx = e.clientX; sy = e.clientY; sid = e.pointerId; moved = false; });
+  const end = e => {
+    if (sid !== e.pointerId) return; sid = null;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { moved = true; go(i + (dx < 0 ? 1 : -1)); }
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', () => { sid = null; });
+  track.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  track.addEventListener('dragstart', e => e.preventDefault());
+  hero.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { go(i + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { go(i - 1); e.preventDefault(); } });
   void hero.offsetWidth; // ilk slayt da sırayla belirsin
   go(0); setPaused(paused);
   // ton gezgini
@@ -569,11 +582,13 @@ function mountProduct(slug) {
 }
 
 /* koleksiyonlar */
-const COL_HERO = { slow: 'm/hero-slow.webp', sensory: 'm/col-sensory.webp' };
-const colImage = c => COL_HERO[c.slug] || P.get(c.shades[0].shield).img[1];
-const colCard = c => `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img">${img(colImage(c), `${c.name} koleksiyonundan manikür`, '', false, 900)}</div>
+const COL_COVER = { slow: ['m/col-slow.webp', '#aba9a3'], botanica: ['m/hero-botanica.webp', '#161e19'], sensory: ['m/col-sensory.webp', '#fff'] };
+const COL_HERO = { slow: 'm/hero-slow.webp', botanica: 'm/kv-botanica.webp', sensory: 'm/col-sensory.webp' };
+const COL_HERO_BG = { botanica: '#011616' };
+const colCover = c => COL_COVER[c.slug] || [P.get(c.shades[0].shield).img[1], '#fff'];
+const colCard = c => { const cv = colCover(c); return `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img" style="background:${cv[1]}">${img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900)}</div>
   <div class="col-card__text"><span class="col-card__season">${esc(c.season)}</span><span class="col-card__name" lang="en">${esc(c.name)}</span>
-  <div class="swatch-row" aria-hidden="true">${c.shades.map(s => `<span style="background:${P.get(s.shield).hex}"></span>`).join('')}</div></div></a>`;
+  <span class="col-card__meta">${c.shades.length} ton, kalıcı ve günlük ojede</span><span class="link">Renkleri gör</span></div></a>`; };
 function pageCollections() {
   return `${crumbs([null, 'Koleksiyonlar'])}<div class="wrap"><header class="page-head"><div><h1>Koleksiyonlar</h1><p>Kinetics her sezon sekiz yeni ton çıkarır. Her ton hem Shield kalıcı ojede hem SolarGel günlük ojede aynı numarayla bulunur.</p></div></header>
   <div class="cols" style="padding-block:40px 96px">${D.cols.map(colCard).join('')}</div></div>`;
@@ -582,7 +597,7 @@ let COLF = 'all';
 function pageCollection(slug) {
   const c = D.cols.find(x => x.slug === slug); if (!c) return pageNotFound();
   COLF = 'all';
-  return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
+  return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img" style="background:${COL_HERO_BG[c.slug] || '#fff'}">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
   ${explorerHTML(c, 'col-explorer')}
   <section class="section"><div class="wrap"><div class="section__head"><h2 class="section__title">Koleksiyondaki tüm ürünler</h2>
   <div class="toolbar__filters" role="group" aria-label="Formül"><button class="pill" data-cf="all" aria-pressed="true">Tümü</button><button class="pill" data-cf="kalici-oje" aria-pressed="false">Shield kalıcı</button><button class="pill" data-cf="gunluk-oje" aria-pressed="false">SolarGel günlük</button></div></div>
@@ -689,7 +704,7 @@ function pageCart() {
   const lines = Cart.lines();
   if (!lines.length) return `${crumbBar(true, [[null, 'Sepet']])}<div class="wrap"><div class="empty" style="padding-block:96px 120px"><h2>Sepetin boş</h2><p>Kalıcı oje renklerinden ya da yeni yıl setlerinden başlayabilirsin.</p><a class="btn" href="#/kampanyalar">Kampanyalara bak</a></div></div>`;
   const back = returnTo && returnTo.startsWith('#/urun/') ? S.get(returnTo.slice(7)) : null;
-  return `${crumbBar(false, [[null, 'Sepet']])}<div class="wrap"><button class="back-link" id="cart-back">${I.chev} ${back ? `${esc(back.name)} sayfasına geri dön` : 'Alışverişe geri dön'}</button><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
+  return `${crumbBar(false, [[null, 'Sepet']])}<div class="wrap"><button type="button" class="back-btn" id="cart-back" ${back ? `aria-label="${esc(back.name)} sayfasına geri dön"` : ''}>${I.chev}Geri dön</button><header class="page-head"><div><h1>Sepetin</h1><p>${Cart.count()} ürün</p></div></header></div>
   <div class="wrap cart-page" style="padding-top:32px">
     <div class="cart-rows">${lines.map(l => `<div class="cart-row">${img(l.p.img[0], l.p.name)}
       <div class="cart-row__info"><a class="cart-row__name" href="#/urun/${l.p.slug}">${esc(l.p.name)}</a><span class="line__meta">${esc(lineOf(l.p))}</span>
@@ -722,7 +737,7 @@ function pageCheckout() {
     <div id="err-box"></div>
     <section class="co-step"><h2><span>1</span>İletişim ve teslimat</h2><div class="form-grid">
       ${f('c-name', 'Ad', 'autocomplete="given-name"')}${f('c-surname', 'Soyad', 'autocomplete="family-name"')}
-      ${f('c-tel', 'Cep telefonu', 'type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx"')}${f('c-mail', 'E-posta', 'type="email" autocomplete="email"', false, 'Sipariş onayı bu adrese gider.')}
+      ${f('c-tel', 'Cep telefonu', 'type="tel" autocomplete="tel" inputmode="tel" placeholder="05xx xxx xx xx"', true)}
       <div class="field"><label for="c-city">İl <span class="req" aria-hidden="true">*</span></label><select id="c-city" required aria-describedby="c-city-err" autocomplete="address-level1"><option value="">İl seçin</option>${CITIES.map(c => `<option>${c}</option>`).join('')}</select><p class="field__err" id="c-city-err"></p></div>
       ${f('c-district', 'İlçe', 'autocomplete="address-level2"')}
       <div class="field field--full"><label for="c-addr">Açık adres <span class="req" aria-hidden="true">*</span></label><textarea id="c-addr" required autocomplete="street-address" aria-describedby="c-addr-err" placeholder="Mahalle, sokak, bina ve daire no"></textarea><p class="field__err" id="c-addr-err"></p></div>
@@ -731,13 +746,12 @@ function pageCheckout() {
     <section class="co-step"><h2><span>2</span>Ödeme yöntemi</h2>
       <div class="demo-note">Demo ödeme adımı: kart bilgisi hiçbir yere gönderilmez ve saklanmaz. Gerçek kart bilgisi girmeyin.</div>
       <div class="pay-opts" role="radiogroup" aria-label="Ödeme yöntemi">
-        <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="card" checked> Kredi / banka kartı <small>Tek çekim veya taksit</small></label>
+        <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="card" checked> Kredi / banka kartı <small>Tek çekim</small></label>
           <div class="pay-opt__body"><div class="form-grid">
             ${f('k-name', 'Kart üzerindeki isim', 'autocomplete="cc-name"', true)}
             ${f('k-num', 'Kart numarası', 'inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" maxlength="19"', true)}
             ${f('k-exp', 'Son kullanma', 'inputmode="numeric" autocomplete="cc-exp" placeholder="AA/YY" maxlength="5"')}
             ${f('k-cvc', 'Güvenlik kodu', 'inputmode="numeric" autocomplete="cc-csc" placeholder="CVC" maxlength="4"')}
-            <div class="field field--full"><label for="k-inst">Taksit</label><select id="k-inst"><option>Tek çekim</option><option>2 taksit</option><option>3 taksit</option><option>6 taksit</option></select><p class="field__hint">Taksit seçenekleri bankaya göre değişir.</p></div>
           </div></div></div>
         <div class="pay-opt"><label class="pay-opt__head"><input type="radio" name="pay" value="eft"> Havale / EFT <small>Sipariş 24 saat ayrılır</small></label>
           <div class="pay-opt__body"><p style="font-size:var(--fs-sm)">Siparişi tamamladıktan sonra tutarı aşağıdaki hesaba sipariş numarasıyla gönderin.</p><p class="iban" style="margin-top:10px">TR00 0000 0000 0000 0000 0000 00</p><p class="field__hint">Örnek IBAN, demo amaçlıdır.</p></div></div>
@@ -779,7 +793,6 @@ function mountCheckout() {
     const rules = [
       ['c-name', v => v.length > 1, 'Adınızı girin.'], ['c-surname', v => v.length > 1, 'Soyadınızı girin.'],
       ['c-tel', v => v.replace(/\D/g, '').length >= 10, 'Telefon numarası en az 10 hane olmalı.'],
-      ['c-mail', v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Geçerli bir e-posta adresi girin (ornek@mail.com).'],
       ['c-city', v => !!v, 'İl seçin.'], ['c-district', v => v.length > 1, 'İlçe girin.'], ['c-addr', v => v.length > 9, 'Açık adresi en az 10 karakter olarak yazın.'],
     ];
     if (pay() === 'card') rules.push(
@@ -797,7 +810,7 @@ function mountCheckout() {
     box.innerHTML = '';
     const btn = $('#co-submit'); btn.disabled = true; btn.textContent = 'Sipariş oluşturuluyor…';
     const no = 'KNT-' + String(Date.now()).slice(-6);
-    const order = { no, total: Cart.subtotal() + Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), pay: pay(), mail: $('#c-mail').value.trim(), n: Cart.count() };
+    const order = { no, total: Cart.subtotal() + Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), pay: pay(), n: Cart.count() };
     store.set('k_last_order', order);
     setTimeout(() => { Cart.clear(); location.hash = '#/siparis/' + no; }, 700);
   });
@@ -806,7 +819,7 @@ function pageOrder(no) {
   const o = store.get('k_last_order', null);
   const payTxt = { card: 'Kredi / banka kartı', eft: 'Havale / EFT', cod: 'Kapıda ödeme' };
   return `<div class="wrap confirm"><div class="confirm__mark">${I.check}</div><h1>Siparişin alındı</h1>
-    <p>Sipariş numaran <strong style="color:var(--ink)">${esc(no)}</strong>${o && o.no === no ? `. ${o.n} ürün, toplam ${money(o.total)}, ödeme: ${payTxt[o.pay]}. Onay e-postası ${esc(o.mail)} adresine gönderilecek.` : '.'}</p>
+    <p>Sipariş numaran <strong style="color:var(--ink)">${esc(no)}</strong>${o && o.no === no ? `. ${o.n} ürün, toplam ${money(o.total)}, ödeme: ${payTxt[o.pay]}.` : '.'}</p>
     <p class="field__hint">Demo: gerçek bir sipariş oluşturulmadı.</p>
     <a class="btn" href="#/">Alışverişe devam et</a></div>`;
 }
