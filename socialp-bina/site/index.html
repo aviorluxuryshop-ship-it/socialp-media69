@@ -123,6 +123,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .price{margin-top:24px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .price b{font-family:var(--serif);font-weight:400;font-size:34px}
 .tag{font-size:12px;color:var(--night);background:var(--sand);padding:4px 9px}
+.cur{display:inline-flex;margin-top:22px;border:1px solid var(--line)}
+.cur button{min-width:64px;padding:11px 14px;font-size:14px;color:var(--sand);letter-spacing:.04em;transition:color .3s,background .3s}
+.cur button[aria-pressed=true]{background:var(--champagne);color:var(--night)}
+.fx{margin-top:8px;font-size:12.5px;color:var(--sand)}
 .panel-foot{padding:0 30px 30px;display:grid;gap:10px}
 .primary{padding:18px;background:var(--champagne);color:var(--night);font-size:15px;letter-spacing:.05em;font-weight:400;transition:background .3s}
 .primary:hover{background:var(--travertine)}
@@ -226,7 +230,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <div class="panel-body">
     <p class="lede" id="pLede"></p>
     <dl class="specs" id="pSpecs"></dl>
-    <div class="price"><b id="pPrice"></b><span class="tag">Demo fiyat</span></div>
+    <div class="cur" role="group" aria-label="Para birimi">
+      <button data-cur="AED" aria-pressed="true">AED</button><button data-cur="USD" aria-pressed="false">USD</button><button data-cur="TRY" aria-pressed="false">TL</button>
+    </div>
+    <div class="price"><b id="pPrice" aria-live="polite"></b><span class="tag">Demo fiyat</span></div>
+    <p class="fx" id="pFx"></p>
   </div>
   <div class="panel-foot">
     <button class="primary" id="pView">Daireyi görüntüle</button>
@@ -247,15 +255,26 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
 <script>
 const UNITS = {
-  "1A": {floor:"1. Kat", side:"Sol", title:"Balkonlu Daire", m2:172, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", price:"AED 4.850.000",
+  "1A": {floor:"1. Kat", side:"Sol", title:"Balkonlu Daire", m2:172, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", aed:4850000,
          lede:"Boydan boya cam, bronz doğramalar ve traverten zemin. Salon güney balkona açılıyor, yatak odaları sessiz arka cephede."},
-  "1B": {floor:"1. Kat", side:"Sağ", title:"Balkonlu Daire", m2:168, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", price:"AED 4.720.000",
+  "1B": {floor:"1. Kat", side:"Sağ", title:"Balkonlu Daire", m2:168, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", aed:4720000,
          lede:"Sol dairenin simetriği. Sabah güneşi salonda, akşam ışığı balkonda."},
-  "ZA": {floor:"Zemin Kat", side:"Sol", title:"Havuz Önü Daire", m2:184, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", price:"AED 5.100.000",
+  "ZA": {floor:"Zemin Kat", side:"Sol", title:"Havuz Önü Daire", m2:184, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", aed:5100000,
          lede:"Zeytin ağaçlı ön bahçe ve yansıma havuzuna bakan yüksek tavanlı zemin daire."},
-  "ZB": {floor:"Zemin Kat", side:"Sağ", title:"Havuz Önü Daire", m2:180, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", price:"AED 4.980.000",
+  "ZB": {floor:"Zemin Kat", side:"Sağ", title:"Havuz Önü Daire", m2:180, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", aed:4980000,
          lede:"Girişe en yakın daire. Ceviz kapı, traverten hol ve havuza açılan salon."}
 };
+/* approximate demo rates per 1 AED; USD is pegged at 3.6725 */
+const FX = {AED:{r:1, sym:"AED ", loc:"tr-TR"}, USD:{r:1/3.6725, sym:"$", loc:"en-US"}, TRY:{r:13.0, sym:"₺", loc:"tr-TR"}};
+let cur = "AED";
+try{ cur = localStorage.getItem("cur") || "AED"; }catch(e){}
+function renderPrice(){
+  if (!current) return;
+  const f = FX[cur], v = Math.round(UNITS[current].aed * f.r / 1000) * 1000;
+  $("#pPrice").textContent = f.sym + new Intl.NumberFormat(f.loc).format(v);
+  $("#pFx").textContent = cur === "AED" ? "" : "Kur yaklaşıktır, AED fiyatı esastır.";
+  $$("[data-cur]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cur === cur));
+}
 const PILOT = "1A"; // first apartment with interior media
 const ROOMS = [
   {id:"salon", name:"Salon"},
@@ -318,7 +337,7 @@ function openUnit(code){
   $("#pLede").textContent = u.lede;
   $("#pSpecs").innerHTML = [["Alan", u.m2 + " m²"], ["Oda", u.rooms], ["Manzara", u.view], ["Dış alan", u.out]]
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  $("#pPrice").textContent = u.price;
+  renderPrice();
   const view = $("#pView");
   view.disabled = code !== PILOT;
   view.textContent = code === PILOT ? "Daireyi görüntüle" : "İç çekimler hazırlanıyor";
@@ -356,6 +375,8 @@ function room(id){
 
 /* events */
 document.addEventListener("click", e => {
+  const c = e.target.closest("[data-cur]");
+  if (c){ cur = c.dataset.cur; try{ localStorage.setItem("cur", cur); }catch(_){} renderPrice(); return; }
   const t = e.target.closest("[data-go],[data-pick],[data-floor],[data-unit],[data-room]");
   if (!t) return;
   if (t.dataset.go === "enter") enter();
