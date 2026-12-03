@@ -3,7 +3,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 src, out = sys.argv[1], sys.argv[2]
-cx, cy, size, track = 726, 236, 34, 13
+cx, cy, size, track = (int(v) for v in sys.argv[3:7]) if len(sys.argv) > 6 else (726, 236, 34, 13)
 im = Image.open(src).convert("RGB")
 font = ImageFont.truetype("/usr/share/fonts/opentype/inter/InterDisplay-Medium.otf", size)
 text = "SOCIALP MEDIA OFFICE"
