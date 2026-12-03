@@ -341,8 +341,8 @@ function openUnit(code){
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   renderPrice();
   const view = $("#pView");
-  view.disabled = code !== PILOT;
-  view.textContent = code === PILOT ? "Daireyi görüntüle" : "İç çekimler hazırlanıyor";
+  view.disabled = false;
+  view.textContent = "Daireyi görüntüle";
   panel.classList.add("on");
   panel.setAttribute("aria-hidden", "false");
   $("#pClose").focus({preventScroll:true});
