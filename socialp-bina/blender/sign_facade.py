@@ -1,4 +1,4 @@
-"""Brass 'SOCI ALP MEDIA OFFICE' letters on the black top floor of facade_photo.jpg."""
+"""Brass 'SOCIALP MEDIA OFFICE' letters on the black top floor of facade_photo.jpg."""
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -6,7 +6,7 @@ src, out = sys.argv[1], sys.argv[2]
 cx, cy, size, track = 600, 188, 30, 11
 im = Image.open(src).convert("RGB")
 font = ImageFont.truetype("/usr/share/fonts/opentype/inter/InterDisplay-Medium.otf", size)
-text = "SOCI ALP MEDIA OFFICE"
+text = "SOCIALP MEDIA OFFICE"
 
 widths = [font.getlength(c) for c in text]
 total = sum(widths) + track * (len(text) - 1)
