@@ -2,209 +2,220 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Socialp Media Office · Dubai</title>
-<meta name="description" content="Socialp Media Office binası: kat ve daire seçimi. Konsept çalışma.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Socialp Media Office</title>
+<meta name="description" content="Socialp Media Office, Dubai: binaya gir, katını ve daireni seç, odaları gez. Konsept çalışma.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* Layout: full-screen scenes (intro > street > building > apartment), glass sheets on top, mobile first. */
 :root{
-  --night:#17120D;      /* bronze night */
-  --umber:#241C15;
-  --travertine:#ECE3D3;
-  --sand:#B9AA93;
-  --champagne:#D2B37E;
-  --bronze:#8A6843;
-  --line:rgba(236,227,211,.16);
+  color-scheme:dark;
+  /* three colours only; everything else is an alpha of these */
+  --onyx:#0D0B0A;
+  --ivory:#F3ECE1;
+  --sunset:#FF5F1F;
+  --ivory-70:rgba(243,236,225,.72);
+  --ivory-12:rgba(243,236,225,.12);
+  --glass:rgba(13,11,10,.58);
   --ease:cubic-bezier(.22,.61,.24,1);
-  --serif:"Cormorant Garamond",Georgia,serif;
-  --sans:"Jost",system-ui,sans-serif;
+  --swift:cubic-bezier(.76,0,.24,1);
+  --display:"Bodoni Moda",Didot,"Times New Roman",serif;
+  --ui:"Manrope",system-ui,-apple-system,sans-serif;
+  --gx:max(18px,env(safe-area-inset-left,0px));
+  --gr:max(18px,env(safe-area-inset-right,0px));
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{font-variant-numeric:lining-nums;height:100%;background:var(--night);color:var(--travertine);font-family:var(--sans);font-weight:300;-webkit-font-smoothing:antialiased}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-:focus-visible{outline:2px solid var(--champagne);outline-offset:3px}
+html,body{height:100%;background:var(--onyx);color:var(--ivory);font-family:var(--ui);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--sunset);outline-offset:3px}
+img{display:block;max-width:100%}
 
-/* screens */
-.screen{position:fixed;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity 1.1s var(--ease),visibility 0s 1.1s}
-.screen.on{opacity:1;visibility:visible;transition:opacity 1.1s var(--ease)}
-
-/* image stage that keeps svg hotspots aligned with the photo */
-.stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
-.stage img,.stage svg,.stage video{position:absolute;inset:0;width:100%;height:100%;display:block}
-#hero .stage{aspect-ratio:1672/941;width:max(100vw,calc(100dvh*1672/941))}
-#facade .stage{aspect-ratio:1452/1083;width:max(100vw,calc(100dvh*1452/1083))}
-@media (orientation:landscape) and (min-width:900px){
-  #facade .stage{width:auto;height:100dvh;left:auto;right:0;top:0;transform:none;
-    -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%);mask-image:linear-gradient(90deg,transparent,#000 8%)}
-}
-@media (orientation:portrait){
-  #facade .stage{width:100vw;top:40%}
-  .unit-label{font-size:64px}
-}
-
-/* hero */
-@keyframes drift{from{transform:translate(-50%,-50%) scale(1.06)}to{transform:translate(-50%,-50%) scale(1)}}
-.veil{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(23,18,13,.0) 45%,rgba(23,18,13,.78) 100%),
-             linear-gradient(90deg,rgba(23,18,13,.45),rgba(23,18,13,0) 45%)}
-.brand{position:absolute;top:28px;left:clamp(20px,4vw,56px);font-family:var(--serif);font-size:20px;letter-spacing:.32em;font-weight:400}
-.brand small{display:block;font-family:var(--sans);font-size:12px;letter-spacing:.08em;color:var(--sand);margin-top:4px}
-.hero-copy{position:absolute;left:clamp(20px,4vw,56px);bottom:clamp(28px,7vh,72px);max-width:560px}
-.hero-copy h1{font-family:var(--serif);font-weight:300;font-size:clamp(40px,6.4vw,88px);line-height:.98;letter-spacing:-.01em}
-.hero-copy p{margin-top:18px;color:var(--sand);font-size:16px;line-height:1.6;max-width:40ch}
-.cta{margin-top:28px;display:inline-flex;align-items:center;gap:14px;padding:16px 26px;border:1px solid var(--champagne);color:var(--travertine);font-size:15px;letter-spacing:.06em;transition:background .35s var(--ease),color .35s var(--ease)}
-.cta:hover{background:var(--champagne);color:var(--night)}
-.cta svg{width:18px;height:18px}
-
-.hot{fill:transparent;stroke:transparent;cursor:pointer;transition:fill .5s var(--ease),stroke .5s var(--ease)}
-.hot:hover,.hot:focus-visible{fill:rgba(210,179,126,.10);stroke:var(--champagne);stroke-width:2;outline:none}
-.ring{fill:none;stroke:var(--travertine);stroke-width:2;opacity:.9;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:ring 2.6s var(--ease) infinite}
-@keyframes ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.8);opacity:0}}
-.dot{fill:var(--travertine);pointer-events:none}
-
-/* transition video */
-#clip{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .6s var(--ease);background:var(--night)}
-#clip.on{opacity:1}
-
-/* facade */
-#facade{background:var(--night)}
-.floor{fill:rgba(23,18,13,0);stroke:transparent;cursor:pointer;transition:fill .45s var(--ease),stroke .45s var(--ease)}
-.floor:hover,.floor:focus-visible{fill:rgba(210,179,126,.14);stroke:var(--champagne);stroke-width:2;outline:none}
-.floor.locked{cursor:not-allowed}
-.floor.locked:hover,.floor.locked:focus-visible{fill:rgba(23,18,13,.38);stroke:var(--line)}
-.unit{fill:rgba(210,179,126,.08);stroke:var(--champagne);stroke-width:2;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .45s var(--ease),fill .35s var(--ease)}
-.picking .unit.of-sel{opacity:1;pointer-events:auto}
-.unit:hover,.unit:focus-visible,.unit.active{fill:rgba(210,179,126,.28);outline:none}
-.picking .floor{fill:rgba(23,18,13,.42);stroke:transparent}
-.picking .floor.sel{fill:transparent;pointer-events:none}
-.unit-label{font-family:var(--sans);font-weight:400;font-size:30px;letter-spacing:.04em;fill:#fff;opacity:0;pointer-events:none;transition:opacity .45s var(--ease);filter:drop-shadow(0 2px 6px rgba(23,18,13,.7))}
-.picking .unit-label.of-sel{opacity:1}
-
-.rail{position:absolute;left:clamp(16px,3vw,48px);top:50%;transform:translateY(-50%);width:min(330px,calc(100vw - 32px));
-  background:rgba(23,18,13,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);padding:26px 24px}
-.rail h2{font-family:var(--serif);font-weight:300;font-size:30px;line-height:1.1}
-.rail .hint{color:var(--sand);font-size:14px;margin-top:8px;line-height:1.5}
-.floors{list-style:none;margin-top:20px;border-top:1px solid var(--line)}
-.floors button{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:15px 2px;border-bottom:1px solid var(--line);text-align:left;transition:color .3s}
-.floors button:hover,.floors button[aria-pressed=true]{color:var(--champagne)}
-.floors .n{font-family:var(--serif);font-size:22px}
-.floors .s{font-size:13px;color:var(--sand)}
-.floors button[disabled]{cursor:not-allowed;opacity:.62}
-.floors button[disabled] .s{display:inline-flex;gap:6px;align-items:center}
-.floors svg{width:13px;height:13px}
-.back{position:absolute;top:20px;right:clamp(16px,3vw,40px);display:flex;align-items:center;gap:10px;font-size:14px;color:var(--travertine);padding:12px 18px;background:rgba(23,18,13,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);z-index:5}
-.back:hover{color:var(--champagne)}
+/* shared */
+.scene{position:fixed;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .9s var(--ease),visibility 0s .9s}
+.scene.on{opacity:1;visibility:visible;transition:opacity .9s var(--ease)}
+.glass{background:var(--glass);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);border:1px solid var(--ivory-12)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 26px;border-radius:999px;background:var(--sunset);color:var(--onyx);font-weight:700;font-size:15px;letter-spacing:.01em;transition:transform .25s var(--ease),box-shadow .35s var(--ease)}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 34px rgba(255,95,31,.45)}
+.btn:active{transform:scale(.97)}
+.btn svg{width:18px;height:18px}
+.ghost{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;color:var(--ivory);font-weight:600;font-size:14px}
+.ghost svg{width:16px;height:16px}
+.topbar{position:absolute;top:0;left:0;right:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(14px + env(safe-area-inset-top,0px)) var(--gr) 14px var(--gx)}
+.logo{font-family:var(--display);font-size:19px;letter-spacing:.34em;line-height:1}
+.logo small{display:block;font-family:var(--ui);font-size:10.5px;letter-spacing:.2em;color:var(--ivory-70);margin-top:6px}
+.cur{display:inline-flex;padding:4px;border-radius:999px}
+.cur button{min-width:46px;height:34px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--ivory-70);transition:background .3s,color .3s}
+.cur button[aria-pressed=true]{background:var(--ivory);color:var(--onyx)}
+.dcur{margin-top:12px;border:1px solid var(--ivory-12);background:rgba(243,236,225,.04)}
+.back{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 16px 0 12px;border-radius:999px;font-size:13.5px;font-weight:600}
 .back svg{width:16px;height:16px}
-@media (orientation:portrait){
-  .rail{top:auto;bottom:16px;transform:none;left:16px;padding:20px 18px}
-  .rail h2{font-size:24px}
-}
-
-/* listing panel */
-.panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--umber);border-left:1px solid var(--line);
-  transform:translateX(102%);transition:transform .7s var(--ease);display:flex;flex-direction:column;z-index:20}
-.panel.on{transform:none}
-.panel-head{padding:28px 30px 0;display:flex;justify-content:space-between;align-items:flex-start}
-.panel .code{color:var(--champagne);font-size:14px;letter-spacing:.06em}
-.panel h3{font-family:var(--serif);font-weight:300;font-size:46px;line-height:1;margin-top:8px}
-.close{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);flex:none}
-.close svg{width:16px;height:16px}
-.panel-body{padding:24px 30px 30px;overflow:auto;flex:1}
-.lede{color:var(--sand);line-height:1.65;font-size:15.5px}
-.specs{display:grid;grid-template-columns:1fr 1fr;margin-top:26px;border-top:1px solid var(--line)}
-.specs div{padding:16px 0;border-bottom:1px solid var(--line)}
-.specs div:nth-child(odd){padding-right:14px;border-right:1px solid var(--line)}
-.specs div:nth-child(even){padding-left:16px}
-.specs dt{font-size:13px;color:var(--sand)}
-.specs dd{font-family:var(--serif);font-size:22px;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
-.price{margin-top:24px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.price b{font-family:var(--serif);font-weight:400;font-size:34px}
-.tag{font-size:12px;color:var(--night);background:var(--sand);padding:4px 9px}
-.cur{display:inline-flex;margin-top:22px;border:1px solid var(--line)}
-.cur button{min-width:64px;padding:11px 14px;font-size:14px;color:var(--sand);letter-spacing:.04em;transition:color .3s,background .3s}
-.cur button[aria-pressed=true]{background:var(--champagne);color:var(--night)}
-.fx{margin-top:8px;font-size:12.5px;color:var(--sand)}
-.panel-foot{padding:0 30px 30px;display:grid;gap:10px}
-.primary{padding:18px;background:var(--champagne);color:var(--night);font-size:15px;letter-spacing:.05em;font-weight:400;transition:background .3s}
-.primary:hover{background:var(--travertine)}
-.primary[disabled]{background:transparent;color:var(--sand);border:1px solid var(--line);cursor:default}
-
-/* apartment view */
-#apt{background:var(--night)}
-#apt .media{position:absolute;inset:0;display:grid;place-items:center;
-  background:radial-gradient(120% 90% at 70% 20%,#3a2d20 0%,var(--night) 70%)}
-#apt .media img,#apt .media video{width:100%;height:100%;object-fit:cover}
-@keyframes room{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
-#apt .media::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(23,18,13,.55),rgba(23,18,13,0) 22%,rgba(23,18,13,0) 75%,rgba(23,18,13,.6))}
-.soon{text-align:center;max-width:36ch;padding:0 20px}
-.soon h2{font-family:var(--serif);font-weight:300;font-size:clamp(34px,5vw,56px)}
-.soon p{color:var(--sand);margin-top:12px;line-height:1.6}
-.rooms{position:absolute;left:50%;bottom:clamp(18px,5vh,44px);transform:translateX(-50%);display:flex;gap:4px;padding:6px;
-  background:rgba(23,18,13,.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);max-width:calc(100vw - 24px);overflow-x:auto}
-.rooms button{padding:13px 20px;font-size:15px;color:var(--sand);white-space:nowrap;transition:color .3s,background .3s}
-.rooms button[aria-pressed=true]{color:var(--night);background:var(--champagne)}
-.apt-title{position:absolute;top:26px;left:clamp(20px,4vw,56px)}
-.apt-title .code{color:var(--champagne);font-size:14px;letter-spacing:.06em}
-.apt-title h2{font-family:var(--serif);font-weight:300;font-size:32px;margin-top:4px}
-
-.note{position:fixed;right:14px;bottom:10px;font-size:11px;color:rgba(185,170,147,.7);z-index:30;pointer-events:none}
-
 
 /* intro */
-#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--night);cursor:pointer}
-#intro .half{position:absolute;left:0;right:0;height:50.5%;background:var(--night);transition:transform 1.3s cubic-bezier(.76,0,.24,1)}
+#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;cursor:pointer}
+#intro .half{position:absolute;left:0;right:0;height:50.5%;background:var(--onyx);transition:transform 1.25s var(--swift)}
 #intro .top{top:0}#intro .bot{bottom:0}
-#intro .mark{position:relative;z-index:2;text-align:center;transition:opacity .6s var(--ease),transform 1.3s cubic-bezier(.76,0,.24,1)}
-#intro .word{font-family:var(--serif);font-weight:300;font-size:clamp(44px,9vw,120px);letter-spacing:.42em;margin-right:-.42em;display:flex;justify-content:center}
-#intro .word span{opacity:0;transform:translateY(.35em);filter:blur(6px);animation:letter 1.1s var(--ease) forwards}
+#intro .mark{position:relative;z-index:2;text-align:center;transition:opacity .5s,transform 1.25s var(--swift)}
+#intro .word{font-family:var(--display);font-size:clamp(40px,11vw,128px);letter-spacing:.3em;margin-right:-.3em;display:flex;justify-content:center}
+#intro .word span{opacity:0;transform:translateY(.5em) rotate(4deg);filter:blur(8px);animation:letter 1s var(--ease) forwards}
 @keyframes letter{to{opacity:1;transform:none;filter:none}}
-#intro .rule{height:1px;width:min(340px,60vw);margin:22px auto 0;background:var(--champagne);transform:scaleX(0);animation:rule 1.4s .9s var(--ease) forwards}
-@keyframes rule{to{transform:scaleX(1)}}
-#intro .sub{margin-top:18px;font-size:13px;letter-spacing:.32em;color:var(--sand);opacity:0;animation:fadein 1s 1.5s var(--ease) forwards}
-@keyframes fadein{to{opacity:1}}
-#intro .skip{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:3;font-size:13px;color:var(--sand);padding:12px 6px;opacity:0;animation:fadein .8s 1s forwards}
-#intro.open{background:transparent;pointer-events:none}
-#intro.open .top{transform:translateY(-101%)}
-#intro.open .bot{transform:translateY(101%)}
-#intro.open .mark{opacity:0;transform:scale(1.08)}
-#intro.open .skip{display:none}
+#intro .bar{width:min(320px,64vw);height:2px;margin:26px auto 0;background:var(--ivory-12);overflow:hidden;border-radius:2px}
+#intro .bar i{display:block;height:100%;width:100%;background:var(--sunset);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .4s var(--ease)}
+#intro .pct{margin-top:14px;font-size:12px;letter-spacing:.24em;color:var(--ivory-70);font-variant-numeric:tabular-nums}
+#intro.open{pointer-events:none}
+#intro.open .top{transform:translateY(-101%)}#intro.open .bot{transform:translateY(101%)}
+#intro.open .mark{opacity:0;transform:scale(1.12)}
 #intro.gone{display:none}
 
-/* hero entrance after intro */
-.hero-copy>*,.brand{opacity:0;transform:translateY(22px);transition:opacity 1.2s var(--ease),transform 1.2s var(--ease)}
-body.ready .brand{opacity:1;transform:none;transition-delay:.2s}
-body.ready .hero-copy h1{opacity:1;transform:none;transition-delay:.45s}
-body.ready .hero-copy p{opacity:1;transform:none;transition-delay:.7s}
-body.ready .hero-copy .cta{opacity:1;transform:none;transition-delay:.95s}
-body.ready #hero .stage{animation:drift 26s var(--ease) both}
-#hero .stage{animation:none;transform:translate(-50%,-50%) scale(1.14)}
+/* street */
+#street .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 46%;transform:scale(1.18)}
+body.ready #street .bg{animation:push 24s var(--ease) both}
+@keyframes push{from{transform:scale(1.18)}to{transform:scale(1.02)}}
+#street .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,11,10,.55) 0%,rgba(13,11,10,0) 26%,rgba(13,11,10,0) 42%,rgba(13,11,10,.9) 100%)}
+.hero{position:absolute;left:0;right:0;bottom:0;padding:0 var(--gr) calc(26px + env(safe-area-inset-bottom,0px)) var(--gx);display:grid;gap:18px;max-width:760px}
+.kicker{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--ivory)}
+.kicker i{width:8px;height:8px;border-radius:50%;background:var(--sunset);box-shadow:0 0 0 0 rgba(255,95,31,.7);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 12px rgba(255,95,31,0)}100%{box-shadow:0 0 0 0 rgba(255,95,31,0)}}
+.hero h1{font-family:var(--display);font-weight:400;font-size:clamp(46px,12.5vw,112px);line-height:.92;letter-spacing:-.02em;text-wrap:balance}
+.hero h1 em{font-style:italic;color:var(--sunset)}
+.hero p{color:var(--ivory-70);font-size:16px;line-height:1.55;max-width:44ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px}
+.facts span{padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600}
+.facts b{font-variant-numeric:tabular-nums}
+.cta-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.reveal>*{opacity:0;transform:translateY(26px)}
+body.ready .reveal>*{animation:up 1.1s var(--ease) forwards}
+body.ready .reveal>:nth-child(1){animation-delay:.25s}body.ready .reveal>:nth-child(2){animation-delay:.4s}
+body.ready .reveal>:nth-child(3){animation-delay:.55s}body.ready .reveal>:nth-child(4){animation-delay:.7s}
+body.ready .reveal>:nth-child(5){animation-delay:.85s}
+@keyframes up{to{opacity:1;transform:none}}
+#street .topbar{opacity:0}body.ready #street .topbar{animation:up 1s .15s var(--ease) forwards}
 
-/* facade entrance */
-#facade.enter .rail{animation:railIn 1.1s .35s var(--ease) both}
-@keyframes railIn{from{opacity:0;transform:translateY(-50%) translateX(-30px)}to{opacity:1;transform:translateY(-50%)}}
-@media (orientation:portrait){@keyframes railIn{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}}
-#facade.enter .stage img{animation:settle 2.2s var(--ease) both}
-@keyframes settle{from{transform:scale(1.05);filter:brightness(1.15)}to{transform:none;filter:none}}
-.sweep{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;
-  background:linear-gradient(180deg,transparent 0%,rgba(210,179,126,0) 40%,rgba(210,179,126,.28) 50%,rgba(210,179,126,0) 60%,transparent 100%);background-size:100% 240%}
-#facade.enter .sweep{animation:sweep 2.4s .6s var(--ease) both}
-@keyframes sweep{0%{opacity:1;background-position:0 100%}85%{opacity:1}100%{opacity:0;background-position:0 0}}
+#clip{position:fixed;inset:0;z-index:20;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .5s;background:var(--onyx)}
+#clip.on{opacity:1}
 
-/* apartment entrance + slow drift on room photo */
-#apt .media img{animation:room 1.4s var(--ease) both,roomDrift 22s linear 1.4s both}
-@keyframes roomDrift{from{transform:none}to{transform:scale(1.07) translateX(-1.2%)}}
-#apt.enter .apt-title{animation:fadeUp 1s .5s var(--ease) both}
-#apt.enter .rooms{animation:roomsIn 1s .8s var(--ease) both}
-@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@keyframes roomsIn{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translateX(-50%)}}
-.panel.on .panel-body>*,.panel.on .panel-head>*{animation:fadeUp .8s var(--ease) both}
-.panel.on .panel-body>:nth-child(2){animation-delay:.08s}.panel.on .panel-body>:nth-child(3){animation-delay:.16s}
-.panel.on .panel-body>:nth-child(4){animation-delay:.24s}.panel.on .panel-body>:nth-child(5){animation-delay:.32s}
+/* building */
+#building .blur{position:absolute;inset:-40px;background:url(img/facade.jpg) center/cover;filter:blur(30px) brightness(.45);transform:scale(1.1)}
+.fwrap{position:absolute;left:0;right:0;top:calc(70px + env(safe-area-inset-top,0px));bottom:var(--sheet,236px);display:grid;place-items:center;padding:0 var(--gr) 0 var(--gx)}
+.stage{position:relative;aspect-ratio:1452/1083;width:min(100%,calc((100dvh - var(--sheet,236px) - 80px) * 1452 / 1083));border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.stage img,.stage svg{position:absolute;inset:0;width:100%;height:100%}
+#building.enter .stage{animation:rise 1.2s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(30px) scale(.96)}to{opacity:1;transform:none}}
+.unit{fill:rgba(13,11,10,0);stroke:transparent;stroke-width:3;cursor:pointer;transition:fill .4s,stroke .4s}
+.unit:hover,.unit:focus-visible{fill:rgba(255,95,31,.14);stroke:rgba(255,95,31,.8);outline:none}
+.unit.sel{fill:rgba(255,95,31,.22);stroke:var(--sunset)}
+.dimmed .unit:not(.sel){fill:rgba(13,11,10,.35)}
+.office{fill:rgba(13,11,10,.0);transition:fill .4s}
+.dimmed .office{fill:rgba(13,11,10,.35)}
+.pin{pointer-events:none;opacity:0;transition:opacity .4s}
+.pin.on{opacity:1}
+.pin circle.r{fill:none;stroke:var(--sunset);stroke-width:3;transform-box:fill-box;transform-origin:center;animation:ring 1.8s var(--ease) infinite}
+@keyframes ring{from{transform:scale(.5);opacity:1}to{transform:scale(2.2);opacity:0}}
+.pin circle.d{fill:var(--sunset)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:var(--sheet,236px);padding:16px 0 calc(14px + env(safe-area-inset-bottom,0px));border-radius:24px 24px 0 0;border-bottom:0;display:flex;flex-direction:column;gap:12px}
+#building.enter .sheet{animation:sheetIn 1s .3s var(--ease) both}
+@keyframes sheetIn{from{transform:translateY(100%)}to{transform:none}}
+.sheet-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 var(--gr) 0 var(--gx)}
+.sheet-head h2{font-family:var(--display);font-weight:400;font-size:24px}
+.sheet-head span{font-size:12.5px;color:var(--ivory-70)}
+.cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px var(--gr) 6px var(--gx);scroll-padding:0 var(--gx);scrollbar-width:none}
+.cards::-webkit-scrollbar{display:none}
+.card{flex:0 0 min(250px,72vw);scroll-snap-align:start;border-radius:18px;padding:14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;text-align:left;
+  background:rgba(243,236,225,.06);border:1px solid var(--ivory-12);transition:border-color .3s,background .3s,transform .3s var(--ease)}
+.card:hover{transform:translateY(-3px)}
+.card.sel{border-color:var(--sunset);background:rgba(255,95,31,.1)}
+.card .code{grid-row:span 3;font-family:var(--display);font-size:40px;line-height:1;min-width:58px}
+.card .t{font-weight:700;font-size:14.5px}
+.card .m{font-size:12.5px;color:var(--ivory-70)}
+.card .p{font-weight:700;font-size:15px;color:var(--sunset);font-variant-numeric:tabular-nums}
+.card.locked{opacity:.75;cursor:default}
+.card.locked .p{color:var(--ivory-70);display:flex;gap:6px;align-items:center;font-size:13px}
+.card.locked svg{width:13px;height:13px}
+.go-row{padding:0 var(--gr) 0 var(--gx);display:flex;gap:10px}
+.go-row .btn{flex:1}
+.go-row .btn[disabled]{background:var(--ivory-12);color:var(--ivory-70);box-shadow:none;transform:none;cursor:default}
+
+/* apartment */
+#apt{background:var(--onyx)}
+.rooms{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.rooms::-webkit-scrollbar{display:none}
+.room{flex:0 0 100%;height:100%;position:relative;scroll-snap-align:start;overflow:hidden}
+.room img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.08);transition:transform 9s linear}
+.room.in img{transform:scale(1)}
+.room .bgb{filter:blur(28px) brightness(.55);transform:scale(1.15)!important;opacity:0;transition:opacity .5s}
+/* portrait: slow pan so the whole wide-angle room is seen */
+@media (orientation:portrait){.room.in img.ph{animation:pan 26s ease-in-out .8s infinite}}
+@keyframes pan{0%,100%{object-position:50% 50%}30%{object-position:0% 50%}70%{object-position:100% 50%}}
+#apt.fit .room img.ph{object-fit:contain;animation:none;transform:none}
+#apt.fit .room .bgb{opacity:1}
+.fitbtn{position:absolute;z-index:6;right:var(--gr);bottom:calc(104px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:700}
+.fitbtn svg{width:16px;height:16px}
+.fitbtn[aria-pressed=true]{background:var(--sunset);color:var(--onyx);border-color:var(--sunset)}
+.room .lbl{position:absolute;left:var(--gx);bottom:calc(98px + env(safe-area-inset-bottom,0px));font-family:var(--display);font-size:clamp(34px,8vw,64px);line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(18px);transition:opacity .8s .2s var(--ease),transform .8s .2s var(--ease)}
+.room.in .lbl{opacity:1;transform:none}
+.room .lbl small{display:block;font-family:var(--ui);font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--sunset);margin-bottom:10px;text-shadow:none}
+#apt .shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(13,11,10,.6) 0%,rgba(13,11,10,0) 22%,rgba(13,11,10,0) 55%,rgba(13,11,10,.82) 100%)}
+.progress{position:absolute;z-index:6;left:var(--gx);right:var(--gr);top:calc(68px + env(safe-area-inset-top,0px));display:flex;gap:6px}
+.progress button{flex:1;height:28px;display:flex;align-items:center}
+.progress button i{display:block;width:100%;height:3px;border-radius:3px;background:var(--ivory-12);overflow:hidden}
+.progress button i::after{content:"";display:block;height:100%;width:100%;background:var(--ivory);transform:scaleX(0);transform-origin:left;transition:transform .5s var(--ease)}
+.progress button.done i::after,.progress button.cur i::after{transform:scaleX(1)}
+.progress button.cur i::after{background:var(--sunset)}
+.welcome{position:absolute;inset:0;z-index:4;display:grid;place-items:center;text-align:center;pointer-events:none;padding:0 var(--gr) 0 var(--gx)}
+.welcome div{opacity:0}
+#apt.enter .welcome div{animation:welcome 3.4s var(--ease) both}
+@keyframes welcome{0%{opacity:0;letter-spacing:.5em;filter:blur(8px)}25%,70%{opacity:1;letter-spacing:.2em;filter:none}100%{opacity:0;letter-spacing:.2em}}
+.welcome small{display:block;font-size:12px;font-weight:700;letter-spacing:.4em;color:var(--sunset)}
+.welcome b{display:block;font-family:var(--display);font-weight:400;font-size:clamp(36px,9vw,84px);letter-spacing:.06em;margin-top:12px}
+.apt-dock{position:absolute;z-index:6;left:var(--gx);right:var(--gr);bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center}
+.apt-dock .btn{flex:1;max-width:340px}
+.arrows{display:none;gap:8px}
+.arrows button{width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+.arrows svg{width:18px;height:18px}
+@media (min-width:900px){.arrows{display:flex;margin-left:auto}}
+
+/* listing sheet */
+.scrim{position:fixed;inset:0;z-index:30;background:rgba(13,11,10,.55);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+.scrim.on{opacity:1;visibility:visible;transition:opacity .4s}
+.drawer{position:fixed;z-index:31;left:0;right:0;bottom:0;max-height:92dvh;border-radius:26px 26px 0 0;border-bottom:0;transform:translateY(105%);transition:transform .6s var(--swift);display:flex;flex-direction:column;background:rgba(13,11,10,.86)}
+.drawer.on{transform:none}
+@media (min-width:900px){.drawer{left:auto;top:0;width:470px;max-height:none;border-radius:0;border-right:0;transform:translateX(105%)}}
+.grab{width:44px;height:5px;border-radius:5px;background:var(--ivory-12);margin:10px auto 0}
+@media (min-width:900px){.grab{display:none}}
+.d-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px var(--gr) 0 var(--gx)}
+.d-head .code{font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--sunset)}
+.d-head h3{font-family:var(--display);font-weight:400;font-size:36px;line-height:1.05;margin-top:6px}
+.x{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;border:1px solid var(--ivory-12)}
+.x svg{width:16px;height:16px}
+.d-body{overflow:auto;padding:16px var(--gr) calc(24px + env(safe-area-inset-bottom,0px)) var(--gx);display:grid;gap:18px}
+.price{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.price b{font-family:var(--display);font-weight:400;font-size:40px;font-variant-numeric:lining-nums tabular-nums}
+.tag{font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid var(--ivory-12);color:var(--ivory-70)}
+.specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.specs div{padding:12px 14px;border-radius:14px;background:rgba(243,236,225,.06)}
+.specs dt{font-size:12px;color:var(--ivory-70)}
+.specs dd{font-weight:700;font-size:16px;margin-top:3px}
+.lede{color:var(--ivory-70);line-height:1.6;font-size:15px}
+.box{padding:16px;border-radius:18px;border:1px solid var(--ivory-12);display:grid;gap:14px}
+.box h4{font-size:15px;font-weight:700}
+.row{display:grid;gap:8px}
+.row label{display:flex;justify-content:space-between;font-size:13px;color:var(--ivory-70)}
+.row label b{color:var(--ivory);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--sunset);height:28px}
+.monthly{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;border-top:1px solid var(--ivory-12)}
+.monthly span{font-size:13px;color:var(--ivory-70)}
+.monthly b{font-size:24px;font-weight:700;color:var(--sunset);font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--ivory-70);line-height:1.5}
+form.box input:not([type=range]){width:100%;height:48px;border-radius:12px;border:1px solid var(--ivory-12);background:rgba(243,236,225,.05);padding:0 14px;font-size:16px}
+form.box input::placeholder{color:rgba(243,236,225,.45)}
+.ok{font-size:13.5px;line-height:1.5;color:var(--ivory)}
+.demo{position:fixed;right:var(--gr);bottom:4px;z-index:40;font-size:10.5px;color:rgba(243,236,225,.45);pointer-events:none}
 
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
 }
 </style>
 </head>
@@ -214,270 +225,264 @@ body.ready #hero .stage{animation:drift 26s var(--ease) both}
   <div class="half top"></div><div class="half bot"></div>
   <div class="mark">
     <div class="word" aria-hidden="true">SOCIALP</div>
-    <div class="rule"></div>
-    <div class="sub">MEDIA OFFICE · DUBAI</div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="pct" id="pct">0%</div>
   </div>
-  <button class="skip" type="button">Geç</button>
 </div>
 
-<!-- 1. street -->
-<section id="hero" class="screen on" aria-label="Sokak görünümü">
-  <div class="stage">
-    <img src="img/hero.jpg" alt="Dubai'de traverten cepheli, üç katlı Socialp Media Office binası, palmiyeli sokaktan görünüm" width="1672" height="941" fetchpriority="high">
-    <svg viewBox="0 0 1672 941" aria-hidden="false">
-      <rect class="hot" x="497" y="286" width="690" height="420" tabindex="0" role="button" aria-label="Binaya gir" data-go="enter"/>
-      <circle class="ring" cx="842" cy="540" r="16"/>
-      <circle class="dot" cx="842" cy="540" r="5"/>
-    </svg>
-  </div>
-  <div class="veil"></div>
-  <div class="brand">SOCIALP<small>Media Office · Dubai</small></div>
-  <div class="hero-copy">
-    <h1>Socialp Media Office</h1>
-    <p>Traverten cepheli üç katlı bina. Üst katta Socialp ofisi, alt iki katta dört daire.</p>
-    <button class="cta" data-go="enter">Binaya gir
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
-    </button>
-  </div>
-</section>
-
-<!-- hero to facade clip (drop the Kling clip at img/hero_to_facade.mp4) -->
-<video id="clip" muted playsinline preload="auto" aria-hidden="true">
-  <source src="img/hero_to_facade.mp4" type="video/mp4">
-</video>
-
-<!-- 2. facade: floor + unit select -->
-<section id="facade" class="screen" aria-label="Kat ve daire seçimi">
-  <div class="stage">
-    <div class="sweep"></div>
-    <img src="img/facade.jpg" alt="Socialp Media Office binasının ön cephesi" width="1452" height="1083" loading="lazy">
-    <svg viewBox="0 0 1452 1083" id="fsvg">
-      <rect class="floor locked" data-floor="2" x="145" y="110" width="1165" height="262" tabindex="0" role="button" aria-label="2. kat, Socialp Media Office, ofis, satılık değil"/>
-      <rect class="floor" data-floor="1" x="115" y="372" width="1225" height="250" tabindex="0" role="button" aria-label="1. kat"/>
-      <rect class="floor" data-floor="0" x="145" y="660" width="1165" height="292" tabindex="0" role="button" aria-label="Zemin kat"/>
-
-      <rect class="unit" data-unit="1A" data-of="1" x="115" y="372" width="612" height="250" tabindex="0" role="button" aria-label="1. kat sol daire"/>
-      <rect class="unit" data-unit="1B" data-of="1" x="727" y="372" width="613" height="250" tabindex="0" role="button" aria-label="1. kat sağ daire"/>
-      <rect class="unit" data-unit="ZA" data-of="0" x="145" y="660" width="582" height="292" tabindex="0" role="button" aria-label="Zemin kat sol daire"/>
-      <rect class="unit" data-unit="ZB" data-of="0" x="727" y="660" width="583" height="292" tabindex="0" role="button" aria-label="Zemin kat sağ daire"/>
-      <text class="unit-label" data-of="1" x="421" y="505" text-anchor="middle">Sol · 1A</text>
-      <text class="unit-label" data-of="1" x="1033" y="505" text-anchor="middle">Sağ · 1B</text>
-      <text class="unit-label" data-of="0" x="436" y="815" text-anchor="middle">Sol · ZA</text>
-      <text class="unit-label" data-of="0" x="1018" y="815" text-anchor="middle">Sağ · ZB</text>
-    </svg>
-  </div>
-
-  <aside class="rail">
-    <h2 id="railTitle">Kat seçin</h2>
-    <p class="hint" id="railHint">Cephede bir kata ya da aşağıdaki listeye dokunun.</p>
-    <ul class="floors">
-      <li><button disabled aria-describedby="lockNote"><span class="n">2. Kat</span><span class="s" id="lockNote">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Socialp ofisi</span></button></li>
-      <li><button data-pick="1" aria-pressed="false"><span class="n">1. Kat</span><span class="s">2 daire · balkonlu</span></button></li>
-      <li><button data-pick="0" aria-pressed="false"><span class="n">Zemin Kat</span><span class="s">2 daire · havuz önü</span></button></li>
-    </ul>
-  </aside>
-
-  <button class="back" data-go="street">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Sokağa dön
-  </button>
-</section>
-
-<!-- listing panel -->
-<aside class="panel" id="panel" aria-labelledby="pTitle" aria-hidden="true">
-  <div class="panel-head">
-    <div><div class="code" id="pCode"></div><h3 id="pTitle"></h3></div>
-    <button class="close" id="pClose" aria-label="İlanı kapat">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
-    </button>
-  </div>
-  <div class="panel-body">
-    <p class="lede" id="pLede"></p>
-    <dl class="specs" id="pSpecs"></dl>
-    <div class="cur" role="group" aria-label="Para birimi">
-      <button data-cur="AED" aria-pressed="true">AED</button><button data-cur="USD" aria-pressed="false">USD</button><button data-cur="TRY" aria-pressed="false">TL</button>
+<!-- street -->
+<section id="street" class="scene on" aria-label="Sokak">
+  <img class="bg" src="img/hero.jpg" alt="Palmiyeli Dubai sokağında traverten cepheli Socialp Media Office binası" fetchpriority="high">
+  <div class="shade"></div>
+  <header class="topbar">
+    <div class="logo">SOCIALP<small>MEDIA OFFICE · DUBAI</small></div>
+    <div class="cur glass" role="group" aria-label="Para birimi">
+      <button data-cur="AED">AED</button><button data-cur="USD">USD</button><button data-cur="TRY">TL</button>
     </div>
-    <div class="price"><b id="pPrice" aria-live="polite"></b><span class="tag">Demo fiyat</span></div>
-    <p class="fx" id="pFx"></p>
+  </header>
+  <div class="hero reveal">
+    <span class="kicker"><i></i>4 daire satışta · Dubai</span>
+    <h1>Bu ev <em>senin</em> olabilir.</h1>
+    <p>Traverten cepheli butik bina. Üst katta Socialp ofisi, alt iki katta dört lüks daire. Binaya gir, daireni seç, odaları gez.</p>
+    <div class="facts"><span class="glass"><b>2+1</b> daireler</span><span class="glass"><b>168–184</b> m²</span><span class="glass" id="fromPrice"></span></div>
+    <div class="cta-row">
+      <button class="btn" data-go="enter">Binaya gir
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+      <button class="ghost glass" data-go="units">Daireleri gör</button>
+    </div>
   </div>
-  <div class="panel-foot">
-    <button class="primary" id="pView">Daireyi görüntüle</button>
+</section>
+
+<video id="clip" muted playsinline preload="auto" aria-hidden="true"><source src="img/hero_to_facade.mp4" type="video/mp4"></video>
+
+<!-- building -->
+<section id="building" class="scene" aria-label="Daire seçimi">
+  <div class="blur"></div>
+  <header class="topbar">
+    <button class="back glass" data-go="street"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Sokak</button>
+    <div class="cur glass" role="group" aria-label="Para birimi">
+      <button data-cur="AED">AED</button><button data-cur="USD">USD</button><button data-cur="TRY">TL</button>
+    </div>
+  </header>
+  <div class="fwrap">
+    <div class="stage" id="stage">
+      <img src="img/facade.jpg" alt="Socialp Media Office binasının ön cephesi">
+      <svg viewBox="0 0 1452 1083" id="fsvg">
+        <rect class="office" x="145" y="110" width="1165" height="262"/>
+        <rect class="unit" data-unit="1A" x="115" y="372" width="612" height="250" tabindex="0" role="button" aria-label="1A, 1. kat sol"/>
+        <rect class="unit" data-unit="1B" x="727" y="372" width="613" height="250" tabindex="0" role="button" aria-label="1B, 1. kat sağ"/>
+        <rect class="unit" data-unit="ZA" x="145" y="660" width="582" height="292" tabindex="0" role="button" aria-label="ZA, zemin kat sol"/>
+        <rect class="unit" data-unit="ZB" x="727" y="660" width="583" height="292" tabindex="0" role="button" aria-label="ZB, zemin kat sağ"/>
+        <g class="pin" id="pin"><circle class="r" cx="0" cy="0" r="18"/><circle class="d" cx="0" cy="0" r="9"/></g>
+      </svg>
+    </div>
+  </div>
+  <div class="sheet glass">
+    <div class="sheet-head"><h2>Daireni seç</h2><span>Kaydır, dokun, gir</span></div>
+    <div class="cards" id="cards"></div>
+    <div class="go-row"><button class="btn" id="enterApt" disabled>Bir daire seç</button></div>
+  </div>
+</section>
+
+<!-- apartment -->
+<section id="apt" class="scene" aria-label="Daire içi">
+  <div class="rooms" id="rooms"></div>
+  <div class="shade"></div>
+  <header class="topbar">
+    <button class="back glass" data-go="building"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Bina</button>
+    <div class="cur glass" role="group" aria-label="Para birimi">
+      <button data-cur="AED">AED</button><button data-cur="USD">USD</button><button data-cur="TRY">TL</button>
+    </div>
+  </header>
+  <nav class="progress" id="progress" aria-label="Odalar"></nav>
+  <button class="fitbtn glass" id="fit" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Tam kare</span></button>
+  <div class="welcome" aria-hidden="true"><div><small>HOŞ GELDİNİZ</small><b id="wTitle"></b></div></div>
+  <div class="apt-dock">
+    <button class="btn" id="openListing"></button>
+    <div class="arrows">
+      <button class="glass" id="prev" aria-label="Önceki oda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="glass" id="next" aria-label="Sonraki oda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<!-- listing drawer -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer glass" id="drawer" aria-labelledby="dTitle" aria-hidden="true">
+  <div class="grab"></div>
+  <div class="d-head">
+    <div><div class="code" id="dCode"></div><h3 id="dTitle"></h3></div>
+    <button class="x" id="dClose" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </div>
+  <div class="d-body">
+    <div class="price"><b id="dPrice" aria-live="polite"></b><span class="tag">Demo fiyat</span></div>
+    <div class="cur dcur" role="group" aria-label="Para birimi"><button data-cur="AED">AED</button><button data-cur="USD">USD</button><button data-cur="TRY">TL</button></div>
+    <dl class="specs" id="dSpecs"></dl>
+    <p class="lede" id="dLede"></p>
+    <div class="box">
+      <h4>Ödeme planı</h4>
+      <div class="row"><label for="down">Peşinat <b id="downV"></b></label><input type="range" id="down" min="10" max="60" step="5" value="20"></div>
+      <div class="row"><label for="term">Vade <b id="termV"></b></label><input type="range" id="term" min="12" max="72" step="6" value="48"></div>
+      <div class="monthly"><span>Aylık taksit</span><b id="monthly"></b></div>
+      <p class="note">Faizsiz geliştirici planı varsayımıyla örnek hesap. Kur yaklaşıktır, AED fiyatı esastır.</p>
+    </div>
+    <form class="box" id="visit" novalidate>
+      <h4>Görüntüleme randevusu</h4>
+      <input id="vName" name="name" placeholder="Ad soyad" autocomplete="name" required>
+      <input id="vPhone" name="phone" type="tel" placeholder="Telefon" autocomplete="tel" required>
+      <button class="btn" type="submit">Randevu iste</button>
+      <p class="ok" id="vMsg" aria-live="polite" hidden></p>
+    </form>
   </div>
 </aside>
 
-<!-- 3. apartment -->
-<section id="apt" class="screen" aria-label="Daire içi">
-  <div class="media" id="aMedia"></div>
-  <div class="apt-title"><div class="code" id="aCode"></div><h2 id="aTitle"></h2></div>
-  <button class="back" data-go="facade">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Binaya dön
-  </button>
-  <nav class="rooms" id="rooms" aria-label="Odalar"></nav>
-</section>
-
-<p class="note">Konsept çalışma. Fiyatlar örnektir.</p>
+<p class="demo">Konsept çalışma. Fiyatlar örnektir.</p>
 
 <script>
 const UNITS = {
-  "1A": {floor:"1. Kat", side:"Sol", title:"Balkonlu Daire", m2:172, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", aed:4850000,
-         lede:"Boydan boya cam, bronz doğramalar ve traverten zemin. Salon güney balkona açılıyor, yatak odaları sessiz arka cephede."},
-  "1B": {floor:"1. Kat", side:"Sağ", title:"Balkonlu Daire", m2:168, rooms:"2+1", view:"Havuz ve palmiye", out:"Cam korkuluklu balkon", aed:4720000,
-         lede:"Sol dairenin simetriği. Sabah güneşi salonda, akşam ışığı balkonda."},
-  "ZA": {floor:"Zemin Kat", side:"Sol", title:"Havuz Önü Daire", m2:184, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", aed:5100000,
-         lede:"Zeytin ağaçlı ön bahçe ve yansıma havuzuna bakan yüksek tavanlı zemin daire."},
-  "ZB": {floor:"Zemin Kat", side:"Sağ", title:"Havuz Önü Daire", m2:180, rooms:"2+1", view:"Yansıma havuzu", out:"Özel ön teras", aed:4980000,
-         lede:"Girişe en yakın daire. Ceviz kapı, traverten hol ve havuza açılan salon."}
+  "1A":{floor:"1. Kat · Sol", title:"Balkonlu Daire", m2:172, rooms:"2+1", view:"Palmiye ve şehir", out:"Cam korkuluklu balkon", aed:4850000,
+        lede:"Boydan boya cam, bronz doğramalar ve traverten zemin. Salon balkona açılıyor, yatak odaları sessiz arka cephede."},
+  "1B":{floor:"1. Kat · Sağ", title:"Balkonlu Daire", m2:168, rooms:"2+1", view:"Palmiye ve şehir", out:"Cam korkuluklu balkon", aed:4720000,
+        lede:"1A'nın simetriği. Sabah güneşi salonda, akşam ışığı balkonda. İkinci oda çalışma odası olarak kurgulandı."},
+  "ZA":{floor:"Zemin Kat · Sol", title:"Havuz Önü Daire", m2:184, rooms:"2+1", view:"Yansıma havuzu", out:"Özel teras ve bahçe", aed:5100000,
+        lede:"Zeytin ağaçlı özel teras ve yansıma havuzuna açılan yüksek tavanlı salon. Şömineli yaşam alanı."},
+  "ZB":{floor:"Zemin Kat · Sağ", title:"Havuz Önü Daire", m2:180, rooms:"2+1", view:"Yansıma havuzu", out:"Özel teras ve bahçe", aed:4980000,
+        lede:"Ceviz giriş kapısı, sekiz kişilik yemek alanı ve küvetli ebeveyn banyosu. Girişe en yakın daire."}
 };
-/* approximate demo rates per 1 AED; USD pegged at 3.6725, USD/TRY about 50.8 (Dec 2026) */
-const FX = {AED:{r:1, sym:"AED ", loc:"tr-TR"}, USD:{r:1/3.6725, sym:"$", loc:"en-US"}, TRY:{r:50.8/3.6725, sym:"₺", loc:"tr-TR"}};
-let cur = "AED";
-try{ cur = localStorage.getItem("cur") || "AED"; }catch(e){}
-function renderPrice(){
-  if (!current) return;
-  const f = FX[cur], v = Math.round(UNITS[current].aed * f.r / 1000) * 1000;
-  $("#pPrice").textContent = f.sym + new Intl.NumberFormat(f.loc).format(v);
-  $("#pFx").textContent = cur === "AED" ? "" : "Kur yaklaşıktır, AED fiyatı esastır.";
-  $$("[data-cur]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cur === cur));
-}
-const PILOT = "1A"; // first apartment with interior media
-const ROOMS = [
-  {id:"salon", name:"Salon"},
-  {id:"mutfak", name:"Mutfak"},
-  {id:"oda1", name:"Oda 1"},
-  {id:"oda2", name:"Oda 2"}
-];
+const ROOMS = [["salon","Salon"],["mutfak","Mutfak"],["oda1","Ebeveyn odası"],["oda2","Oda 2"]];
+const PIN = {"1A":[421,497],"1B":[1033,497],"ZA":[436,806],"ZB":[1018,806]};
+/* approximate rates per 1 AED; USD pegged at 3.6725, USD/TRY about 50.8 (Dec 2026) */
+const FX = {AED:{r:1,f:v=>"AED "+fmt(v,"tr-TR")}, USD:{r:1/3.6725,f:v=>"$"+fmt(v,"en-US")}, TRY:{r:50.8/3.6725,f:v=>"₺"+fmt(v,"tr-TR")}};
+function fmt(v,l){return new Intl.NumberFormat(l).format(v)}
+function short(aed){const c=FX[cur], v=aed*c.r; const s=v>=1e6?(v/1e6).toLocaleString("tr-TR",{maximumFractionDigits:2})+"M":Math.round(v/1e3)+"K"; return ({AED:"AED ",USD:"$",TRY:"₺"})[cur]+s}
+function money(aed,step=1000){const c=FX[cur]; return c.f(Math.round(aed*c.r/step)*step)}
 
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let current = null;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const big=()=>innerWidth*(devicePixelRatio||1)>2000;
+let cur="AED", sel=null, apt=null;
+try{cur=localStorage.getItem("cur")||"AED"}catch(e){}
 
+/* scenes */
 function show(id){
-  $$(".screen").forEach(s => s.classList.toggle("on", s.id === id));
-  const el = document.getElementById(id); el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter");
-  history.replaceState(null, "", id === "hero" ? location.pathname : "#" + id);
+  $$(".scene").forEach(s=>s.classList.toggle("on",s.id===id));
+  const el=document.getElementById(id); el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter");
+  try{history.replaceState(null,"",id==="street"?location.pathname:"#"+id)}catch(e){}
 }
 
-/* street -> facade */
-const clip = $("#clip");
-let clipOk = false;
-clip.addEventListener("loadeddata", () => clipOk = true);
+/* currency */
+function renderCur(){
+  $$("[data-cur]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.cur===cur));
+  $("#fromPrice").innerHTML=`<b>${short(Math.min(...Object.values(UNITS).map(u=>u.aed)))}</b>'den`;
+  renderCards(); if(apt){ renderDrawer(); $("#openListing").textContent=`İlan · ${short(UNITS[apt].aed)}`; }
+}
+
+/* intro with real preload progress */
+(function(){
+  const intro=$("#intro"), word=intro.querySelector(".word");
+  word.innerHTML=[..."SOCIALP"].map((c,i)=>`<span style="animation-delay:${.1+i*.08}s">${c}</span>`).join("");
+  const srcs=["img/hero.jpg","img/facade.jpg"]; let n=0, done=false;
+  const tick=()=>{n++; const p=n/srcs.length; $("#bar").style.setProperty("--p",p); $("#pct").textContent=Math.round(p*100)+"%"};
+  const loads=srcs.map(s=>new Promise(r=>{const i=new Image(); i.onload=i.onerror=()=>{tick();r()}; i.src=s}));
+  const open=()=>{ if(done) return; done=true; intro.classList.add("open"); document.body.classList.add("ready"); setTimeout(()=>intro.classList.add("gone"),1400) };
+  if(reduce||location.hash){ intro.classList.add("gone"); document.body.classList.add("ready"); done=true; }
+  else{ Promise.all([...loads,new Promise(r=>setTimeout(r,2300))]).then(()=>setTimeout(open,300)); intro.addEventListener("click",open); }
+})();
+
+/* street -> building */
+const clip=$("#clip"); let clipOk=false; clip.addEventListener("loadeddata",()=>clipOk=true);
 async function enter(){
-  if (clipOk && !reduce){
-    clip.currentTime = 0;
-    clip.classList.add("on");
-    try{
-      await clip.play();
-      clip.onended = () => { show("facade"); setTimeout(() => clip.classList.remove("on"), 300); };
-      return;
-    }catch(e){ clip.classList.remove("on"); }
-  }
-  show("facade");
+  if(clipOk&&!reduce){ clip.currentTime=0; clip.classList.add("on");
+    try{ await clip.play(); clip.onended=()=>{ show("building"); setTimeout(()=>clip.classList.remove("on"),250) }; return }catch(e){ clip.classList.remove("on") } }
+  show("building");
 }
 
-/* floor select */
-const fsvg = $("#fsvg");
-function pick(floor){
-  closePanel();
-  fsvg.classList.add("picking");
-  $$(".floor").forEach(f => f.classList.toggle("sel", f.dataset.floor === String(floor)));
-  $$("#fsvg [data-of]").forEach(u => u.classList.toggle("of-sel", u.dataset.of === String(floor)));
-  $$("[data-pick]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pick === String(floor)));
-  $("#railTitle").textContent = floor == 1 ? "1. Kat" : "Zemin Kat";
-  $("#railHint").textContent = "Sol ya da sağ daireyi seçin.";
+/* unit cards */
+function renderCards(){
+  const lock=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+  $("#cards").innerHTML=Object.entries(UNITS).map(([k,u])=>
+    `<button class="card${sel===k?" sel":""}" data-unit="${k}" aria-pressed="${sel===k}"><span class="code">${k}</span><span class="t">${u.title}</span><span class="m">${u.floor} · ${u.m2} m²</span><span class="p">${short(u.aed)}</span></button>`).join("")
+    +`<div class="card locked"><span class="code">2</span><span class="t">Socialp Media Office</span><span class="m">Üst kat · Ofis</span><span class="p">${lock}Satılık değil</span></div>`;
 }
-function lockedFloor(){
-  $("#railTitle").textContent = "Socialp Media Office";
-  $("#railHint").textContent = "Üst kat Socialp ofisidir. Satılık ya da kiralık değil.";
-}
-
-/* listing panel */
-const panel = $("#panel");
-function openUnit(code){
-  current = code;
-  const u = UNITS[code];
-  $$(".unit").forEach(r => r.classList.toggle("active", r.dataset.unit === code));
-  $("#pCode").textContent = `${u.floor} · ${u.side} · ${code}`;
-  $("#pTitle").textContent = u.title;
-  $("#pLede").textContent = u.lede;
-  $("#pSpecs").innerHTML = [["Alan", u.m2 + " m²"], ["Oda", u.rooms], ["Manzara", u.view], ["Dış alan", u.out]]
-    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  renderPrice();
-  const view = $("#pView");
-  view.disabled = false;
-  view.textContent = "Daireyi görüntüle";
-  panel.classList.add("on");
-  panel.setAttribute("aria-hidden", "false");
-  $("#pClose").focus({preventScroll:true});
-}
-function closePanel(){
-  panel.classList.remove("on");
-  panel.setAttribute("aria-hidden", "true");
-  $$(".unit").forEach(r => r.classList.remove("active"));
+function pick(k){
+  sel=k; renderCards();
+  $$(".unit").forEach(r=>r.classList.toggle("sel",r.dataset.unit===k));
+  $("#fsvg").classList.add("dimmed");
+  const [x,y]=PIN[k]; const pin=$("#pin"); pin.setAttribute("transform",`translate(${x} ${y})`); pin.classList.add("on");
+  ROOMS.slice(0,2).forEach(([id])=>{const im=new Image(); im.src=`img/apt/${k}/${id}${big()?"@4k":""}.jpg`});
+  const b=$("#enterApt"); b.disabled=false; b.textContent=`${k} dairesine gir`;
+  const c=$(`.card[data-unit="${k}"]`); c&&c.scrollIntoView({behavior:reduce?"auto":"smooth",inline:"nearest",block:"nearest"});
 }
 
-/* apartment view */
-function openApt(){
-  const u = UNITS[current];
-  $("#aCode").textContent = `${u.floor} · ${u.side} · ${current}`;
-  $("#aTitle").textContent = u.title;
-  $("#rooms").innerHTML = ROOMS.map((r, i) => `<button data-room="${r.id}" aria-pressed="${i === 0}">${r.name}</button>`).join("");
-  room(ROOMS[0].id);
-  closePanel();
+/* apartment */
+function openApt(k){
+  apt=k; const u=UNITS[k];
+  $("#wTitle").textContent=`${k} · ${u.title}`;
+  $("#rooms").innerHTML=ROOMS.map(([id,name],i)=>
+    `<div class="room" data-i="${i}"><img class="bgb" src="img/apt/${k}/${id}.jpg" alt="" aria-hidden="true" loading="lazy"><img class="ph" src="img/apt/${k}/${id}${big()?"@4k":""}.jpg" alt="${k} ${name}" decoding="async" fetchpriority="${i?"low":"high"}" onerror="this.onerror=null;this.src='img/apt/${k}/${id}.jpg'"><div class="lbl"><small>${k} · ${i+1}/${ROOMS.length}</small>${name}</div></div>`).join("");
+  $("#progress").innerHTML=ROOMS.map(([,n],i)=>`<button data-room="${i}" aria-label="${n}"><i></i></button>`).join("");
+  $("#rooms").scrollLeft=0; setRoom(0);
+  $("#openListing").textContent=`İlan · ${short(u.aed)}`;
   show("apt");
 }
-function room(id){
-  $$("#rooms button").forEach(b => b.setAttribute("aria-pressed", b.dataset.room === id));
-  const r = ROOMS.find(x => x.id === id);
-  // media slot: img/apt/<unit>/<room>.jpg (or .mp4) once interiors are ready
-  const media = $("#aMedia");
-  const img = new Image();
-  img.alt = r.name;
-  img.onload = () => { media.innerHTML = ""; media.append(img); };
-  img.onerror = () => { media.innerHTML = `<div class="soon"><h2>${r.name}</h2><p>Bu odanın fotoğrafları ve geçiş klipleri hazırlanıyor.</p></div>`; };
-  img.src = `img/apt/${current}/${id}.jpg`;
+function setRoom(i){
+  $$(".room").forEach((r,j)=>r.classList.toggle("in",j===i));
+  $$("#progress button").forEach((b,j)=>{b.classList.toggle("cur",j===i);b.classList.toggle("done",j<i)});
 }
+function goRoom(i){ i=Math.max(0,Math.min(ROOMS.length-1,i)); const r=$("#rooms"); r.scrollTo({left:i*r.clientWidth,behavior:reduce?"auto":"smooth"}) }
+let st; $("#rooms").addEventListener("scroll",()=>{ clearTimeout(st); st=setTimeout(()=>{const r=$("#rooms"); setRoom(Math.round(r.scrollLeft/r.clientWidth))},80) });
+const curRoom=()=>Math.round($("#rooms").scrollLeft/$("#rooms").clientWidth);
+
+/* drawer */
+function renderDrawer(){
+  const u=UNITS[apt];
+  $("#dCode").textContent=`${apt} · ${u.floor.toUpperCase()}`;
+  $("#dTitle").textContent=u.title;
+  $("#dPrice").textContent=money(u.aed);
+  $("#dSpecs").innerHTML=[["Alan",u.m2+" m²"],["Oda",u.rooms],["Manzara",u.view],["Dış alan",u.out]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  $("#dLede").textContent=u.lede;
+  calc();
+}
+function calc(){
+  const d=+$("#down").value, n=+$("#term").value, p=UNITS[apt].aed;
+  $("#downV").textContent=`%${d} · ${money(p*d/100)}`;
+  $("#termV").textContent=`${n} ay`;
+  $("#monthly").textContent=money(p*(1-d/100)/n,10);
+}
+function openDrawer(){ renderDrawer(); $("#drawer").classList.add("on"); $("#scrim").classList.add("on"); $("#drawer").setAttribute("aria-hidden","false"); $("#dClose").focus({preventScroll:true}) }
+function closeDrawer(){ $("#drawer").classList.remove("on"); $("#scrim").classList.remove("on"); $("#drawer").setAttribute("aria-hidden","true") }
 
 /* events */
-document.addEventListener("click", e => {
-  const c = e.target.closest("[data-cur]");
-  if (c){ cur = c.dataset.cur; try{ localStorage.setItem("cur", cur); }catch(_){} renderPrice(); return; }
-  const t = e.target.closest("[data-go],[data-pick],[data-floor],[data-unit],[data-room]");
-  if (!t) return;
-  if (t.dataset.go === "enter") enter();
-  else if (t.dataset.go === "street") { closePanel(); show("hero"); }
-  else if (t.dataset.go === "facade") show("facade");
-  else if (t.dataset.pick) pick(t.dataset.pick);
-  else if (t.dataset.unit) openUnit(t.dataset.unit);
-  else if (t.dataset.room) room(t.dataset.room);
-  else if (t.dataset.floor) t.classList.contains("locked") ? lockedFloor() : pick(t.dataset.floor);
+document.addEventListener("click",e=>{
+  const c=e.target.closest("[data-cur]"); if(c){ cur=c.dataset.cur; try{localStorage.setItem("cur",cur)}catch(_){} renderCur(); return }
+  const t=e.target.closest("[data-go],[data-unit],[data-room]"); if(!t) return;
+  if(t.dataset.go==="enter") enter();
+  else if(t.dataset.go==="units"){ show("building"); }
+  else if(t.dataset.go==="street") show("street");
+  else if(t.dataset.go==="building"){ closeDrawer(); show("building"); }
+  else if(t.dataset.unit) pick(t.dataset.unit);
+  else if(t.dataset.room) goRoom(+t.dataset.room);
 });
-document.addEventListener("keydown", e => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches("svg [role=button]")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", {bubbles:true})); }
-  if (e.key === "Escape") closePanel();
+document.addEventListener("keydown",e=>{
+  if((e.key==="Enter"||e.key===" ")&&e.target.matches("svg [role=button]")){ e.preventDefault(); pick(e.target.dataset.unit) }
+  if(e.key==="Escape") closeDrawer();
+  if($("#apt").classList.contains("on")&&!$("#drawer").classList.contains("on")){ if(e.key==="ArrowRight") goRoom(curRoom()+1); if(e.key==="ArrowLeft") goRoom(curRoom()-1) }
 });
-$("#pClose").addEventListener("click", closePanel);
-$("#pView").addEventListener("click", openApt);
-/* intro */
-(function(){
-  const intro = $("#intro");
-  const word = intro.querySelector(".word");
-  word.innerHTML = [..."SOCIALP"].map((c, i) => `<span style="animation-delay:${.15 + i * .09}s">${c}</span>`).join("");
-  let done = false;
-  function openIntro(){
-    if (done) return; done = true;
-    intro.classList.add("open");
-    document.body.classList.add("ready");
-    setTimeout(() => intro.classList.add("gone"), 1500);
-  }
-  if (reduce || location.hash){ intro.classList.add("gone"); document.body.classList.add("ready"); done = true; }
-  else {
-    setTimeout(openIntro, 3000);
-    intro.addEventListener("click", openIntro);
-    intro.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") openIntro(); });
-  }
-})();
-if (location.hash === "#facade") show("facade");
+$("#enterApt").addEventListener("click",()=>sel&&openApt(sel));
+$("#openListing").addEventListener("click",openDrawer);
+$("#fit").addEventListener("click",()=>{const on=$("#apt").classList.toggle("fit"); $("#fit").setAttribute("aria-pressed",on); $("#fit span").textContent=on?"Kırp":"Tam kare"});
+$("#dClose").addEventListener("click",closeDrawer);
+$("#scrim").addEventListener("click",closeDrawer);
+$("#prev").addEventListener("click",()=>goRoom(curRoom()-1));
+$("#next").addEventListener("click",()=>goRoom(curRoom()+1));
+$("#down").addEventListener("input",calc); $("#term").addEventListener("input",calc);
+$("#visit").addEventListener("submit",e=>{
+  e.preventDefault(); const m=$("#vMsg"); m.hidden=false;
+  if(!$("#vName").value.trim()||$("#vPhone").value.replace(/\D/g,"").length<7){ m.textContent="Ad ve telefon numarası gerekli. Telefonu en az 7 rakamla yaz."; return }
+  m.textContent=`Demo site: ${apt} için randevu talebi bu sürümde bir yere gönderilmiyor. Yayına alınırken WhatsApp ya da e-posta bağlanacak.`;
+});
+renderCur();
+if(location.hash==="#building") show("building");
 </script>
 </body>
 </html>
