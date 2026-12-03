@@ -6,6 +6,7 @@ Kamera binanın tam karşısında, göz hizasında. Kare, foto modeline
 import bpy, math, sys, random
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "hero_3d.png"
+SHOT = sys.argv[4] if len(sys.argv) > 4 else "hero"  # hero | facade
 W = int(sys.argv[2]) if len(sys.argv) > 2 else 1600
 SAMPLES = int(sys.argv[3]) if len(sys.argv) > 3 else 64
 random.seed(7)
@@ -148,6 +149,11 @@ bpy.ops.object.camera_add(location=(0, -26.2, 1.65), rotation=(math.radians(90),
 cam = bpy.context.object
 cam.data.lens = 15
 cam.data.shift_y = 0.12
+if SHOT == "facade":  # kaldırımdan, binaya yakın, 3 kat kadrajı dolduruyor
+    cam.location = (0, -15.5, 1.7)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    cam.data.lens = 16
+    cam.data.shift_y = 0.22
 sc.camera = cam
 
 sc.render.engine = "CYCLES"
