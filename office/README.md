@@ -132,3 +132,7 @@ Bilgisayar yalnızca tarayıcı/giriş gerektiren işler için gerekir; diğer i
 
 `lib/models.js` her ajanın modelini ve çabasını tutar (haiku | sonnet | opus, çaba low | medium | high | xhigh; hepsi güncel 5.5 sürümü). `GET /api/inbox` her işe `run` (ve ekip adımlarına ayrı `run`) ekler; postacı işi bu model ve çabayla bir alt ajana yaptırır. Ajan kartında "Çalıştığı yapay zekâ" satırı görünür. Değiştirmek için dosyayı düzenle, `main`'e merge et.
 
+
+## Laptop postacısı
+
+Bulut postacı Chrome/giriş/laptop dosyası gereken işi `blocked: "BİLGİSAYAR: ..."` ile bırakır. Laptop açıkken `powershell -ExecutionPolicy Bypass -File office/scripts/laptop_postman.ps1` her 2 dakikada `GET /api/inbox?pc=1` bakar, bu işleri `claude -p` ile yapar. Laptop kapalı ya da uykudaysa iş bekler.

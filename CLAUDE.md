@@ -21,7 +21,7 @@ Kurallar:
 4. Web projesi yayına girince/durumu değişince `project.upsert`.
 5. Video, görsel, site teslim: `https://socialp-office.vercel.app/scripts/office_upload.py --job <msg id> --agent <ajan> dosya` (site için `--site <url>`). Dosyayı ayrıca bu sohbette kurucuya ver (SendUserFile), oradan indirsin.
 6. `revisions` varsa kurucu düzenleme istiyor: en son isteği uygula, yeniden `tamam` yap, yeni `result` yaz.
-7. Bir işi yapamıyorsan (giriş, dosya, onay eksik) sessiz kalma: `inbox.update` `{id, blocked:"sebep, ne gerekli"}`. İş `takildi` olur, kurucu görür. Sonra sıradaki işe geç.
+7. Bir iş Chrome, giriş yapılmış site ya da laptop dosyası gerektiriyorsa `blocked` metni `BİLGİSAYAR:` ile başlasın; laptop postacısı (`office/scripts/laptop_postman.ps1`) alır. Bir işi yapamıyorsan (giriş, dosya, onay eksik) sessiz kalma: `inbox.update` `{id, blocked:"sebep, ne gerekli"}`. İş `takildi` olur, kurucu görür. Sonra sıradaki işe geç.
 9. Model ve çaba: her işi `/api/inbox` içindeki `run` ile (iş ya da `steps` adımı, ajan başına) Agent aracıyla bir alt ajana yaptır: `model` = run.model (haiku|sonnet|opus), `effort` = run.effort (low|medium|high|xhigh). Bu CLAUDE.md kuralı çaba seviyesini açıkça ister. `run.xhigh` yazıyorsa yalnızca o durumda xhigh kullan. `run.rule` varsa alt ajanın görevine ekle. Ayarlar `office/lib/models.js`. Postacı kendisi yalnızca okur, dağıtır, ofise durumu yazar; işi kendisi yapmaz. Alt ajana işin metnini, ek dosyaları, ajan rolünü (`office/lib/roster.js`) ve bu dosyanın ilgili kurallarını ver.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 

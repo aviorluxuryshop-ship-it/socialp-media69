@@ -12,6 +12,15 @@ export default async function handler(req, res) {
   if (!(await whoIs(req))) return send(res, 401, { error: 'Giriş gerekli.' });
   try {
     const { db } = await loadDb();
+    // ?pc=1: jobs the cloud postman could not do and marked as needing the computer.
+    if (req.query && req.query.pc) {
+      const pc = db.inbox.filter((m) => m.status === 'takildi' && /^BİLGİSAYAR/i.test(m.blocked || '')).map((m) => ({
+        id: m.id, agent: m.agent, run: runFor(m.agent), text: m.text, blocked: m.blocked,
+        attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
+        revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,
+      }));
+      return send(res, 200, { open: pc.length, tasks: pc });
+    }
     const tasks = db.inbox.filter((m) => OPEN.has(m.status)).map((m) => ({
       id: m.id, status: m.status, agent: m.agent, run: runFor(m.agent), text: m.text, project: m.project || undefined,
       steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
