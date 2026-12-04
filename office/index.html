@@ -26,6 +26,11 @@
   <a class="skip" href="#panel">İçeriğe geç</a>
   <div id="world" class="world" aria-hidden="false"></div>
   <div class="veil" id="veil" aria-hidden="true"></div>
+  <div class="elevator" id="elevator" hidden aria-hidden="true">
+    <div class="elev-door elev-door-l"></div>
+    <div class="elev-door elev-door-r"></div>
+    <div class="elev-display"><span class="elev-arrow" aria-hidden="true">▲</span><span class="elev-floor" id="elev-floor">0</span><span class="elev-name">Socialp Media Web Design Office</span></div>
+  </div>
 
   <!-- Arrival: the city at night, then "Ofise git". -->
   <section class="gate" id="gate" aria-labelledby="gate-title">
@@ -56,6 +61,7 @@
         <span class="chip-time" id="clock-time">--:--</span>
         <span class="chip-mode" id="clock-mode">Gündüz</span>
       </button>
+      <button class="chip" type="button" id="walk-btn" aria-pressed="true" title="Ofiste yürü ya da yukarıdan bak"><span id="walk-label">Üstten bak</span></button>
       <button class="chip chip-icon" type="button" id="home-btn" aria-label="Tüm ofisi göster" title="Tüm ofisi göster">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
       </button>
