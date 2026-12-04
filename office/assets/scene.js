@@ -25,7 +25,7 @@ function canvasTexture(w, h, draw, { repeat, srgb = true } = {}) {
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
@@ -199,7 +199,7 @@ function buildCity(markImg, renderer) {
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
-    t.anisotropy = 8;
+    t.anisotropy = 16;
     return t;
   };
   const tower = new THREE.Group();
@@ -403,7 +403,9 @@ function buildOffice(markImg, renderer) {
   const sun = new THREE.DirectionalLight('#fff6ea', 2.4);
   sun.position.set(30, 48, 22);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 3;
+  sun.shadow.blurSamples = 16;
   sun.shadow.camera.left = -34;
   sun.shadow.camera.right = 34;
   sun.shadow.camera.top = 34;
@@ -422,15 +424,16 @@ function buildOffice(markImg, renderer) {
     glass: new THREE.MeshStandardMaterial({ color: '#dbe8ee', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.26, depthWrite: false }),
     frost: new THREE.MeshStandardMaterial({ color: '#f4f7f8', roughness: 0.85, transparent: true, opacity: 0.72, depthWrite: false }),
     brassDoor: new THREE.MeshStandardMaterial({ color: '#c49a5a', roughness: 0.3, metalness: 0.85, emissive: '#6b4a1c', emissiveIntensity: 0.5 }),
-    frame: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.4, metalness: 0.8 }),
+    frame: new THREE.MeshStandardMaterial({ color: '#25272b', roughness: 0.45, metalness: 0.3 }),
     desk: new THREE.MeshStandardMaterial({ color: '#2a211b', roughness: 0.45, metalness: 0.05 }),
-    black: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.5, metalness: 0.4 }),
+    black: new THREE.MeshStandardMaterial({ color: '#26272a', roughness: 0.55, metalness: 0.12 }),
     leather: new THREE.MeshStandardMaterial({ color: '#1d1d20', roughness: 0.7 }),
     figure: new THREE.MeshStandardMaterial({ color: '#ebe8e3', roughness: 0.75 }),
     founder: new THREE.MeshStandardMaterial({ color: '#121214', roughness: 0.6 }),
     stone: new THREE.MeshStandardMaterial({ color: '#efece7', roughness: 0.25, metalness: 0.05 }),
     foliage: new THREE.MeshStandardMaterial({ color: '#7f8a78', roughness: 0.9, flatShading: true }),
     pot: new THREE.MeshStandardMaterial({ color: '#2a2a2c', roughness: 0.8 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#4a3a2e', roughness: 0.55 }),
     lampGlow: new THREE.MeshBasicMaterial({ color: '#ffe2b8', toneMapped: false }),
   };
 
@@ -465,7 +468,7 @@ function buildOffice(markImg, renderer) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
-    t.anisotropy = 8;
+    t.anisotropy = 16;
     t.needsUpdate = true;
     for (const m of [M.floor, M.desk, M.wall]) m.needsUpdate = true;
   });
@@ -474,7 +477,7 @@ function buildOffice(markImg, renderer) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
-    t.anisotropy = 8;
+    t.anisotropy = 16;
     mat.map = t;
     mat.needsUpdate = true;
   };
@@ -660,7 +663,7 @@ function buildOffice(markImg, renderer) {
     top.position.y = 0.76;
     g.add(top);
     for (const sx of [-0.88, 0.88]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.8), M.black);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.8), M.trim);
       leg.position.set(sx, 0.37, 0);
       g.add(leg);
     }
@@ -826,7 +829,7 @@ function buildOffice(markImg, renderer) {
       const outerX = col === 0 ? R.x0 : R.x1;
       const backWall = add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.8, ROOM_D + GAP), M.wall));
       backWall.position.set(outerX, 1.4, R.cz);
-      const baseboard = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, ROOM_D + GAP), M.frame), { cast: false });
+      const baseboard = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, ROOM_D + GAP), M.trim), { cast: false });
       baseboard.position.set(outerX + (col === 0 ? 0.12 : -0.12), 0.12, R.cz);
       // Glass partitions between rooms (along x), with thin black mullions.
       const pz = R.z1 + GAP / 2;
@@ -937,7 +940,21 @@ function buildOffice(markImg, renderer) {
   // Furniture and objects that say what each room does, in a quiet palette:
   // walnut, black metal, bone fabric, stone, the brand's own photographs on the walls.
   const fabric = new THREE.MeshStandardMaterial({ color: '#d6cfc3', roughness: 0.95 });
-  const charcoal = new THREE.MeshStandardMaterial({ color: '#2b2b2e', roughness: 1 });
+  // Wool-pile look for rugs: fine speckle + weave lines, tinted by the material colour.
+  const fibreTex = canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, h);
+    const rr = rand(11);
+    for (let i = 0; i < 9000; i++) {
+      const v = 200 + Math.round(rr() * 55);
+      g.fillStyle = `rgba(${v - 40},${v - 40},${v - 40},0.18)`;
+      g.fillRect(rr() * w, rr() * h, 1 + rr() * 2, 1);
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.05)';
+    for (let y = 0; y < h; y += 4) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  }, { repeat: [3, 3] });
+  const rugMat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 1, map: fibreTex, bumpMap: fibreTex, bumpScale: 0.6 });
+  const charcoal = rugMat('#3a3a3e');
   const brass = new THREE.MeshStandardMaterial({ color: '#b08a55', roughness: 0.35, metalness: 0.8 });
   const white = new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.4 });
   const photoLoader = new THREE.TextureLoader();
@@ -1136,7 +1153,7 @@ function buildOffice(markImg, renderer) {
     const n = row * 2 + col;
     // a rug under the desk cluster
     const deskX = col === 0 ? R.x0 + 6.8 : R.x1 - 6.8;
-    rug(deskX, R.cz - 0.3, 6.4, 6.6, n % 2 ? charcoal : new THREE.MeshStandardMaterial({ color: '#cfc6b8', roughness: 1 }));
+    rug(deskX, R.cz - 0.3, 6.4, 6.6, n % 2 ? charcoal : rugMat('#d9d0c2'));
     // photographs either side of the wall screen
     art(wallX, 1.55, R.cz - 3.3, 1.1, 1.4, face, n);
     art(wallX, 1.55, R.cz + 3.3, 1.1, 1.4, face, n + 3);
@@ -1206,7 +1223,7 @@ function buildOffice(markImg, renderer) {
   }));
 
   // Corridor: a long runner, planters at each room break, a coffee bar at the far end.
-  rug(0, 2, 2.2, totalD + 2, new THREE.MeshStandardMaterial({ color: '#232325', roughness: 1 }));
+  rug(0, 2, 2.2, totalD + 2, rugMat('#2f2f32'));
   for (let row = 0; row < PLAN.length - 1; row++) {
     const z = roomRect(row, 0).z1 + GAP / 2;
     for (const x of [-CORRIDOR / 2 + 0.45, CORRIDOR / 2 - 0.45]) {
@@ -1225,7 +1242,7 @@ function buildOffice(markImg, renderer) {
   loungeChair(8, recZ - 0.6, Math.PI * 0.85);
   loungeChair(10, recZ - 0.6, -Math.PI * 0.85);
   coffeeTable(9, recZ - 1.6, 0.45);
-  rug(9, recZ - 1.2, 4, 3, new THREE.MeshStandardMaterial({ color: '#cfc6b8', roughness: 1 }));
+  rug(9, recZ - 1.2, 4, 3, rugMat('#d9d0c2'));
   floorLamp(11.6, recZ + 0.6);
   plant(6.3, recZ + 0.8, 1.1);
 
@@ -1459,7 +1476,7 @@ function buildOffice(markImg, renderer) {
     const stepZ = 3.6;
     const nx = Math.floor(cw / stepX);
     const nz = Math.floor(cd / stepZ);
-    const panel = new THREE.InstancedMesh(new THREE.BoxGeometry(1.3, 0.04, 0.55), new THREE.MeshBasicMaterial({ color: '#fffaf0', toneMapped: false }), nx * nz);
+    const panel = new THREE.InstancedMesh(new THREE.BoxGeometry(1.3, 0.04, 0.55), new THREE.MeshBasicMaterial({ color: '#f3e7cf', toneMapped: false }), nx * nz);
     const mtx = new THREE.Matrix4();
     let k = 0;
     for (let i = 0; i < nx; i++) {
@@ -1722,14 +1739,14 @@ export async function createWorld(host, { onAgent, onDept, onSit } = {}) {
   const markImg = await loadImage('/assets/socialp-mark.png');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   // Adaptive resolution: start at up to 1.5x, step down when frames run slow.
-  const MAX_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  const MAX_DPR = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
   let dpr = MAX_DPR;
   renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // The office barely moves: shadows are redrawn a few times a second, not every frame.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
