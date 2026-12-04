@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { AGENTS, DEPARTMENTS, DEPT_BY_ID } from '/lib/roster.js';
@@ -1124,6 +1125,7 @@ function buildOffice(markImg, renderer) {
   function setMode(name) {
     const p = PALETTE[name] || PALETTE.day;
     scene.background = new THREE.Color(p.bg);
+    if (scene.fog) scene.fog.color.copy(scene.background);
     hemi.color.set(p.hemiSky);
     hemi.groundColor.set(p.hemiGround);
     hemi.intensity = p.hemi;
@@ -1234,7 +1236,100 @@ function buildOffice(markImg, renderer) {
   }
 
   const center = new THREE.Vector3(0, 0, 2);
-  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, faceTo, isGreeting };
+  // Speed: the furniture, walls and glass never move, so each room's static
+  // meshes are fused by material into a few big meshes (hundreds of draw calls
+  // become a few dozen). Cells keep culling local: a cell outside the view is skipped.
+  const cull = [];
+  function fuseStatic() {
+    scene.updateMatrixWorld(true);
+    // Each desk: everything that stays put (desk, chair, props) fuses by material
+    // inside the agent's group; the figure and the screen stay separate (they move).
+    for (const id in agentNodes) {
+      const n = agentNodes[id];
+      const g = n.group;
+      const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+      const byMat = new Map();
+      g.traverse((o) => {
+        if (!o.isMesh || o === n.screen || o === n.ring || screens.includes(o)) return;
+        let a = o.parent;
+        while (a && a !== g) { if (a === n.figure) return; a = a.parent; }
+        if (Array.isArray(o.material)) return;
+        const k = o.material.uuid + (o.castShadow ? 'c' : '');
+        (byMat.get(k) || byMat.set(k, []).get(k)).push(o);
+      });
+      for (const list of byMat.values()) {
+        if (list.length < 2) continue;
+        const geos = list.map((m) => {
+          const gg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+          for (const name of Object.keys(gg.attributes)) if (!['position', 'normal', 'uv'].includes(name)) gg.deleteAttribute(name);
+          if (!gg.attributes.uv) gg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2));
+          gg.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+          return gg;
+        });
+        const merged = mergeGeometries(geos, false);
+        geos.forEach((x) => x.dispose());
+        if (!merged) continue;
+        const mesh = new THREE.Mesh(merged, list[0].material);
+        mesh.castShadow = list[0].castShadow;
+        mesh.receiveShadow = true;
+        mesh.userData.agentId = id;
+        g.add(mesh);
+        for (const m of list) {
+          m.parent.remove(m);
+          m.geometry.dispose();
+          const i = pickables.indexOf(m);
+          if (i >= 0) pickables.splice(i, 1);
+        }
+        pickables.push(mesh);
+      }
+    }
+    for (const id in agentNodes) { agentNodes[id].group.userData.cull = true; cull.push(agentNodes[id].group); }
+    const skip = new Set([...pickables, ...screens]);
+    const groups = new Map();
+    const CELL = 12;
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || skip.has(o)) return;
+      if (Array.isArray(o.material) || !o.geometry || !o.geometry.attributes.position) return;
+      const c = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+      const key = [o.material.uuid, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0, Math.floor(c.x / CELL), Math.floor(c.z / CELL), o.renderOrder].join('|');
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = []));
+      g.push(o);
+    });
+    let before = 0;
+    let after = 0;
+    for (const list of groups.values()) {
+      before += list.length;
+      if (list.length < 2) { after += list.length; continue; }
+      const geos = [];
+      for (const m of list) {
+        let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        g.applyMatrix4(m.matrixWorld);
+        geos.push(g);
+      }
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) { after += list.length; continue; }
+      const first = list[0];
+      const mesh = new THREE.Mesh(merged, first.material);
+      mesh.castShadow = first.castShadow;
+      mesh.receiveShadow = first.receiveShadow;
+      mesh.renderOrder = first.renderOrder;
+      mesh.userData.cull = true;
+      cull.push(mesh);
+      mesh.geometry.computeBoundingSphere();
+      scene.add(mesh);
+      for (const m of list) { m.parent && m.parent.remove(m); m.geometry.dispose(); }
+      after++;
+    }
+    return { before, after };
+  }
+  const fused = fuseStatic();
+
+  return { scene, tick, setMode, agentNodes, fused, cull, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, faceTo, isGreeting };
 }
 
 // ---------------------------------------------------------------- world
@@ -1415,7 +1510,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     t += dt;
     if (!idle) adapt(rawMs);
     shadowT += dt;
-    if (shadowT > 0.15) { shadowT = 0; renderer.shadowMap.needsUpdate = true; }
+    if (shadowT > (walking ? 0.6 : 0.15)) { shadowT = 0; renderer.shadowMap.needsUpdate = true; }
     if (active === 'city') {
       if (!flying) cityCam(dt);
       city.tick(dt, t);
@@ -1602,6 +1697,8 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   const greeted = {};
   let near = null;
   let labelT = 0;
+  let cullT = 0;
+  const CULL_D = 34;
   const tmp = new THREE.Vector3();
   function walkTick(dt) {
     const turn = ((keys.has('arrowleft') || keys.has('q')) ? 1 : 0) - ((keys.has('arrowright') || keys.has('e')) ? 1 : 0);
@@ -1632,6 +1729,20 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
       n.group.localToWorld(tmp.set(0, 0, 0.72));
       const d = Math.hypot(tmp.x - pos.x, tmp.z - pos.z);
       if (d < bd) { bd = d; best = id; }
+    }
+    // Out of sight, out of the scene: far rooms and desks are skipped (fog hides the edge);
+    // what is behind the camera is already skipped by the frustum test.
+    cullT -= dt;
+    if (cullT <= 0) {
+      cullT = 0.3;
+      for (const o of office.cull) {
+        let d;
+        if (o.isMesh) {
+          const bs = o.geometry.boundingSphere;
+          d = Math.hypot(bs.center.x - pos.x, bs.center.z - pos.z) - bs.radius;
+        } else d = Math.hypot(o.position.x - pos.x, o.position.z - pos.z) - 2;
+        o.visible = d < CULL_D;
+      }
     }
     // Far name tags would crowd the view: only people within reach show a tag.
     labelT -= dt;
@@ -1673,6 +1784,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     applyView();
     camera.position.set(pos.x, EYE, pos.z);
     camera.rotation.set(0, 0, 0, 'YXZ');
+    office.scene.fog = new THREE.Fog(office.scene.background, 22, CULL_D + 4);
     host.classList.add('is-walking');
     pad.hidden = !window.matchMedia('(pointer: coarse)').matches;
     hint.hidden = false;
@@ -1689,6 +1801,8 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     camera.fov = 34;
     camera.rotation.order = 'XYZ';
     camera.updateProjectionMatrix();
+    office.scene.fog = null;
+    for (const o of office.cull) o.visible = true;
     host.classList.remove('is-walking');
     pad.hidden = true;
     hint.hidden = true;
@@ -1764,6 +1878,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     for (const id in office.agentNodes) office.agentNodes[id].label.classList.toggle('is-selected', id === agentId);
   }
 
+  const perf = (opt) => { if (opt && opt.noShadow) { renderer.shadowMap.enabled = false; office.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); } return ({ fused: office.fused, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }); };
   const debug = () => ({ pos: camera.position.toArray().map((v) => +v.toFixed(1)), target: controls.target.toArray().map((v) => +v.toFixed(1)) });
 
   // A greeting brings the camera in close to the floor, then back where it was.
@@ -1819,5 +1934,5 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   chatterTimer = setTimeout(chatter, 9000);
   const say = (id, text) => office.say(id, text);
 
-  return { debug, greet, say, startWalk, stopWalk, get walking() { return walking; }, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
+  return { debug, perf, greet, say, startWalk, stopWalk, get walking() { return walking; }, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
 }
