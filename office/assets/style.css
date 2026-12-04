@@ -52,6 +52,9 @@ body[data-mode='night'] {
 [hidden] { display: none !important; }
 
 html, body { height: 100%; }
+html { position: fixed; inset: 0; width: 100%; overflow: hidden; overscroll-behavior: none; }
+body { height: 100dvh; width: 100%; }
+:root { --safe-top: env(safe-area-inset-top, 0px); }
 
 body {
   margin: 0;
@@ -222,7 +225,7 @@ body[data-mode='night'] .tag-agent:not(.tag-founder):not(:hover):not(.is-selecte
 .hud.is-in .panel.is-hidden { opacity: 0; transform: translateX(calc(100% + 40px)); pointer-events: none; }
 
 .ident {
-  position: absolute; top: var(--gutter); left: var(--gutter);
+  position: absolute; top: calc(var(--gutter) + var(--safe-top)); left: var(--gutter);
   display: flex; align-items: center; gap: 14px;
   padding: 12px 18px 12px 14px; border-radius: 16px;
   background: #0a0a0a; color: #f4f2ee;
@@ -236,7 +239,7 @@ body[data-mode='night'] .tag-agent:not(.tag-founder):not(:hover):not(.is-selecte
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(194, 21, 31, 0.45); } 50% { box-shadow: 0 0 0 5px rgba(194, 21, 31, 0); } }
 
 .topbar {
-  position: absolute; top: var(--gutter); right: calc(var(--gutter) + 400px + 14px);
+  position: absolute; top: calc(var(--gutter) + var(--safe-top)); right: calc(var(--gutter) + 400px + 14px);
   display: flex; gap: 8px;
   transition: right 0.45s var(--ease-out), opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
@@ -555,7 +558,7 @@ body[data-mode='night'] .status-tamam, body[data-mode='evening'] .status-tamam {
   .hud.is-in .panel.is-hidden { transform: translateY(105%); }
   .dock, .command, .hud.panel-hidden .dock, .hud.panel-hidden .command { --dock-right: 0px; }
   .card { left: 12px; right: 12px; width: auto; bottom: calc(var(--gutter) + 64px); max-height: 52vh; }
-  .toasts { top: 78px; }
+  .toasts { top: calc(78px + var(--safe-top)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -714,3 +717,13 @@ body.is-dragging #view, body.is-dragging #command { outline: 2px dashed currentC
 .walk-sit[hidden] { display: none; }
 
 .room-photo { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; border-radius:12px; margin-top:12px; background:#1a1a1a; }
+
+/* Phones: smaller floor tags and bubbles so the plan stays readable. */
+@media (max-width: 560px) {
+  .tag { font-size: 10px; gap: 4px; }
+  .tag-agent { padding: 4px 8px 4px 6px; }
+  .tag-dept { padding: 5px 8px 5px 7px; font-size: 10.5px; }
+  .tag-dept .tag-count { font-size: 9px; min-width: 15px; height: 15px; }
+  .bubble { font-size: 11px; max-width: 150px; padding: 6px 9px; }
+  .hud { height: 100dvh; }
+}

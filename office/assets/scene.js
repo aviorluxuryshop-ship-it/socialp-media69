@@ -1822,7 +1822,7 @@ export async function createWorld(host, { onAgent, onDept, onSit } = {}) {
   function officeHome(portrait) {
     // A shallow three-quarter view: the floor's width runs across the screen, so
     // both columns of rooms fit beside the panel.
-    const d = portrait ? 1.85 : 1;
+    const d = portrait ? 2.1 : 1;
     return {
       pos: new THREE.Vector3(26 * d, 70 * d, 66 * d),
       target: new THREE.Vector3(0, 0, 4),
