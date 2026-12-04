@@ -1228,7 +1228,7 @@ async function boot() {
   tickClock();
   setInterval(tickClock, 20000);
   try {
-    world = await createWorld($('#world'), { onAgent: openAgentCard, onDept: openDeptCard });
+    world = await createWorld($('#world'), { onAgent: openAgentCard, onDept: openDeptCard, onSit: () => setWalkUi(false) });
     window.__world = world;
     world.setMode(state.mode);
   } catch (err) {
