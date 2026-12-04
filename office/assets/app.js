@@ -958,8 +958,7 @@ async function enterOffice() {
   const veil = $('#veil');
   const lift = elevatorStart();
   await world.goToOffice({ onVeil: () => { veil.classList.add('is-on'); lift.show(); } });
-  world.startWalk();
-  setWalkUi(true);
+  setWalkUi(false);
   await lift.ride();
   document.body.dataset.stage = 'office';
   document.body.dataset.mode = state.mode;
