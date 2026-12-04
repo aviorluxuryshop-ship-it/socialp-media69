@@ -887,24 +887,90 @@ window.addEventListener('resize', () => { if (document.body.dataset.stage === 'o
 
 // ------------------------------------------------------------------ boot
 
+// The lift: doors close on the veil, the floor counts up, a soft chime, the doors open on the office.
+function elevatorStart() {
+  const el = $('#elevator');
+  const floor = $('#elev-floor');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ac = null;
+  const tone = (f, at, dur, vol) => {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(vol, ac.currentTime + at + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + at + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(ac.currentTime + at);
+      o.stop(ac.currentTime + at + dur + 0.05);
+    } catch { /* sound is optional */ }
+  };
+  return {
+    show() {
+      if (reduced) return;
+      floor.textContent = '0';
+      el.hidden = false;
+      el.classList.remove('is-open');
+      void el.offsetWidth;
+      el.classList.add('is-on');
+    },
+    ride() {
+      if (reduced) return Promise.resolve();
+      return new Promise((resolve) => {
+        const top = 24;
+        const t0 = performance.now();
+        const dur = 3400;
+        tone(110, 0, 3.2, 0.05);
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / dur);
+          floor.textContent = String(Math.round((1 - Math.pow(1 - k, 2)) * top));
+          if (k < 1) requestAnimationFrame(step); else resolve();
+        };
+        step();
+      });
+    },
+    open() {
+      if (reduced || el.hidden) return;
+      tone(880, 0, 0.9, 0.08);
+      tone(660, 0.35, 1.1, 0.07);
+      setTimeout(() => el.classList.add('is-open'), 700);
+      setTimeout(() => { el.hidden = true; el.classList.remove('is-on', 'is-open'); }, 2600);
+    },
+  };
+}
+
+function setWalkUi(on) {
+  const b = $('#walk-btn');
+  b.setAttribute('aria-pressed', String(on));
+  $('#walk-label').textContent = on ? 'Üstten bak' : 'Yürü';
+}
+
 async function enterOffice() {
   const go = $('#go-btn');
   go.disabled = true;
   try { await api('/api/login', { method: 'POST', body: {} }); await refresh({ quiet: true }); } catch { /* open office */ }
   $('#gate').classList.add('is-leaving');
   const veil = $('#veil');
-  await world.goToOffice({ onVeil: () => veil.classList.add('is-on') });
+  const lift = elevatorStart();
+  await world.goToOffice({ onVeil: () => { veil.classList.add('is-on'); lift.show(); } });
+  world.startWalk();
+  setWalkUi(true);
+  await lift.ride();
   document.body.dataset.stage = 'office';
   document.body.dataset.mode = state.mode;
   $('#world').classList.add('is-office');
   $('#gate').hidden = true;
   $('#hud').hidden = false;
-  setPanel(window.innerWidth > 820);
+  setPanel(false);
   applyStatuses();
   renderView();
   requestAnimationFrame(() => {
     veil.classList.remove('is-on');
     $('#hud').classList.add('is-in');
+    lift.open();
   });
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
@@ -1149,7 +1215,12 @@ function bind() {
     tickClock();
     toast(state.modeOverride ? `Ofis ışığı: ${MODE_NAME[next]} (önizleme)` : `Ofis ışığı İstanbul saatine döndü: ${MODE_NAME[next]}`, 2400);
   });
-  $('#home-btn').addEventListener('click', () => { closeCard(); world && world.resetView(); });
+  $('#home-btn').addEventListener('click', () => { closeCard(); if (world) { world.resetView(); setWalkUi(false); } });
+  $('#walk-btn').addEventListener('click', () => {
+    if (!world) return;
+    closeCard();
+    if (world.walking) { world.stopWalk(); setWalkUi(false); } else { world.startWalk(); setWalkUi(true); }
+  });
 }
 
 async function boot() {

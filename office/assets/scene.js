@@ -1171,6 +1171,14 @@ function buildOffice(markImg, renderer) {
     n.lookYaw = Math.atan2(-local.x, -(local.z - 0.72));
     n.lookUntil = clockT + seconds;
   }
+  // Turn one agent toward a point in the world (the visitor walking by).
+  function faceTo(id, point, seconds) {
+    const n = agentNodes[id];
+    if (!n || n.human) return;
+    const local = n.group.worldToLocal(point.clone());
+    n.lookYaw = Math.atan2(-local.x, -(local.z - 0.72));
+    n.lookUntil = clockT + seconds;
+  }
   const isGreeting = () => clockT < greetUntil;
 
   function say(agentId, text, ms = 4800) {
@@ -1226,7 +1234,7 @@ function buildOffice(markImg, renderer) {
   }
 
   const center = new THREE.Vector3(0, 0, 2);
-  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, isGreeting };
+  return { scene, tick, setMode, agentNodes, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, faceTo, isGreeting };
 }
 
 // ---------------------------------------------------------------- world
@@ -1257,6 +1265,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   const city = buildCity(markImg, renderer);
   const office = buildOffice(markImg, renderer);
   let active = 'city';
+  let walking = false;
   let statuses = {};
   let mode = 'day';
 
@@ -1284,7 +1293,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   function applyView() {
     const w = host.clientWidth;
     const h = host.clientHeight;
-    const on = active === 'office';
+    const on = active === 'office' && !walking;
     // Positive dx: more is covered on the right, so the centre moves left.
     const dx = on ? inset.right - inset.left : 0;
     const B = on ? inset.bottom : 0;
@@ -1412,7 +1421,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
       city.tick(dt, t);
       renderer.render(city.scene, camera);
     } else {
-      controls.update();
+      if (walking) walkTick(dt); else controls.update();
       const isFar = camera.position.distanceTo(controls.target) > 72;
       if (isFar !== far) {
         far = isFar;
@@ -1493,6 +1502,207 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     });
   }
 
+  // ---------------------------------------------------------------- walking
+  // First person: the visitor stands in the corridor, looks around by dragging
+  // (or the mouse), walks with WASD / arrows or the on-screen stick, and taps
+  // a person to talk. Walls and glass stop the walk; doors let you into rooms.
+  const pos = new THREE.Vector3();
+  let yaw = 0;
+  let pitch = 0;
+  let bobT = 0;
+  const EYE = 1.65;
+  const keys = new Set();
+  const joy = { x: 0, y: 0 };
+  const rowsCz = PLAN.map((_, r) => roomRect(r, 0).cz);
+  const DOOR_HALF = 1.1 - 0.3;
+  const zMin = roomRect(0, 0).z0 - 1.6;
+  const zMax = office.totalD / 2 + 5;
+  function canStand(x, z) {
+    const ax = Math.abs(x);
+    if (ax <= CORRIDOR / 2 - 0.3) return z > zMin && z < zMax;
+    if (ax < CORRIDOR / 2 + 0.3) return rowsCz.some((c) => Math.abs(z - c) < DOOR_HALF);
+    if (ax > CORRIDOR / 2 + ROOM_W - 0.45) return false;
+    for (let r = 0; r < PLAN.length; r++) {
+      const R = roomRect(r, 0);
+      if (z > R.z0 + 0.4 && z < R.z1 - 0.4) return true;
+    }
+    return false;
+  }
+  const bodies = [];
+  function collectBodies() {
+    bodies.length = 0;
+    const v = new THREE.Vector3();
+    office.scene.updateMatrixWorld(true);
+    for (const id in office.agentNodes) {
+      const n = office.agentNodes[id];
+      n.group.localToWorld(v.set(0, 0, 0));
+      bodies.push({ x: v.x, z: v.z, r: 1.05 });
+      n.group.localToWorld(v.set(0, 0, 0.72));
+      bodies.push({ x: v.x, z: v.z, r: 0.5 });
+    }
+  }
+  function free(x, z) {
+    if (!canStand(x, z)) return false;
+    for (const b of bodies) if (Math.hypot(x - b.x, z - b.z) < b.r) return false;
+    return true;
+  }
+  const hint = document.createElement('div');
+  hint.className = 'walk-hint';
+  hint.hidden = true;
+  hint.textContent = 'Sürükle: etrafa bak · W A S D ya da çubuk: yürü · Birine dokun: konuş';
+  host.appendChild(hint);
+  const pad = document.createElement('div');
+  pad.className = 'walk-pad';
+  pad.hidden = true;
+  pad.innerHTML = '<div class="walk-knob"></div>';
+  host.appendChild(pad);
+  const knob = pad.firstChild;
+  let padId = null;
+  function padMove(e) {
+    const r = pad.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    let dx = (e.clientX - cx) / (r.width / 2);
+    let dy = (e.clientY - cy) / (r.height / 2);
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    joy.x = dx;
+    joy.y = dy;
+    knob.style.transform = `translate(${dx * 34}px, ${dy * 34}px)`;
+  }
+  pad.addEventListener('pointerdown', (e) => { e.stopPropagation(); padId = e.pointerId; pad.setPointerCapture(e.pointerId); padMove(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === padId) padMove(e); });
+  const padEnd = (e) => { if (e.pointerId !== padId) return; padId = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+  pad.addEventListener('pointerup', padEnd);
+  pad.addEventListener('pointercancel', padEnd);
+
+  let look = null;
+  labels.domElement.addEventListener('pointerdown', (e) => {
+    if (walking) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!walking || !look || e.pointerId !== look.id) return;
+    yaw -= (e.clientX - look.x) * 0.0055;
+    pitch = THREE.MathUtils.clamp(pitch - (e.clientY - look.y) * 0.004, -1.1, 1.1);
+    look.x = e.clientX;
+    look.y = e.clientY;
+  });
+  const lookEnd = (e) => { if (look && e.pointerId === look.id) look = null; };
+  window.addEventListener('pointerup', lookEnd);
+  window.addEventListener('pointercancel', lookEnd);
+  window.addEventListener('keydown', (e) => {
+    if (!walking || /^(input|textarea|select)$/i.test((e.target.tagName || ''))) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'q', 'e'].includes(k)) { keys.add(k); poke(); if (k.startsWith('arrow')) e.preventDefault(); }
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
+
+  const GREET = ['Merhaba!', 'Hoş geldin!', 'Selam, bir işin mi var?', 'Günaydın!', 'Buyur, dinliyorum.', 'Hoş geldin, bir şey lazım mı?'];
+  const greeted = {};
+  let near = null;
+  let labelT = 0;
+  const tmp = new THREE.Vector3();
+  function walkTick(dt) {
+    const turn = ((keys.has('arrowleft') || keys.has('q')) ? 1 : 0) - ((keys.has('arrowright') || keys.has('e')) ? 1 : 0);
+    yaw += turn * dt * 1.8;
+    let f = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - joy.y;
+    let r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + joy.x;
+    const m = Math.hypot(f, r);
+    if (m > 1) { f /= m; r /= m; }
+    if (m > 0.05) {
+      const sp = 2.7 * dt;
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      const dx = (fx * f + Math.cos(yaw) * r) * sp;
+      const dz = (fz * f - Math.sin(yaw) * r) * sp;
+      if (free(pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; }
+      else if (free(pos.x + dx, pos.z)) pos.x += dx;
+      else if (free(pos.x, pos.z + dz)) pos.z += dz;
+      bobT += dt * 8;
+    }
+    const bob = m > 0.05 && !REDUCED ? Math.sin(bobT) * 0.025 : 0;
+    camera.position.set(pos.x, EYE + bob, pos.z);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    // People notice you: the nearest one turns, says hello once in a while.
+    let best = null;
+    let bd = 3.4;
+    for (const id in office.agentNodes) {
+      const n = office.agentNodes[id];
+      n.group.localToWorld(tmp.set(0, 0, 0.72));
+      const d = Math.hypot(tmp.x - pos.x, tmp.z - pos.z);
+      if (d < bd) { bd = d; best = id; }
+    }
+    // Far name tags would crowd the view: only people within reach show a tag.
+    labelT -= dt;
+    if (labelT <= 0) {
+      labelT = 0.25;
+      for (const id in office.agentNodes) {
+        const n = office.agentNodes[id];
+        n.group.localToWorld(tmp.set(0, 0, 0.72));
+        n.label.style.visibility = Math.hypot(tmp.x - pos.x, tmp.z - pos.z) < 13 ? '' : 'hidden';
+      }
+    }
+    if (best !== near) {
+      if (near && office.agentNodes[near]) office.agentNodes[near].label.classList.remove('is-near');
+      near = best;
+      if (near) {
+        office.agentNodes[near].label.classList.add('is-near');
+        const nowMs = performance.now();
+        if (!office.agentNodes[near].human && nowMs - (greeted[near] || -1e9) > 90000) {
+          greeted[near] = nowMs;
+          office.faceTo(near, camera.position, 6);
+          office.say(near, GREET[Math.floor(Math.random() * GREET.length)], 3200);
+        }
+      }
+    }
+    poke();
+  }
+  function startWalk() {
+    if (active !== 'office') return;
+    gsap.killTweensOf(camera.position);
+    collectBodies();
+    walking = true;
+    controls.enabled = false;
+    pos.set(0, 0, office.totalD / 2 + 2.2);
+    yaw = 0;
+    pitch = 0;
+    camera.near = 0.1;
+    camera.fov = 62;
+    camera.clearViewOffset();
+    applyView();
+    camera.position.set(pos.x, EYE, pos.z);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+    host.classList.add('is-walking');
+    pad.hidden = !window.matchMedia('(pointer: coarse)').matches;
+    hint.hidden = false;
+    hint.classList.remove('is-off');
+    clearTimeout(startWalk.t);
+    startWalk.t = setTimeout(() => hint.classList.add('is-off'), 9000);
+  }
+  function stopWalk() {
+    if (!walking) return;
+    walking = false;
+    keys.clear();
+    joy.x = joy.y = 0;
+    camera.near = 0.5;
+    camera.fov = 34;
+    camera.rotation.order = 'XYZ';
+    camera.updateProjectionMatrix();
+    host.classList.remove('is-walking');
+    pad.hidden = true;
+    hint.hidden = true;
+    if (near && office.agentNodes[near]) office.agentNodes[near].label.classList.remove('is-near');
+    near = null;
+    for (const id in office.agentNodes) office.agentNodes[id].label.style.visibility = '';
+    applyView();
+    const h = officeHome(host.clientHeight > host.clientWidth);
+    controls.target.copy(h.target);
+    camera.position.copy(h.pos);
+    camera.lookAt(h.target);
+    controls.enabled = true;
+  }
+
   function setStatuses(map) {
     statuses = map || {};
   }
@@ -1521,6 +1731,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   }
 
   function focusAgent(agentId) {
+    if (walking) return;
     const n = office.agentNodes[agentId];
     if (!n) return;
     const p = new THREE.Vector3();
@@ -1532,6 +1743,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   }
 
   function focusDept(deptId) {
+    if (walking) return;
     const R = office.rooms[deptId];
     if (!R) return;
     const off = camera.position.clone().sub(controls.target).normalize().multiplyScalar(40);
@@ -1541,6 +1753,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   }
 
   function resetView() {
+    if (walking) { stopWalk(); return; }
     const home = officeHome(host.clientHeight > host.clientWidth);
     const dur = REDUCED ? 0 : 1.2;
     gsap.to(controls.target, { x: home.target.x, y: 0, z: home.target.z, duration: dur, ease: 'power3.inOut' });
@@ -1606,5 +1819,5 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   chatterTimer = setTimeout(chatter, 9000);
   const say = (id, text) => office.say(id, text);
 
-  return { debug, greet, say, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
+  return { debug, greet, say, startWalk, stopWalk, get walking() { return walking; }, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
 }
