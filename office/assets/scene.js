@@ -1153,7 +1153,8 @@ function buildOffice(markImg, renderer) {
     const n = row * 2 + col;
     // a rug under the desk cluster
     const deskX = col === 0 ? R.x0 + 6.8 : R.x1 - 6.8;
-    rug(deskX, R.cz - 0.3, 6.4, 6.6, n % 2 ? charcoal : rugMat('#d9d0c2'));
+    const crowd = AGENTS.filter((x) => x.dept === deptId).length > 4;
+    rug(deskX + (crowd ? (col === 0 ? 1.6 : -1.6) : 0), R.cz - 0.3, crowd ? 9.6 : 6.4, 6.6, n % 2 ? charcoal : rugMat('#d9d0c2'));
     // photographs either side of the wall screen
     art(wallX, 1.55, R.cz - 3.3, 1.1, 1.4, face, n);
     art(wallX, 1.55, R.cz + 3.3, 1.1, 1.4, face, n + 3);
@@ -1274,11 +1275,12 @@ function buildOffice(markImg, renderer) {
     // Up to four desks in a 2 x 2 cluster, people facing the corridor glass.
     const baseX = col === 0 ? R.x0 + 5.2 : R.x1 - 5.2;
     const dirX = col === 0 ? 1 : -1;
-    const xs = [baseX, baseX + dirX * 3.2];
+    const xs = [baseX, baseX + dirX * 3.2, baseX + dirX * 6.4];
     const zs = [R.cz - 2.2, R.cz + 1.6];
     const all = [
       { x: xs[0], z: zs[0], face: -1 }, { x: xs[1], z: zs[0], face: -1 },
       { x: xs[0], z: zs[1], face: 1 }, { x: xs[1], z: zs[1], face: 1 },
+      { x: xs[2], z: zs[0], face: -1 }, { x: xs[2], z: zs[1], face: 1 },
     ];
     if (n <= 2) return [all[0], all[1]];
     return all.slice(0, n);

@@ -515,6 +515,29 @@ function viewActivity() {
   return html;
 }
 
+function viewTeam() {
+  const st = agentStatuses();
+  const label = { working: 'çalışıyor', blocked: 'takıldı', done: 'bitirdi', idle: 'hazır' };
+  const ask = {
+    rakip: 'Rakip analizi yap: rakiplerimizin son video, post ve ürünlerini incele, ne tutuyor çıkar',
+    musterifinder: 'Hizmetimize ihtiyacı olan 10 işletme bul, aday listesi çıkar',
+    webceo: 'Sitem için SEO planı çıkar',
+    webanalist: 'Web sitelerinin analiz raporunu hazırla',
+  };
+  const card = (a) => `<article class="team-card${a.id === 'rakip' ? ' is-star' : ''}" data-status="${st[a.id] || 'idle'}">
+      <div class="team-top">${avatar(a.id)}<div><h3 class="team-name">${esc(agentName(a.id))}</h3><p class="team-state"><span class="team-dot"></span>${label[st[a.id] || 'idle']}${AGENT_MODELS[a.id] ? ` · ${esc(MODEL_LABEL[AGENT_MODELS[a.id].model] || '')}` : ''}</p></div></div>
+      <p class="team-role">${esc(a.role)}</p>
+      ${a.human ? '' : `<button class="team-ask" type="button" data-ask="${esc(ask[a.id] || `${agentName(a.id)}: `)}">${ask[a.id] ? 'İş ver' : 'Yaz'}</button>`}
+    </article>`;
+  const star = AGENT_BY_ID.rakip;
+  return `<section class="team">
+    <div class="team-hero"><p class="eyebrow">Rakip analizi</p><h2>Video, post ve ürün fikri için önce rakibe bak.</h2>
+      <p>Rakip Analisti herkese açık içerikleri izler, neyin tuttuğunu çıkarır. Diğer ajanlar buradan ilham alır.</p>
+      <button class="btn" type="button" data-ask="${esc(ask.rakip)}">Rakip analizi iste</button></div>
+    ${DEPARTMENTS.map((d) => { const people = AGENTS.filter((a) => a.dept === d.id && !a.human); if (!people.length) return ''; return `<h3 class="team-dept" style="--tone:${d.tone}">${esc(d.name)} <span>${people.length}</span></h3><div class="team-grid">${people.map(card).join('')}</div>`; }).join('')}
+  </section>`;
+}
+
 function viewProjects() {
   const db = state.db;
   const label = { canli: 'Canlı', yayinda: 'Canlı', live: 'Canlı', gelistiriliyor: 'Geliştiriliyor', hata: 'Hata', beklemede: 'Beklemede' };
@@ -539,7 +562,7 @@ function viewProjects() {
   `;
 }
 
-const VIEWS = { brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
+const VIEWS = { team: viewTeam, brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
 
 let lastViewHtml = '';
 function renderView() {
@@ -869,6 +892,13 @@ function syncInsets() {
   else world.setInsets({ left: card.hidden ? 0 : card.offsetWidth + 28, right: panelOpen ? panel.offsetWidth + 28 : 0, bottom: 0 });
 }
 
+function setPage(on) {
+  document.body.dataset.page = on ? 'panel' : '';
+  if (on) { setCommand(false); closeCard(); setPanel(true); state.view = state.view === 'brief' && !state.pageSeen ? 'team' : state.view; state.pageSeen = true; renderView(); const v = $('#view'); if (v) v.scrollTop = 0; }
+  $('#panel-btn').setAttribute('aria-expanded', String(on));
+  syncInsets();
+}
+
 function setPanel(open) {
   $('#panel').classList.toggle('is-hidden', !open);
   $('#hud').classList.toggle('panel-hidden', !open);
@@ -1005,8 +1035,8 @@ function bind() {
     next.focus();
     next.click();
   });
-  $('#panel-close').addEventListener('click', () => { setPanel(false); $('#panel-btn').focus(); });
-  $('#panel-btn').addEventListener('click', () => setPanel($('#panel').classList.contains('is-hidden')));
+  $('#panel-close').addEventListener('click', () => { setPage(false); setPanel(false); $('#panel-btn').focus(); });
+  $('#panel-btn').addEventListener('click', () => setPage(document.body.dataset.page !== 'panel'));
   $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
   $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
@@ -1111,6 +1141,7 @@ function bind() {
     if (taskRow && !e.target.closest('button, a')) { openTask(taskRow); return; }
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
+    if (t.dataset.ask) { setPage(false); setPanel(false); setCommand(true); $('#command-input').value = t.dataset.ask; $('#command-input').focus(); return; }
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
     if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
     if (t.hasAttribute('data-task-back')) { state.openTask = null; renderView(); $('#view').scrollTop = state.taskListScroll || 0; return; }
