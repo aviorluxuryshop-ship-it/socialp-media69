@@ -419,7 +419,9 @@ function buildOffice(markImg, renderer) {
     slab: new THREE.MeshStandardMaterial({ color: '#d9d5ce', roughness: 0.92 }),
     corridor: new THREE.MeshStandardMaterial({ color: '#ebe8e3', roughness: 0.6 }),
     wall: new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.85 }),
-    glass: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }),
+    glass: new THREE.MeshStandardMaterial({ color: '#dbe8ee', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.26, depthWrite: false }),
+    frost: new THREE.MeshStandardMaterial({ color: '#f4f7f8', roughness: 0.85, transparent: true, opacity: 0.72, depthWrite: false }),
+    brassDoor: new THREE.MeshStandardMaterial({ color: '#c49a5a', roughness: 0.3, metalness: 0.85, emissive: '#6b4a1c', emissiveIntensity: 0.5 }),
     frame: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.4, metalness: 0.8 }),
     desk: new THREE.MeshStandardMaterial({ color: '#2a211b', roughness: 0.45, metalness: 0.05 }),
     black: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.5, metalness: 0.4 }),
@@ -831,6 +833,8 @@ function buildOffice(markImg, renderer) {
       if (row < PLAN.length - 1) {
         const pane = add(new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 2.3, 0.05), M.glass), { cast: false, receive: false });
         pane.position.set(R.cx, 1.15, pz);
+        const band = add(new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.3, 0.06), M.frost), { cast: false, receive: false });
+        band.position.set(R.cx, 1.2, pz);
         for (let k = 0; k <= 4; k++) {
           const mul = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.3, 0.07), M.frame), { receive: false });
           mul.position.set(R.x0 + (k * ROOM_W) / 4, 1.15, pz);
@@ -849,9 +853,16 @@ function buildOffice(markImg, renderer) {
       for (const s of [-1, 1]) {
         const seg = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.3, segD), M.glass), { cast: false, receive: false });
         seg.position.set(cx, 1.15, R.cz + s * (doorW / 2 + segD / 2));
-        const mul = add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.3, 0.05), M.frame), { receive: false });
-        mul.position.set(cx, 1.15, R.cz + s * (doorW / 2));
+        const band = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, segD), M.frost), { cast: false, receive: false });
+        band.position.set(cx, 1.2, R.cz + s * (doorW / 2 + segD / 2));
+        const jamb = add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 0.12), M.brassDoor), { receive: false });
+        jamb.position.set(cx, 1.2, R.cz + s * (doorW / 2));
       }
+      // The doorway: brass frame, a header and a threshold strip, so it reads as the way in.
+      const header = add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, doorW + 0.12), M.brassDoor), { receive: false });
+      header.position.set(cx, 2.38, R.cz);
+      const sill = add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, doorW), M.brassDoor), { cast: false });
+      sill.position.set(cx, 0.075, R.cz);
       const rail = add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, ROOM_D), M.frame), { receive: false });
       rail.position.set(cx, 2.3, R.cz);
 
@@ -1338,10 +1349,11 @@ function buildOffice(markImg, renderer) {
   let clockT = 0;
   let greetUntil = 0;
   const founderPoint = new THREE.Vector3();
-  function greet(replies = []) {
+  function greet(replies = [], point = null) {
     const f = agentNodes.kurucu;
-    if (!f) return;
-    f.group.localToWorld(founderPoint.set(0, 1.4, 0.72));
+    if (point) founderPoint.copy(point);
+    else if (f) f.group.localToWorld(founderPoint.set(0, 1.4, 0.72));
+    else return;
     greetUntil = clockT + (REDUCED ? 0.1 : 5.5);
     for (const id in agentNodes) {
       const n = agentNodes[id];
@@ -1653,6 +1665,8 @@ function buildOffice(markImg, renderer) {
         pickables.push(mesh);
       }
     }
+    // The founder is the one looking: his own figure stays out, the chair stays free.
+    for (const id in agentNodes) if (agentNodes[id].human) agentNodes[id].figure.visible = false;
     for (const id in agentNodes) { agentNodes[id].group.userData.cull = true; cull.push(agentNodes[id].group); }
     const skip = new Set([...pickables, ...screens]);
     const groups = new Map();
@@ -1704,7 +1718,7 @@ function buildOffice(markImg, renderer) {
 
 // ---------------------------------------------------------------- world
 
-export async function createWorld(host, { onAgent, onDept } = {}) {
+export async function createWorld(host, { onAgent, onDept, onSit } = {}) {
   const markImg = await loadImage('/assets/socialp-mark.png');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   // Adaptive resolution: start at up to 1.5x, step down when frames run slow.
@@ -2003,6 +2017,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
       const n = office.agentNodes[id];
       n.group.localToWorld(v.set(0, 0, 0));
       bodies.push({ x: v.x, z: v.z, r: 1.05 });
+      if (n.human) continue;
       n.group.localToWorld(v.set(0, 0, 0.72));
       bodies.push({ x: v.x, z: v.z, r: 0.5 });
     }
@@ -2017,6 +2032,19 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   hint.hidden = true;
   hint.textContent = window.matchMedia('(pointer: coarse)').matches ? 'Sürükle: etrafa bak · Çubuk: yürü · Birine yaklaş: konuşur' : 'Sürükle: etrafa bak · W A S D: yürü · Birine yaklaş: konuşur';
   host.appendChild(hint);
+  const sitBtn = document.createElement('button');
+  sitBtn.type = 'button';
+  sitBtn.className = 'walk-sit';
+  sitBtn.hidden = true;
+  sitBtn.textContent = 'Koltuğuna otur';
+  host.appendChild(sitBtn);
+  const seat = new THREE.Vector3();
+  function sitDown() {
+    sitBtn.hidden = true;
+    stopWalk();
+    onSit && onSit();
+  }
+  sitBtn.addEventListener('click', sitDown);
   const pad = document.createElement('div');
   pad.className = 'walk-pad';
   pad.hidden = true;
@@ -2059,6 +2087,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   window.addEventListener('keydown', (e) => {
     if (!walking || /^(input|textarea|select)$/i.test((e.target.tagName || ''))) return;
     const k = e.key.toLowerCase();
+    if (k === 'f' && !sitBtn.hidden) { sitDown(); return; }
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'q', 'e'].includes(k)) { keys.add(k); poke(); if (k.startsWith('arrow')) e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -2125,6 +2154,11 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
         n.label.style.visibility = Math.hypot(tmp.x - pos.x, tmp.z - pos.z) < 13 ? '' : 'hidden';
       }
     }
+    const fn = office.agentNodes.kurucu;
+    if (fn) {
+      fn.group.localToWorld(seat.set(0, 0, 0.72));
+      sitBtn.hidden = Math.hypot(seat.x - pos.x, seat.z - pos.z) > 2.3;
+    }
     if (best !== near) {
       if (near && office.agentNodes[near]) office.agentNodes[near].label.classList.remove('is-near');
       near = best;
@@ -2179,6 +2213,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     for (const o of office.cull) o.visible = true;
     host.classList.remove('is-walking');
     pad.hidden = true;
+    sitBtn.hidden = true;
     hint.hidden = true;
     if (near && office.agentNodes[near]) office.agentNodes[near].label.classList.remove('is-near');
     near = null;
@@ -2264,6 +2299,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   // A greeting brings the camera in close to the floor, then back where it was.
   let greetReturn = null;
   function greet(replies) {
+    if (walking) { office.greet(replies, camera.position); return; }
     office.greet(replies);
     if (REDUCED || active !== 'office') return;
     const saved = greetReturn ? greetReturn.saved : { pos: camera.position.clone(), target: controls.target.clone() };
