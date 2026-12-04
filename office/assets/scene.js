@@ -33,6 +33,13 @@ function canvasTexture(w, h, draw, { repeat, srgb = true } = {}) {
   return t;
 }
 
+const PERSON_MATS = new Map();
+function personMat(color, roughness) {
+  const k = color + roughness;
+  if (!PERSON_MATS.has(k)) PERSON_MATS.set(k, new THREE.MeshStandardMaterial({ color, roughness }));
+  return PERSON_MATS.get(k);
+}
+
 function rand(seed) {
   let s = seed >>> 0;
   return () => {
@@ -579,21 +586,77 @@ function buildOffice(markImg, renderer) {
     post.position.y = 0.24;
     chair.add(post);
     g.add(chair);
-    const figMat = agent.human ? M.founder : M.figure;
+    // A person, not a mannequin: skin, hair, shirt and trousers picked from the
+    // agent's id, a neck, face details, seated legs and hands. The static parts fuse
+    // into one mesh per material; one arm stays separate so it can wave.
     const figure = new THREE.Group();
     figure.position.set(0, 0, 0.72);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.42, 6, 14), figMat);
-    torso.position.y = 0.98;
-    figure.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 16), figMat);
-    head.position.y = 1.5;
-    figure.add(head);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.38, 4, 8), figMat);
-    arm.rotation.x = Math.PI / 2.4;
-    arm.position.set(-0.24, 0.98, -0.18);
-    figure.add(arm);
-    const arm2 = arm.clone();
-    arm2.position.x = 0.24;
+    const seed = [...agent.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const rnd = rand(seed);
+    const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+    const mat = (c, r = 0.7) => personMat(c, r);
+    const skinC = pick(['#f1c7a5', '#e0ac85', '#c98f66', '#a56f4a', '#7a4d32', '#f5d5bb']);
+    const hairC = agent.human ? '#1b1a19' : pick(['#1b1a19', '#2d2118', '#4a3322', '#7b5b3a', '#b0804a', '#8a8a8a', '#0f0f10']);
+    const shirtC = agent.human ? '#1a1b1f' : pick(['#31445c', '#6b7280', '#8a2c34', '#e5e1d8', '#3e5a4b', '#b9a88c', '#2b2f36', '#566a8a', '#a65e4a']);
+    const pantsC = pick(['#1d2127', '#2c3138', '#3a3f47', '#4b4137']);
+    const skin = mat(skinC, 0.55);
+    const shirt = mat(shirtC, 0.85);
+    const hairM = mat(hairC, 0.5);
+    const pants = mat(pantsC, 0.9);
+    const dark = mat('#0e0e10', 0.6);
+    const parts = [];
+    const part = (geo, material, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      m.scale.set(sx, sy, sz);
+      parts.push(m);
+      return m;
+    };
+    part(new THREE.CapsuleGeometry(0.19, 0.4, 6, 16), shirt, 0, 0.98, 0.0, 0, 0, 0, 1, 1, 0.72);
+    part(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 16), pants, 0, 0.66, 0.0, 0, 0, 0, 1, 1, 0.8);
+    part(new THREE.CylinderGeometry(0.052, 0.06, 0.12, 12), skin, 0, 1.36, -0.01);
+    part(new THREE.SphereGeometry(0.135, 24, 18), skin, 0, 1.52, -0.01, 0, 0, 0, 0.9, 1.12, 1);
+    const style = agent.human ? 0 : Math.floor(rnd() * 4);
+    if (style !== 3) {
+      part(new THREE.SphereGeometry(0.142, 24, 14, 0, Math.PI * 2, 0, Math.PI * (style === 2 ? 0.62 : 0.5)), hairM, 0, 1.545, 0.008, -0.18, 0, 0, 0.92, 1.1, 1.02);
+      if (style === 2) part(new THREE.CapsuleGeometry(0.1, 0.16, 4, 10), hairM, 0, 1.42, 0.085, 0, 0, 0, 1.15, 1, 0.55);
+    }
+    for (const sx of [-0.05, 0.05]) {
+      part(new THREE.SphereGeometry(0.014, 8, 6), dark, sx, 1.535, -0.122);
+      part(new THREE.BoxGeometry(0.06, 0.008, 0.01), hairM, sx, 1.565, -0.122);
+    }
+    part(new THREE.SphereGeometry(0.02, 8, 6), skin, 0, 1.505, -0.135);
+    for (const sx of [-0.1, 0.1]) {
+      part(new THREE.CapsuleGeometry(0.075, 0.3, 4, 10), pants, sx, 0.6, -0.2, Math.PI / 2, 0, 0);
+      part(new THREE.CapsuleGeometry(0.06, 0.3, 4, 10), pants, sx, 0.3, -0.42);
+      part(new THREE.BoxGeometry(0.1, 0.06, 0.2), dark, sx, 0.05, -0.47);
+    }
+    const arm = part(new THREE.CapsuleGeometry(0.055, 0.34, 4, 10), shirt, -0.25, 0.98, -0.18, Math.PI / 2.4, 0, 0);
+    parts.splice(parts.indexOf(arm), 1);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), skin);
+    hand.position.set(0, -0.26, 0);
+    // fuse the still parts by material
+    const byM = new Map();
+    for (const m of parts) (byM.get(m.material) || byM.set(m.material, []).get(m.material)).push(m);
+    for (const [material, list] of byM) {
+      const geos = list.map((m) => { m.updateMatrix(); const gg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); gg.applyMatrix4(m.matrix); return gg; });
+      const fusedGeo = mergeGeometries(geos, false);
+      geos.forEach((x) => x.dispose());
+      list.forEach((m) => m.geometry.dispose());
+      figure.add(new THREE.Mesh(fusedGeo, material));
+    }
+    const armL = new THREE.Group();
+    armL.add(arm);
+    const handL = hand.clone();
+    armL.add(handL);
+    armL.position.copy(arm.position);
+    arm.position.set(0, 0, 0);
+    armL.rotation.copy(arm.rotation);
+    arm.rotation.set(0, 0, 0);
+    figure.add(armL);
+    const arm2 = armL.clone();
+    arm2.position.x = 0.25;
     figure.add(arm2);
     g.add(figure);
     // Status ring on the floor: crimson while working.
@@ -1227,7 +1290,7 @@ function buildOffice(markImg, renderer) {
       const waving = greeting && t > greetUntil - 5.5 + (n.waveDelay || 0) && t < greetUntil - 1.2;
       if (waving) {
         n.arm.position.set(n.armPos.x + 0.06, 1.32, -0.02);
-        n.arm.rotation.set(0.15, 0, -0.35 + Math.sin(t * 11 + n.phase) * 0.45);
+        n.arm.rotation.set(0.15 + Math.PI, 0, -0.35 + Math.sin(t * 11 + n.phase) * 0.45);
       } else {
         n.arm.position.copy(n.armPos);
         n.arm.rotation.copy(n.armRot);
@@ -1239,6 +1302,32 @@ function buildOffice(markImg, renderer) {
   // Speed: the furniture, walls and glass never move, so each room's static
   // meshes are fused by material into a few big meshes (hundreds of draw calls
   // become a few dozen). Cells keep culling local: a cell outside the view is skipped.
+  // Ceiling with light panels: only while walking (from above it would hide the floor).
+  const ceiling = new THREE.Group();
+  ceiling.visible = false;
+  scene.add(ceiling);
+  {
+    const cw = totalW + 3;
+    const cd = totalD + 9;
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(cw, cd).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9d6cf' }));
+    plate.position.set(0, 3.08, 2);
+    ceiling.add(plate);
+    const stepX = 3.4;
+    const stepZ = 3.6;
+    const nx = Math.floor(cw / stepX);
+    const nz = Math.floor(cd / stepZ);
+    const panel = new THREE.InstancedMesh(new THREE.BoxGeometry(1.3, 0.04, 0.55), new THREE.MeshBasicMaterial({ color: '#fffaf0', toneMapped: false }), nx * nz);
+    const mtx = new THREE.Matrix4();
+    let k = 0;
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) {
+        mtx.makeTranslation(-cw / 2 + stepX * (i + 0.5) + (cw - nx * stepX) / 2, 3.06, 2 - cd / 2 + stepZ * (j + 0.5) + (cd - nz * stepZ) / 2);
+        panel.setMatrixAt(k++, mtx);
+      }
+    }
+    ceiling.add(panel);
+  }
+
   const cull = [];
   function fuseStatic() {
     scene.updateMatrixWorld(true);
@@ -1329,7 +1418,7 @@ function buildOffice(markImg, renderer) {
   }
   const fused = fuseStatic();
 
-  return { scene, tick, setMode, agentNodes, fused, cull, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, faceTo, isGreeting };
+  return { scene, tick, setMode, agentNodes, fused, cull, ceiling, pickables, rooms, center, sun, totalD, totalW, greet, say, turnTo, faceTo, isGreeting };
 }
 
 // ---------------------------------------------------------------- world
@@ -1784,6 +1873,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     applyView();
     camera.position.set(pos.x, EYE, pos.z);
     camera.rotation.set(0, 0, 0, 'YXZ');
+    office.ceiling.visible = true;
     office.scene.fog = new THREE.Fog(office.scene.background, 22, CULL_D + 4);
     host.classList.add('is-walking');
     pad.hidden = !window.matchMedia('(pointer: coarse)').matches;
@@ -1801,6 +1891,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     camera.fov = 34;
     camera.rotation.order = 'XYZ';
     camera.updateProjectionMatrix();
+    office.ceiling.visible = false;
     office.scene.fog = null;
     for (const o of office.cull) o.visible = true;
     host.classList.remove('is-walking');
