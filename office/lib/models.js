@@ -18,6 +18,7 @@ export const AGENT_MODELS = {
   caption: { model: 'sonnet', effort: 'medium' },
   editor: { model: 'opus', effort: 'high' },
   ses: { model: 'sonnet', effort: 'high' },
+  muzik: { model: 'sonnet', effort: 'medium', xhigh: 'Zor vibe eşleşmesi ya da çok platformlu kampanya', rule: 'Önce office/lib/music_catalog.js içindeki doğrulanmış kataloğa bak; yeterliyse yeni web araması yapma. Yeni parçayı kataloğa ancak gerçekten doğruladıktan sonra ekle (kaynak + tarih). En çok 5 öneri, ilk sıra en uygunu. Platform popülerliğini ticari lisans izniyle karıştırma, bilinmiyorsa "doğrulanmadı" yaz. Parça, sanatçı ya da sayı uydurma. Müziği kendin yayınlama ya da kurguya koyma; son seçim kurucuda (blocked: onay).' },
   renk: { model: 'sonnet', effort: 'high' },
   kalite: { model: 'opus', effort: 'medium' },
   karusel: { model: 'sonnet', effort: 'high' },

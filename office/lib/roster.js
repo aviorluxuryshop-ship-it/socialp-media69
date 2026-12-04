@@ -45,8 +45,11 @@ export const AGENTS = [
     role: 'Ham çekimi keser, ritme oturtur, geçişleri referansa göre kurar.',
     keywords: ['kurgu', 'montaj', 'edit', 'kes', 'gecis', 'video', 'reels', 'reel'] },
   { id: 'ses', dept: 'kurgu', name: 'Ses Tasarımcısı', initials: 'ST',
-    role: 'Müziği seçer, whoosh, hit ve riser gibi ses efektlerini kurguya yerleştirir.',
-    keywords: ['ses', 'muzik', 'muzig', 'efekt', 'sfx', 'whoosh', 'sarki', 'ritim'] },
+    role: 'Seçilen müziği ve whoosh, hit, riser gibi ses efektlerini kurguya yerleştirir. Müziği Music & Sound Director seçer.',
+    keywords: ['ses', 'efekt', 'sfx', 'whoosh', 'ritim', 'miksaj'] },
+  { id: 'muzik', dept: 'kurgu', name: 'Music & Sound Director', initials: 'MS',
+    role: 'Her video ve reklam için vibe\'a uyan, gerçek ve güncel müzik bulur (en çok 5 öneri: parça, sanatçı, neden, saniye aralığı, ses linki, lisans notu). Önce doğrulanmış katalogdan çalışır. Seçimi kurucu yapar, kendisi yayınlamaz.',
+    keywords: ['muzik', 'muzig', 'sarki', 'muzik oner', 'sarki oner', 'muzik bul', 'sound director', 'trend ses', 'reels sesi', 'tiktok sesi', 'arka plan muzigi', 'fon muzigi', 'soundtrack', 'telif'] },
   { id: 'renk', dept: 'kurgu', name: 'Renk Uzmanı', initials: 'RU',
     role: 'Çekimlere marka tonunda renk düzenlemesi yapar.',
     keywords: ['renk', 'rengi', 'ton', 'grade', 'lut', 'karanlik', 'soluk', 'parlak'] },
@@ -205,12 +208,13 @@ export function greetingReplies(kind, seed = Date.now()) {
 // A task that touches more than one desk gets a small team: a lead and up to
 // two helpers, each with their own step. Steps run one after another, in this
 // order, so two agents never edit the same thing at the same time.
-const ORDER = ['referans', 'trend', 'kanca', 'senaryo', 'gorsel', 'kapak', 'karusel', 'editor', 'renk', 'ses', 'kalite', 'caption',
+const ORDER = ['referans', 'trend', 'kanca', 'senaryo', 'gorsel', 'kapak', 'karusel', 'editor', 'renk', 'muzik', 'ses', 'kalite', 'caption',
   'webtasarim', 'webgelistirici', 'sitebekcisi', 'planlayici', 'dm', 'istatistik', 'reklam', 'teklif', 'musteri', 'arsivci', 'gecevardiyasi', 'asistan'];
 
 // When only one desk matches a "make something" task, these partners join it.
 const CHAINS = {
   editor: ['ses', 'kalite'],
+  muzik: ['ses'],
   senaryo: ['kanca', 'editor'],
   kanca: ['senaryo'],
   karusel: ['caption'],
