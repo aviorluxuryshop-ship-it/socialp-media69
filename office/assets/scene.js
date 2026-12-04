@@ -381,15 +381,15 @@ function roomRect(row, col) {
 const PALETTE = {
   day: {
     bg: '#e7e4df', hemiSky: '#ffffff', hemiGround: '#bfb6a8', hemi: 0.75, sun: 1.9, sunColor: '#fff3e2',
-    slab: '#d6d1c9', floor: '#ffffff', corridor: '#e9e6e0', wall: '#f1eee9', lamp: 0, env: 0.4, exposure: 0.95,
+    slab: '#d6d1c9', floor: '#d2b894', corridor: '#e9e6e0', wall: '#f1eee9', lamp: 0, env: 0.4, exposure: 0.95,
   },
   evening: {
     bg: '#2a2622', hemiSky: '#ffd8b0', hemiGround: '#3a3029', hemi: 0.5, sun: 1.0, sunColor: '#ffad66',
-    slab: '#bdb5aa', floor: '#d8c3a6', corridor: '#d6d0c7', wall: '#e9e4dc', lamp: 0.8, env: 0.3, exposure: 1.0,
+    slab: '#bdb5aa', floor: '#b8996f', corridor: '#d6d0c7', wall: '#e9e4dc', lamp: 0.8, env: 0.3, exposure: 1.0,
   },
   night: {
     bg: '#0b0c10', hemiSky: '#5a6684', hemiGround: '#0a0a0c', hemi: 0.45, sun: 0.3, sunColor: '#8aa0c8',
-    slab: '#4a4845', floor: '#8a7864', corridor: '#6a6762', wall: '#8b8984', lamp: 1.6, env: 0.2, exposure: 1.05,
+    slab: '#4a4845', floor: '#6a5844', corridor: '#6a6762', wall: '#8b8984', lamp: 1.6, env: 0.2, exposure: 1.05,
   },
 };
 
@@ -457,6 +457,29 @@ function buildOffice(markImg, renderer) {
     }
   }, { repeat: [3, 2] });
   M.floor = new THREE.MeshStandardMaterial({ color: '#ffffff', map: woodTex, roughness: 0.42 });
+  // Photographic materials (generated, made seamless); the painted textures above stay
+  // as the fallback until the images arrive.
+  const photoTex = (url, repeat) => new THREE.TextureLoader().load(url, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat[0], repeat[1]);
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    for (const m of [M.floor, M.desk, M.wall]) m.needsUpdate = true;
+  });
+  const apply = (mat, url, repeat) => {
+    const t = photoTex(url, repeat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat[0], repeat[1]);
+    t.anisotropy = 8;
+    mat.map = t;
+    mat.needsUpdate = true;
+  };
+  apply(M.floor, '/assets/tex/floor-wood.jpg', [ROOM_W / 2.6, ROOM_D / 2.6]);
+  M.desk.color.set('#ffffff');
+  apply(M.desk, '/assets/tex/walnut.jpg', [1, 1]);
+  apply(M.wall, '/assets/tex/plaster.jpg', [3, 1]);
 
   // Corridor: large porcelain slabs (1.2 m), fine joints, soft veining.
   const stoneTex = canvasTexture(1024, 1024, (g, w, h) => {
