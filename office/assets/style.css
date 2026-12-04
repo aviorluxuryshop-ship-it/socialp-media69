@@ -712,3 +712,5 @@ body.is-dragging #view, body.is-dragging #command { outline: 2px dashed currentC
 }
 .walk-sit { position: absolute; left: 50%; bottom: 150px; translate: -50% 0; padding: 12px 22px; border-radius: 999px; border: 0; background: #c2151f; color: #fff; font: 600 15px/1 inherit; z-index: 7; box-shadow: 0 8px 24px rgba(194, 21, 31, 0.45); cursor: pointer; }
 .walk-sit[hidden] { display: none; }
+
+.room-photo { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; border-radius:12px; margin-top:12px; background:#1a1a1a; }
