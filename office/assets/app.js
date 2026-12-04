@@ -516,25 +516,52 @@ function viewActivity() {
 }
 
 function viewTeam() {
+  const db = state.db;
   const st = agentStatuses();
-  const label = { working: 'çalışıyor', blocked: 'takıldı', done: 'bitirdi', idle: 'hazır' };
-  const ask = {
-    rakip: 'Rakip analizi yap: rakiplerimizin son video, post ve ürünlerini incele, ne tutuyor çıkar',
-    musterifinder: 'Hizmetimize ihtiyacı olan 10 işletme bul, aday listesi çıkar',
-    webceo: 'Sitem için SEO planı çıkar',
-    webanalist: 'Web sitelerinin analiz raporunu hazırla',
+  const label = { working: 'Çalışıyor', blocked: 'Takıldı', done: 'Hazır', idle: 'Hazır' };
+  const today = dayKey(new Date().toISOString());
+  const week = Date.now() - 7 * 864e5;
+  const cnt = {};
+  for (const a of db.activity) {
+    const c = (cnt[a.agent] = cnt[a.agent] || { d: 0, w: 0, last: null });
+    if (dayKey(a.at) === today) c.d++;
+    if (new Date(a.at).getTime() > week) c.w++;
+    if (!c.last) c.last = a;
+  }
+  const list = AGENTS.filter((a) => !a.human && (!state.teamDept || a.dept === state.teamDept));
+  const maxW = Math.max(1, ...AGENTS.map((a) => (cnt[a.id] || {}).w || 0));
+  const all = AGENTS.filter((a) => !a.human);
+  const working = all.filter((a) => st[a.id] === 'working').length;
+  const blocked = all.filter((a) => st[a.id] === 'blocked').length;
+  const doneToday = db.activity.filter((a) => dayKey(a.at) === today).length;
+  const open = db.inbox.filter((m) => m.status === 'yeni' || m.status === 'yapiliyor').length;
+  const stuck = db.inbox.filter((m) => m.status === 'takildi').length;
+  const row = (a) => {
+    const c = cnt[a.id] || { d: 0, w: 0 };
+    const rec = db.agents[a.id];
+    const s = st[a.id] || 'idle';
+    return `<li class="trow" data-open-agent="${a.id}" data-status="${s}" tabindex="0" role="button">
+      ${avatar(a.id)}
+      <div class="trow-main"><p class="trow-name">${esc(agentName(a.id))}<span class="trow-pill">${label[s]}</span></p>
+        <p class="trow-note">${esc(rec && rec.note ? rec.note : 'Henüz iş yok')}${rec && rec.at ? ` · ${esc(ago(rec.at))}` : ''}</p></div>
+      <div class="trow-stat"><b>${c.d}</b><span>bugün</span></div>
+      <div class="trow-stat"><b>${c.w}</b><span>7 gün</span><i style="--w:${Math.round((c.w / maxW) * 100)}%"></i></div>
+    </li>`;
   };
-  const card = (a) => `<article class="team-card${a.id === 'rakip' ? ' is-star' : ''}" data-status="${st[a.id] || 'idle'}">
-      <div class="team-top">${avatar(a.id)}<div><h3 class="team-name">${esc(agentName(a.id))}</h3><p class="team-state"><span class="team-dot"></span>${label[st[a.id] || 'idle']}${AGENT_MODELS[a.id] ? ` · ${esc(MODEL_LABEL[AGENT_MODELS[a.id].model] || '')}` : ''}</p></div></div>
-      <p class="team-role">${esc(a.role)}</p>
-      ${a.human ? '' : `<button class="team-ask" type="button" data-ask="${esc(ask[a.id] || `${agentName(a.id)}: `)}">${ask[a.id] ? 'İş ver' : 'Yaz'}</button>`}
-    </article>`;
-  const star = AGENT_BY_ID.rakip;
+  const chips = [['', 'Hepsi'], ...DEPARTMENTS.filter((d) => AGENTS.some((a) => a.dept === d.id && !a.human)).map((d) => [d.id, d.name])];
   return `<section class="team">
-    <div class="team-hero"><p class="eyebrow">Rakip analizi</p><h2>Video, post ve ürün fikri için önce rakibe bak.</h2>
-      <p>Rakip Analisti herkese açık içerikleri izler, neyin tuttuğunu çıkarır. Diğer ajanlar buradan ilham alır.</p>
-      <button class="btn" type="button" data-ask="${esc(ask.rakip)}">Rakip analizi iste</button></div>
-    ${DEPARTMENTS.map((d) => { const people = AGENTS.filter((a) => a.dept === d.id && !a.human); if (!people.length) return ''; return `<h3 class="team-dept" style="--tone:${d.tone}">${esc(d.name)} <span>${people.length}</span></h3><div class="team-grid">${people.map(card).join('')}</div>`; }).join('')}
+    <div class="team-main">
+      <header class="team-head"><h2>Ekip</h2><p>${all.length} ajan · ${working} çalışıyor</p></header>
+      <div class="team-chips">${chips.map(([id, n]) => `<button type="button" class="tchip" data-team-dept="${id}" aria-pressed="${(state.teamDept || '') === id}">${esc(n)}</button>`).join('')}</div>
+      <ul class="trows">${list.map(row).join('')}</ul>
+    </div>
+    <aside class="team-side">
+      <h3>Bugün</h3>
+      <div class="tstat"><span>Çalışan ajan</span><b>${working}<small>/ ${all.length}</small></b></div>
+      <div class="tstat"><span>Biten iş</span><b>${doneToday}</b></div>
+      <div class="tstat"><span>Açık iş</span><b>${open}</b></div>
+      ${stuck || blocked ? `<div class="tstat is-warn"><span>Takılan</span><b>${stuck + blocked}</b></div>` : ''}
+    </aside>
   </section>`;
 }
 
@@ -1141,6 +1168,8 @@ function bind() {
     if (taskRow && !e.target.closest('button, a')) { openTask(taskRow); return; }
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
+    if (t.dataset.openAgent && document.body.dataset.page === 'panel') { setPage(false); setPanel(false); openAgentCard(t.dataset.openAgent); return; }
+    if (t.dataset.teamDept !== undefined) { state.teamDept = t.dataset.teamDept; renderView(); return; }
     if (t.dataset.ask) { setPage(false); setPanel(false); setCommand(true); $('#command-input').value = t.dataset.ask; $('#command-input').focus(); return; }
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
     if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
