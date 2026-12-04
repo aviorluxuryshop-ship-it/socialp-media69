@@ -204,28 +204,25 @@ function buildCity(markImg, renderer) {
   };
   const tower = new THREE.Group();
 
-  // Some panels lit, some dark: a hash per glass panel, read from the texture grid.
-  const panelLights = (panels) => (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  // Lit windows glow: the facade photo already holds warm windows, so the emissive
+  // channel reads the same map and lights only its bright warm pixels.
+  const windowGlow = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         #ifdef USE_MAP
-          vec2 tc = floor(vMapUv * ${panels.toFixed(1)});
-          float th = towerHash(tc);
-          totalEmissiveRadiance += vec3(1.0, 0.84, 0.62) * step(0.78, th) * (0.12 + 0.28 * towerHash(tc + 7.0));
+          vec3 fc = texture2D(map, vMapUv).rgb;
+          float fl = dot(fc, vec3(0.3, 0.55, 0.15));
+          totalEmissiveRadiance += fc * (0.14 + smoothstep(0.32, 0.62, fl) * 0.85);
         #endif`);
   };
 
-  const glass = (w, h, d) => new THREE.MeshStandardMaterial({
-    map: tex('/assets/tex/glass-color.jpg', [w / 22, h / 22]),
-    normalMap: tex('/assets/tex/glass-normal.jpg', [w / 22, h / 22], false),
-    roughnessMap: tex('/assets/tex/glass-rough.jpg', [w / 22, h / 22], false),
-    color: '#9aa4b4', metalness: 0.55, roughness: 0.4,
+  // One facade tile is 14 m wide and 12 floors (about 44 m) tall.
+  const glass = (w, h) => new THREE.MeshStandardMaterial({
+    map: tex('/assets/tex/facade.jpg', [w / 14, h / 44]),
+    color: '#ffffff', metalness: 0.35, roughness: 0.32,
     emissive: '#000000',
   });
   const shaftMat = glass(14, 92);
-  shaftMat.onBeforeCompile = panelLights(10);
+  shaftMat.onBeforeCompile = windowGlow;
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(14, 92, 14).translate(0, 46, 0), shaftMat);
   tower.add(shaft);
 
@@ -242,7 +239,7 @@ function buildCity(markImg, renderer) {
   tower.add(podiumCap);
 
   const upperMat = glass(11, 10);
-  upperMat.onBeforeCompile = panelLights(10);
+  upperMat.onBeforeCompile = windowGlow;
   const upper = new THREE.Mesh(new THREE.BoxGeometry(11, 10, 11).translate(0, 97, 0), upperMat);
   tower.add(upper);
   const darkMetal = new THREE.MeshStandardMaterial({ color: '#0d0e11', roughness: 0.3, metalness: 0.8 });
@@ -459,7 +456,50 @@ function buildOffice(markImg, renderer) {
       }
     }
   }, { repeat: [3, 2] });
-  M.floor = new THREE.MeshStandardMaterial({ color: '#ffffff', map: woodTex, roughness: 0.55 });
+  M.floor = new THREE.MeshStandardMaterial({ color: '#ffffff', map: woodTex, roughness: 0.42 });
+
+  // Corridor: large porcelain slabs (1.2 m), fine joints, soft veining.
+  const stoneTex = canvasTexture(1024, 1024, (g, w, h) => {
+    const rr = rand(21);
+    const n = 4;
+    const sz = w / n;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const t = 236 + Math.round(rr() * 14);
+        g.fillStyle = `rgb(${t},${t - 1},${t - 4})`;
+        g.fillRect(i * sz, j * sz, sz, sz);
+        g.save();
+        g.beginPath();
+        g.rect(i * sz, j * sz, sz, sz);
+        g.clip();
+        for (let v = 0; v < 5; v++) {
+          g.strokeStyle = `rgba(150,146,140,${0.05 + rr() * 0.08})`;
+          g.lineWidth = 0.6 + rr() * 1.4;
+          g.beginPath();
+          const x0 = i * sz + rr() * sz;
+          const y0 = j * sz + rr() * sz;
+          g.moveTo(x0, y0);
+          g.bezierCurveTo(x0 + (rr() - 0.5) * 220, y0 + 60, x0 + (rr() - 0.5) * 220, y0 + 150, x0 + (rr() - 0.5) * 300, y0 + 250);
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+    for (let k = 0; k < 6000; k++) {
+      g.fillStyle = `rgba(120,116,110,${rr() * 0.05})`;
+      g.fillRect(rr() * w, rr() * h, 1.5, 1.5);
+    }
+    g.strokeStyle = 'rgba(120,116,110,0.55)';
+    g.lineWidth = 2;
+    for (let i = 0; i <= n; i++) {
+      g.beginPath(); g.moveTo(i * sz, 0); g.lineTo(i * sz, h); g.stroke();
+      g.beginPath(); g.moveTo(0, i * sz); g.lineTo(w, i * sz); g.stroke();
+    }
+  }, { repeat: [CORRIDOR / 4.8, (PLAN.length * (ROOM_D + GAP) + 5) / 4.8] });
+  M.corridor.map = stoneTex;
+  M.corridor.roughness = 0.3;
+  M.corridor.metalness = 0.04;
+  M.corridor.needsUpdate = true;
 
   const root = new THREE.Group();
   scene.add(root);
@@ -504,16 +544,73 @@ function buildOffice(markImg, renderer) {
   const lamps = [];
   const screens = [];
 
+  // Real-looking indoor plants: a ceramic pot with soil, thin stems and many leaf cards
+  // (a painted leaf with veins, alpha-cut), so the crown reads as foliage, not a blob.
+  const leafTex = (dark) => canvasTexture(128, 192, (g, w, h) => {
+    const gr = g.createLinearGradient(0, h, 0, 0);
+    gr.addColorStop(0, dark ? '#243d22' : '#2f4f2a');
+    gr.addColorStop(1, dark ? '#4a7a3a' : '#6c9a4c');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(w / 2, 2);
+    g.bezierCurveTo(w * 1.02, h * 0.28, w * 0.98, h * 0.78, w / 2, h - 3);
+    g.bezierCurveTo(w * 0.02, h * 0.78, -w * 0.02, h * 0.28, w / 2, 2);
+    g.fill();
+    g.strokeStyle = 'rgba(210,230,170,0.55)';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.moveTo(w / 2, h - 3);
+    g.lineTo(w / 2, 10);
+    g.stroke();
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(210,230,170,0.25)';
+    for (let y = 30; y < h - 20; y += 20) {
+      g.beginPath(); g.moveTo(w / 2, y + 12); g.lineTo(w * 0.88, y - 8); g.stroke();
+      g.beginPath(); g.moveTo(w / 2, y + 12); g.lineTo(w * 0.12, y - 8); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.beginPath(); g.ellipse(w * 0.36, h * 0.35, w * 0.1, h * 0.2, 0.2, 0, 7); g.fill();
+  });
+  const leafMats = [false, true].map((d) => new THREE.MeshStandardMaterial({
+    map: leafTex(d), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0,
+  }));
+  const leafGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const potCeramic = new THREE.MeshStandardMaterial({ color: '#e8e4dc', roughness: 0.32, metalness: 0.02 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#2a2018', roughness: 1 });
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#5a4a38', roughness: 0.8 });
+  const potProfile = [[0.0, 0], [0.24, 0], [0.3, 0.04], [0.38, 0.5], [0.4, 0.62], [0.36, 0.62], [0.0, 0.58]].map(([r, y]) => new THREE.Vector2(r, y));
+  const potGeo = new THREE.LatheGeometry(potProfile, 28);
   function plant(x, z, s = 1) {
-    const pot = add(new THREE.Mesh(new THREE.CylinderGeometry(0.32 * s, 0.26 * s, 0.6 * s, 20), M.pot));
-    pot.position.set(x, 0.3 * s, z);
-    const trunk = add(new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.05 * s, 1.3 * s, 6), M.black));
-    trunk.position.set(x, 1.1 * s, z);
+    const pot = add(new THREE.Mesh(potGeo, potCeramic));
+    pot.scale.setScalar(s);
+    pot.position.set(x, 0.06, z);
+    const soil = add(new THREE.Mesh(new THREE.CylinderGeometry(0.34 * s, 0.34 * s, 0.03, 20), soilMat), { cast: false });
+    soil.position.set(x, 0.06 + 0.58 * s, z);
     const rr = rand(Math.round((x + 50) * 31 + (z + 50) * 7));
-    for (let k = 0; k < 5; k++) {
-      const leaf = add(new THREE.Mesh(new THREE.IcosahedronGeometry((0.32 + rr() * 0.18) * s, 0), M.foliage));
-      leaf.position.set(x + (rr() - 0.5) * 0.7 * s, (1.55 + rr() * 0.6) * s, z + (rr() - 0.5) * 0.7 * s);
-      leaf.rotation.set(rr() * 3, rr() * 3, rr() * 3);
+    const stems = 3;
+    for (let k = 0; k < stems; k++) {
+      const lean = 0.08 + rr() * 0.12;
+      const ang = (k / stems) * Math.PI * 2 + rr();
+      const hgt = (1.35 + rr() * 0.55) * s;
+      const stem = add(new THREE.Mesh(new THREE.CylinderGeometry(0.014 * s, 0.026 * s, hgt, 6), stemMat), { cast: false });
+      stem.position.set(x + Math.cos(ang) * lean * hgt * 0.5, 0.64 * s + hgt / 2, z + Math.sin(ang) * lean * hgt * 0.5);
+      stem.rotation.set(Math.sin(ang) * lean, 0, -Math.cos(ang) * lean);
+      const top = { x: x + Math.cos(ang) * lean * hgt, y: 0.64 * s + hgt, z: z + Math.sin(ang) * lean * hgt };
+      const n = 34;
+      for (let i = 0; i < n; i++) {
+        const t = 0.34 + (i / n) * 0.66;
+        const la = i * 2.4 + rr() * 0.8 + k;
+        const len = (0.36 + rr() * 0.16) * s * (1.2 - t * 0.4);
+        const leaf = add(new THREE.Mesh(leafGeo, leafMats[(i + k) % 2]), { cast: false });
+        leaf.scale.set(len * 0.72, len, 1);
+        const reach = (0.05 + (1 - Math.abs(t - 0.7)) * 0.1) * s;
+        leaf.position.set(
+          x + (top.x - x) * t + Math.cos(la) * reach,
+          0.64 * s + (top.y - 0.64 * s) * t,
+          z + (top.z - z) * t + Math.sin(la) * reach,
+        );
+        leaf.rotation.set(0.5 + rr() * 0.8 + (1 - t) * 0.5, -la + Math.PI / 2, 0, 'YXZ');
+      }
     }
   }
 
@@ -569,9 +666,16 @@ function buildOffice(markImg, renderer) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.12, 12), M.pot);
       pot.position.set(0.75, 0.85, -0.25);
       g.add(pot);
-      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), M.foliage);
-      leaf.position.set(0.75, 1.0, -0.25);
-      g.add(leaf);
+      const rl = rand(agent.id.length * 977 + agent.id.charCodeAt(0));
+      for (let i = 0; i < 9; i++) {
+        const lf = new THREE.Mesh(leafGeo, leafMats[i % 2]);
+        const sc = 0.11 + rl() * 0.05;
+        lf.scale.set(sc * 0.72, sc, 1);
+        const a = i * 2.4;
+        lf.position.set(0.75 + Math.cos(a) * 0.02, 0.92 + (i / 9) * 0.1, -0.25 + Math.sin(a) * 0.02);
+        lf.rotation.set(0.6 + rl() * 0.7, -a + Math.PI / 2, 0, 'YXZ');
+        g.add(lf);
+      }
     }
     // Chair and seated figure, facing the screen.
     const chair = new THREE.Group();
@@ -697,6 +801,8 @@ function buildOffice(markImg, renderer) {
       const outerX = col === 0 ? R.x0 : R.x1;
       const backWall = add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.8, ROOM_D + GAP), M.wall));
       backWall.position.set(outerX, 1.4, R.cz);
+      const baseboard = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, ROOM_D + GAP), M.frame), { cast: false });
+      baseboard.position.set(outerX + (col === 0 ? 0.12 : -0.12), 0.12, R.cz);
       // Glass partitions between rooms (along x), with thin black mullions.
       const pz = R.z1 + GAP / 2;
       if (row < PLAN.length - 1) {
@@ -1070,9 +1176,7 @@ function buildOffice(markImg, renderer) {
   for (let row = 0; row < PLAN.length - 1; row++) {
     const z = roomRect(row, 0).z1 + GAP / 2;
     for (const x of [-CORRIDOR / 2 + 0.45, CORRIDOR / 2 - 0.45]) {
-      box(0.6, 0.45, 0.6, M.black, x, 0.225, z);
-      const leafy = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), M.foliage));
-      leafy.position.set(x, 0.72, z);
+      plant(x, z, 0.95);
     }
   }
   const barZ = 2 - (totalD + 10) / 2 + 1.1;
@@ -1198,6 +1302,8 @@ function buildOffice(markImg, renderer) {
     M.corridor.color.set(p.corridor);
     M.wall.color.set(p.wall);
     M.floor.color.set(p.floor);
+    drawSky(name);
+    ceilingMat.color.set(CEIL[name] || CEIL.day);
     scene.environmentIntensity = p.env;
     hemi.intensity = p.hemi + p.lamp * 0.35;
     hemi.color.set(p.lamp > 0.2 ? '#ffe6c8' : '#ffffff');
@@ -1303,13 +1409,15 @@ function buildOffice(markImg, renderer) {
   // meshes are fused by material into a few big meshes (hundreds of draw calls
   // become a few dozen). Cells keep culling local: a cell outside the view is skipped.
   // Ceiling with light panels: only while walking (from above it would hide the floor).
+  const ceilingMat = new THREE.MeshBasicMaterial({ color: '#d9d6cf' });
+  const CEIL = { day: '#d9d6cf', evening: '#bfae9a', night: '#55524e' };
   const ceiling = new THREE.Group();
   ceiling.visible = false;
   scene.add(ceiling);
   {
     const cw = totalW + 3;
     const cd = totalD + 9;
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(cw, cd).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9d6cf' }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(cw, cd).rotateX(Math.PI / 2), ceilingMat);
     plate.position.set(0, 3.08, 2);
     ceiling.add(plate);
     const stepX = 3.4;
@@ -1329,8 +1437,158 @@ function buildOffice(markImg, renderer) {
   }
 
   const cull = [];
+  // Walk-only shell: full-height glass on the two near sides, and the world outside
+  // the glass (a skyline wrapped around the floor, a field of city lights below), so the
+  // windows at the corridor ends show a real city and not a blank wall.
+  {
+    const full = (len, x, z, along) => {
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(along === 'x' ? len : 0.05, 3.0, along === 'x' ? 0.05 : len), M.glass);
+      pane.position.set(x, 1.5, z);
+      ceiling.add(pane);
+      for (let k = 0; k <= Math.floor(len / 3); k++) {
+        const o = -len / 2 + k * 3;
+        const mul = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.0, 0.06), M.frame);
+        if (along === 'x') mul.position.set(x + o, 1.5, z); else mul.position.set(x, 1.5, z + o);
+        ceiling.add(mul);
+      }
+    };
+    full(sx1 - sx0, 0, sz1, 'x');
+    full(sz1 - sz0, sx1, 2, 'z');
+  }
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 2048;
+  skyCanvas.height = 512;
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  skyTex.wrapS = THREE.RepeatWrapping;
+  const gndCanvas = document.createElement('canvas');
+  gndCanvas.width = gndCanvas.height = 1024;
+  const gndTex = new THREE.CanvasTexture(gndCanvas);
+  gndTex.colorSpace = THREE.SRGBColorSpace;
+  gndTex.wrapS = gndTex.wrapT = THREE.RepeatWrapping;
+  gndTex.repeat.set(5, 5);
+  const skyMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(150, 150, 108, 48, 1, true).translate(0, 6, 2),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, toneMapped: false }),
+  );
+  ceiling.add(skyMesh);
+  const gndMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(160, 40).rotateX(-Math.PI / 2).translate(0, -47.9, 2),
+    new THREE.MeshBasicMaterial({ map: gndTex, fog: false, toneMapped: false }),
+  );
+  ceiling.add(gndMesh);
+  const SKY = {
+    day: { top: '#8fb0d6', mid: '#cfdcea', hor: '#f1f3f1', far: '#b9c7d6', near: '#97a8ba', win: 'rgba(255,255,255,0.35)', lit: 0.05, gnd: '#8b929a', dot: 'rgba(255,255,255,0.25)' },
+    evening: { top: '#2b3a5e', mid: '#c7745a', hor: '#f6b269', far: '#6a4f5a', near: '#2f2a35', win: 'rgba(255,214,150,0.9)', lit: 0.35, gnd: '#2a2530', dot: 'rgba(255,200,120,0.8)' },
+    night: { top: '#04060c', mid: '#0d1426', hor: '#26304a', far: '#141a2a', near: '#080a12', win: 'rgba(255,224,160,0.9)', lit: 0.5, gnd: '#06070b', dot: 'rgba(255,220,150,0.85)' },
+  };
+  function drawSky(name) {
+    const P = SKY[name] || SKY.day;
+    const g = skyCanvas.getContext('2d');
+    const W = skyCanvas.width;
+    const H = skyCanvas.height;
+    const gr = g.createLinearGradient(0, 0, 0, H * 0.56);
+    gr.addColorStop(0, P.top);
+    gr.addColorStop(0.62, P.mid);
+    gr.addColorStop(1, P.hor);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = P.hor;
+    g.fillRect(0, H * 0.56, W, H);
+    const layers = [[P.far, 0.82, 34, 130], [P.near, 1.0, 22, 190]];
+    layers.forEach(([col, a, wMin, hMax], li) => {
+      const r = rand(11 + li * 7);
+      let x = -40;
+      while (x < W + 40) {
+        const bw = wMin + r() * 70;
+        const bh = 40 + r() * hMax;
+        const y = H * 0.56 - bh - 8;
+        g.globalAlpha = a;
+        g.fillStyle = col;
+        for (const dx of [0, W, -W]) g.fillRect(x + dx, y, bw, H - y);
+        g.globalAlpha = 1;
+        if (li === 1) {
+          for (let wy = y + 8; wy < H * 0.56 - 6; wy += 9) {
+            for (let wx = x + 5; wx < x + bw - 6; wx += 8) {
+              if (r() < P.lit) {
+                g.fillStyle = P.win;
+                for (const dx of [0, W, -W]) g.fillRect(wx + dx, wy, 3, 4);
+              }
+            }
+          }
+        }
+        x += bw + r() * 12;
+      }
+    });
+    const hz = g.createLinearGradient(0, H * 0.56 - 150, 0, H * 0.56);
+    hz.addColorStop(0, 'rgba(255,255,255,0)');
+    hz.addColorStop(1, P.hor);
+    g.globalAlpha = name === 'night' ? 0.35 : 0.6;
+    g.fillStyle = hz;
+    g.fillRect(0, H * 0.56 - 150, W, 150);
+    g.globalAlpha = 1;
+    skyTex.needsUpdate = true;
+    const q = gndCanvas.getContext('2d');
+    q.fillStyle = P.gnd;
+    q.fillRect(0, 0, 1024, 1024);
+    q.strokeStyle = P.dot;
+    q.globalAlpha = 0.5;
+    q.lineWidth = 2;
+    for (let i = 0; i < 1024; i += 128) {
+      q.beginPath(); q.moveTo(i, 0); q.lineTo(i, 1024); q.stroke();
+      q.beginPath(); q.moveTo(0, i); q.lineTo(1024, i); q.stroke();
+    }
+    q.globalAlpha = 1;
+    const r2 = rand(5);
+    q.fillStyle = P.dot;
+    for (let i = 0; i < 900; i++) q.fillRect(r2() * 1024, r2() * 1024, 2 + r2() * 2, 2 + r2() * 2);
+    gndTex.needsUpdate = true;
+  }
+  drawSky('day');
+
+  // Soft contact shadow under every piece of furniture: a dark, feathered patch on the
+  // floor. It grounds the objects the way ambient occlusion would, for the price of
+  // one mesh.
+  function contactShadows() {
+    const figures = new Set();
+    for (const id in agentNodes) figures.add(agentNodes[id].figure);
+    const tex = canvasTexture(128, 128, (g, w, h) => {
+      const gr = g.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w / 2);
+      gr.addColorStop(0, 'rgba(20,16,12,0.55)');
+      gr.addColorStop(0.55, 'rgba(20,16,12,0.28)');
+      gr.addColorStop(1, 'rgba(20,16,12,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    });
+    const bb = new THREE.Box3();
+    const seen = new Set();
+    const geos = [];
+    root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || Array.isArray(o.material) || o.material.transparent || screens.includes(o)) return;
+      for (let a = o.parent; a; a = a.parent) if (figures.has(a)) return;
+      bb.setFromObject(o);
+      const sx = bb.max.x - bb.min.x;
+      const sz = bb.max.z - bb.min.z;
+      if (!(bb.min.y < 0.9 && bb.max.y > 0.45 && bb.max.y < 1.7 && sx * sz > 0.2 && sx < 9 && sz < 9)) return;
+      const cx = (bb.max.x + bb.min.x) / 2;
+      const cz = (bb.max.z + bb.min.z) / 2;
+      const key = `${Math.round(cx * 3)}|${Math.round(cz * 3)}|${Math.round(sx * 3)}|${Math.round(sz * 3)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      geos.push(new THREE.PlaneGeometry(sx + 0.5, sz + 0.5).rotateX(-Math.PI / 2).translate(cx, 0.083, cz));
+    });
+    if (!geos.length) return;
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((x) => x.dispose());
+    const mesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    mesh.renderOrder = 1;
+    mesh.userData.keep = true;
+    scene.add(mesh);
+  }
+
   function fuseStatic() {
     scene.updateMatrixWorld(true);
+    contactShadows();
     // Each desk: everything that stays put (desk, chair, props) fuses by material
     // inside the agent's group; the figure and the screen stay separate (they move).
     for (const id in agentNodes) {
@@ -1490,6 +1748,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   function resize() {
     renderer.setSize(host.clientWidth, host.clientHeight, false);
     labels.setSize(host.clientWidth, host.clientHeight);
+    if (walking) camera.fov = walkFov();
     applyView();
   }
   new ResizeObserver(resize).observe(host);
@@ -1509,7 +1768,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   function officeHome(portrait) {
     // A shallow three-quarter view: the floor's width runs across the screen, so
     // both columns of rooms fit beside the panel.
-    const d = portrait ? 1.6 : 1;
+    const d = portrait ? 1.85 : 1;
     return {
       pos: new THREE.Vector3(26 * d, 70 * d, 66 * d),
       target: new THREE.Vector3(0, 0, 4),
@@ -1733,7 +1992,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   const hint = document.createElement('div');
   hint.className = 'walk-hint';
   hint.hidden = true;
-  hint.textContent = 'Sürükle: etrafa bak · W A S D ya da çubuk: yürü · Birine dokun: konuş';
+  hint.textContent = window.matchMedia('(pointer: coarse)').matches ? 'Sürükle: etrafa bak · Çubuk: yürü · Birine yaklaş: konuşur' : 'Sürükle: etrafa bak · W A S D: yürü · Birine yaklaş: konuşur';
   host.appendChild(hint);
   const pad = document.createElement('div');
   pad.className = 'walk-pad';
@@ -1858,6 +2117,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     }
     poke();
   }
+  const walkFov = () => (host.clientHeight > host.clientWidth ? 80 : 62);
   function startWalk() {
     if (active !== 'office') return;
     gsap.killTweensOf(camera.position);
@@ -1868,7 +2128,7 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     yaw = 0;
     pitch = 0;
     camera.near = 0.1;
-    camera.fov = 62;
+    camera.fov = walkFov();
     camera.clearViewOffset();
     applyView();
     camera.position.set(pos.x, EYE, pos.z);
@@ -1906,6 +2166,12 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
     camera.position.copy(h.pos);
     camera.lookAt(h.target);
     controls.enabled = true;
+  }
+
+  function walkTo(x, z, y = 0, p = 0) {
+    pos.set(x, 0, z);
+    yaw = y;
+    pitch = p;
   }
 
   function setStatuses(map) {
@@ -2025,5 +2291,5 @@ export async function createWorld(host, { onAgent, onDept } = {}) {
   chatterTimer = setTimeout(chatter, 9000);
   const say = (id, text) => office.say(id, text);
 
-  return { debug, perf, greet, say, startWalk, stopWalk, get walking() { return walking; }, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
+  return { debug, perf, greet, say, startWalk, stopWalk, walkTo, get walking() { return walking; }, goToOffice, enterOffice, setStatuses, setInsets, setMode, screenOf, focusAgent, focusDept, resetView, highlight, get active() { return active; } };
 }
