@@ -611,6 +611,7 @@ function openAgentCard(id) {
   syncInsets();
 }
 
+const ROOM_PHOTOS = new Set(['yonetim', 'icerik', 'sosyal', 'kurgu', 'satis', 'tasarim', 'gece']);
 function openDeptCard(deptId) {
   const d = DEPT_BY_ID[deptId];
   if (!d) return;
@@ -630,6 +631,7 @@ function openDeptCard(deptId) {
       </div>
       <button class="card-close" type="button" data-close aria-label="Kartı kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8"/></svg></button>
     </div>
+    ${ROOM_PHOTOS.has(deptId) ? `<img class="room-photo" src="/assets/img/rooms/${deptId}.jpg" alt="${esc(d.name)} odası" loading="lazy" width="1376" height="768">` : ''}
     <ul class="list agent-list" style="margin-top:12px">${people.map((a) => `<li class="row" data-open-agent="${a.id}" tabindex="0" role="button" aria-label="${esc(agentName(a.id))} kartını aç">
       ${avatar(a.id)}
       <div><p class="row-title">${esc(agentName(a.id))}</p><p class="row-meta">${esc(a.role)}</p></div>
