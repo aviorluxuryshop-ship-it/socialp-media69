@@ -105,10 +105,9 @@ export function installUi(h) {
       }
     }
     if (authInfo.signedIn && authInfo.user) { state.me = authInfo.user; greetGate(); showGo(true); return; }
-    if (authInfo.signedIn) { showGo(true); return; } // legacy open session
+    if (!authInfo.founderExists && authInfo.setupReady) { showForm('setup'); return; }
     if (!authInfo.founderExists) {
-      if (authInfo.setupReady) { showForm('setup'); return; }
-      legacy = true; // no founder account and no setup code yet: the old open entry still works
+      legacy = true; // no founder account and no setup possible: the old open entry still works
       showGo(true);
       return;
     }
