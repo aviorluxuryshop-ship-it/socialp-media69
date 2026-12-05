@@ -94,6 +94,23 @@ export default async function handler(req, res) {
       return out.result.err ? fail(res, 400, out.result.err) : send(res, 200, { ok: true });
     }
 
+    // The member's own routine trigger: the site fires it the moment the member gives a job (no hourly wait).
+    if (a === 'wake-set' && req.method === 'POST') {
+      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta gerekmez.');
+      let host = '';
+      try { const u = new URL(String(body.url || '')); if (u.protocol === 'https:') host = u.hostname; } catch { /* bad url */ }
+      if (!/(^|\.)(anthropic\.com|claude\.ai)$/.test(host)) return fail(res, 400, 'Adres claude.ai ya da anthropic.com olmalı.');
+      const token = String(body.token || '').trim();
+      if (token.length < 10 || token.length > 400) return fail(res, 400, 'Token geçersiz.');
+      await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) x.wake = { url: String(body.url).trim().slice(0, 400), token }; });
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'wake-clear' && req.method === 'POST') {
+      if (!me) return fail(res, 401, 'Giriş gerekli.');
+      await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) delete x.wake; });
+      return send(res, 200, { ok: true });
+    }
+
     if (a === 'logout' && req.method === 'POST') {
       res.setHeader('Set-Cookie', clearAuthCookie());
       return send(res, 200, { ok: true });

@@ -87,5 +87,5 @@ export const sectionsFor = (u) => (u.role === 'founder' ? [...SECTIONS, 'ai'] : 
 export const pub = (u) => ({
   id: u.id, email: u.email, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role] || u.role,
   sections: sectionsFor(u), photo: u.photo || null,
-  mode: u.mode || null, onboard: { claude: Boolean(u.onboard && u.onboard.claude), chrome: Boolean(u.onboard && u.onboard.chrome) }, keyUsed: Boolean(u.keyUsedAt), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, disabled: Boolean(u.disabled),
+  mode: u.mode || null, onboard: { claude: Boolean(u.onboard && u.onboard.claude), chrome: Boolean(u.onboard && u.onboard.chrome) }, keyUsed: Boolean(u.keyUsedAt), wake: Boolean(u.wake), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, disabled: Boolean(u.disabled),
 });

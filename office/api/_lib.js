@@ -148,7 +148,9 @@ export function viewFor(db, auth) {
   const own = auth.user ? auth.user.id : 'founder';
   const reads = { [own]: (db.reads || {})[own] || {} };
   if (auth.who === 'agent') return { ...db, reads: {} };
-  if (auth.who === 'founder') return { ...db, reads, inbox: (db.inbox || []).filter((m) => m.owner === 'founder' || jobVisible(m, own)) };
+  if (auth.who === 'founder') return { ...db, reads, inbox: (db.inbox || []).filter((m) => m.owner === 'founder' || jobVisible(m, own)),
+    errors: (db.errors || []).filter((e) => { const j = (db.inbox || []).find((x) => x.id === e.task); return !j || j.owner === 'founder' || jobVisible(j, own); }),
+    notifications: (db.notifications || []).filter((n) => ['founder', 'admin', 'team'].includes(n.to) || n.to === own) };
   const u = auth.user;
   const sec = new Set(sectionsFor(u));
   const mine = (n) => (n.to === 'team' || n.to === u.id || (n.to === 'admin' && u.role === 'admin'));
@@ -157,7 +159,7 @@ export function viewFor(db, auth) {
     ...db,
     reads,
     chat: [], ai: [], decisions: [], approvals: [],
-    errors: u.role === 'admin' ? db.errors || [] : [],
+    errors: u.role === 'admin' ? (db.errors || []).filter((e) => { const j = (db.inbox || []).find((x) => x.id === e.task); return !j || jobVisible(j, u.id); }) : [],
     inbox: sec.has('inbox') ? strip((db.inbox || []).filter((m) => jobVisible(m, u.id))) : [],
     reports: sec.has('reports') ? strip(db.reports) : [],
     metrics: sec.has('reports') || sec.has('brief') ? db.metrics : {},

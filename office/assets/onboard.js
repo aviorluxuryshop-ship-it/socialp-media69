@@ -41,12 +41,16 @@ export function installOnboard(h) {
       <ol class="ob-ol">
         <li>Aşağıdaki <b>Anahtar oluştur</b> düğmesine bas.</li>
         <li>Çıkan kutudaki yazıyı <b>Kopyala</b>.</li>
-        <li><a href="https://claude.ai/code" target="_blank" rel="noopener">claude.ai/code</a> aç. <b>Zamanlanmış görev</b> > <b>Yeni</b> > <b>Saatlik</b>.</li>
-        <li>Yazıyı oraya <b>yapıştır</b>. <b>Kaydet</b>.</li>
+        <li><a href="https://claude.ai/code" target="_blank" rel="noopener">claude.ai/code</a> aç. <b>Zamanlanmış görev (rutin)</b> > <b>Yeni</b>.</li>
+        <li>Yazıyı oraya <b>yapıştır</b>. Tetikleyici olarak <b>API</b> ekle (yanına <b>Saatlik</b> de ekle). <b>Kaydet</b>.</li>
+        <li>Verdiği <b>adresi</b> ve <b>token</b>'ı aşağı yapıştır, <b>Kaydet</b>. Böyle iş verince anında başlar.</li>
         <li>Buraya dön, <b>Yaptım</b> de.</li>
       </ol>
       ${newKey ? `<textarea class="ob-ta" readonly rows="7" aria-label="Kopyalanacak yazı">${esc(postmanText(location.origin, newKey))}</textarea><button class="ob-btn" type="button" data-ob-copy><b>Kopyala</b></button>` : ''}
       <button class="ob-btn${newKey ? '' : ' is-primary'}" type="button" data-ob-key><b>${newKey ? 'Anahtarı yenile' : 'Anahtar oluştur'}</b></button>
+      <input class="ob-in" id="ob-wurl" type="url" placeholder="Adres (https://…)" autocomplete="off"><input class="ob-in" id="ob-wtok" type="password" placeholder="Token" autocomplete="off">
+      <button class="ob-btn" type="button" data-ob-wake><b>Adres ve token'ı kaydet</b></button>
+      <p class="ob-small">Anında başlama: <b>${state.me && state.me.wake ? 'açık ✓' : 'kapalı (iş en geç saat başı alınır)'}</b></p>
       <p class="ob-small">Bağlantı durumu: <b>${seen ? 'Claude\'u gördük ✓' : 'henüz görmedik (görev çalışınca ✓ olur)'}</b></p>
       <button class="ob-btn is-primary" type="button" data-ob-claude-done${state.me && state.me.keyUsed !== undefined ? '' : ''}><b>Yaptım</b></button>`);
   }
@@ -78,8 +82,37 @@ export function installOnboard(h) {
     if (!state.me.onboard.chrome) { showChrome(false); return; }
   }
 
+  // Permissions: notifications, microphone, camera. Browsers only ask on a click.
+  const permState = () => {
+    const n = 'Notification' in window ? Notification.permission : 'yok';
+    return { n };
+  };
+  function showPerms() {
+    const { n } = permState();
+    const t = (v) => (v === 'granted' ? 'açık ✓' : v === 'denied' ? 'engelli (tarayıcı ayarından aç)' : v === 'yok' ? 'bu cihazda yok' : 'bekliyor');
+    sheet('İzinler', `<p class="ob-big">Bildirim, mikrofon, kamera</p>
+      <p class="ob-small">Bildirim: <b>${t(n)}</b>. Mikrofon ve kamera sesli/görüntülü arama için. Sadece aramada kullanılır.</p>
+      <button class="ob-btn is-primary" type="button" data-ob-perms><b>İzin iste</b></button>
+      <button class="ob-btn" type="button" data-ob-perms-skip><b>Sonra</b></button>`);
+  }
+  async function askPerms() {
+    try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch {}
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        s.getTracks().forEach((x) => x.stop());
+      }
+    } catch { try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach((x) => x.stop()); } catch {} }
+    try { localStorage.setItem('office.perms', '1'); } catch {}
+    showPerms();
+  }
+  function permsOnce() {
+    let seen = false; try { seen = localStorage.getItem('office.perms') === '1'; } catch {}
+    if (!seen && !document.getElementById('layer')) showPerms();
+  }
+
   // Panel > Profilim > Kurulum can open any step again.
-  const open = (what) => { if (what === 'mode') showMode(); else if (what === 'chrome') showChrome(false); else showClaude(false); };
+  const open = (what) => { if (what === 'perms') showPerms(); else if (what === 'mode') showMode(); else if (what === 'chrome') showChrome(false); else showClaude(false); };
 
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('button');
@@ -92,6 +125,12 @@ export function installOnboard(h) {
         return;
       }
       if (t.hasAttribute('data-ob-key')) { const r = await api('/api/auth?a=key-create', { method: 'POST', body: {} }); newKey = r.token; await showClaude(false); return; }
+      if (t.hasAttribute('data-ob-perms')) { await askPerms(); return; }
+      if (t.hasAttribute('data-ob-perms-skip')) { try { localStorage.setItem('office.perms', '1'); } catch {} closeLayer(); return; }
+      if (t.hasAttribute('data-ob-wake')) {
+        await api('/api/auth?a=wake-set', { method: 'POST', body: { url: document.getElementById('ob-wurl').value, token: document.getElementById('ob-wtok').value } });
+        await showClaude(false); toast('Kaydedildi. İş verince anında başlar.'); return;
+      }
       if (t.hasAttribute('data-ob-copy')) { try { await navigator.clipboard.writeText(postmanText(location.origin, newKey)); toast('Kopyalandı.'); } catch { toast('Kopyalanamadı, yazıyı elle seç.'); } return; }
       if (t.hasAttribute('data-ob-claude-done')) {
         if (!newKey && !(state.me.keyUsed)) { toast('Önce anahtar oluştur.'); return; }
@@ -105,5 +144,13 @@ export function installOnboard(h) {
     } catch (err) { toast(err.message); }
   });
 
-  return { next, open, applies };
+  // Called when someone tries to give a job without being set up: open the right screen.
+  function fix() {
+    if (!applies()) return;
+    if (state.me.mode !== 'work') { showMode(); return; }
+    next();
+  }
+  const ready = () => !applies() || Boolean(state.me.mode === 'work' && state.me.onboard.claude && state.me.onboard.chrome);
+
+  return { next, open, applies, fix, ready, permsOnce };
 }

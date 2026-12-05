@@ -21,7 +21,7 @@ export function installAcademy(h) {
     if (tab === 'hesap' && !ac.accts) load('accts', async () => { ac.accts = await api('/api/academy?a=accounts'); });
     if (tab === 'sinav' && !ac.exams) load('exams', async () => { ac.exams = (await api('/api/academy?a=exams')).items; });
     if (tab === 'ogrenim' && !ac.teach) load('teach', async () => { ac.teach = (await api('/api/academy?a=teach')).items; });
-    if ((tab === 'perf' || tab === 'kars' || ac.open) && !ac.perf) load('perf', async () => { ac.perf = await api('/api/academy?a=perf'); });
+    if ((tab === 'perf' || ac.open) && !ac.perf) load('perf', async () => { ac.perf = await api('/api/academy?a=perf'); });
     if (ac.open && !ac.detail) load('detail', async () => {
       const t = ac.open;
       const [p, hi] = await Promise.all([t === 'master' ? null : api('/api/academy?a=prompt&agent=' + encodeURIComponent(t)), api('/api/academy?a=history&target=' + encodeURIComponent(t))]);
@@ -30,7 +30,8 @@ export function installAcademy(h) {
     });
   };
 
-  const tabs = [['ajanlar', 'Ajanlar'], ['kars', 'Karşılaştırma'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi'], ['perf', 'Performans']];
+  const tabsAll = [['ajanlar', 'Ajanlar'], ['perf', 'Performans'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi']];
+  const tabs = () => tabsAll.filter(([k]) => isFounder() || (k !== 'sinav' && k !== 'ogrenim'));
   const ptabs = [['ben', 'Profil ve beceriler'], ['hesap', 'Sosyal hesaplarım'], ['kurulum', 'Kurulum']];
 
   const spark = (arr) => (arr && arr.length ? `<span class="ac-spark" aria-label="Son puanlar">${arr.map((n) => `<i style="height:${n * 4}px"></i>`).join('')}</span>` : '');
@@ -104,7 +105,7 @@ export function installAcademy(h) {
   function perfHtml() {
     if (!ac.perf) return '<p class="ac-mute">Yükleniyor…</p>';
     const rows = agents().map((a) => ({ a, c: ac.perf.cards[a.id] })).filter((x) => x.c);
-    return `<p class="ac-mute">Kapsam: ${esc(ac.perf.scope)}. Puan yalnızca gerçek değerlendirmeden hesaplanır; 3'ten az puanda "yeterli veri yok" yazar.</p>` +
+    return compareHtml() + `<p class="ac-mute">Kapsam: ${esc(ac.perf.scope)}. Puan yalnızca gerçek değerlendirmeden hesaplanır; 3'ten az puanda "yeterli veri yok" yazar.</p>` +
       rows.map(({ a, c }) => `<div class="ac-row ac-static"><span><b>${esc(a.name)}</b><small>${c.jobs} iş · ${c.done} tamam${c.doneRate !== null ? ` (%${c.doneRate})` : ''}${c.qcPassRate !== null ? ` · kalite geçiş %${c.qcPassRate}` : ''}</small></span><em>${c.avg !== null ? c.avg + ' / 5 (' + c.ratings + ')' : 'yeterli veri yok'} ${spark(c.trend)}</em></div>${c.avg !== null ? `<div class="ac-tags">${Object.entries(c.cats || {}).filter(([, v]) => v !== null).map(([k, v]) => `<span>${esc(k)} ${v}</span>`).join('')}</div>` : ''}`).join('');
   }
 
@@ -144,21 +145,22 @@ export function installAcademy(h) {
 
   function view() {
     ensure();
-    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'kars' ? compareHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : perfHtml();
+    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : perfHtml();
     return `${pgHead('Ajanlar', 'Ajan eğitimi, sürümler, öğrenme, performans ve kişisel profilin.')}
-      <div class="ac-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${ac.tab === k}" data-ac-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="ac-tabs" role="tablist">${tabs().map(([k, l]) => `<button type="button" role="tab" aria-selected="${ac.tab === k}" data-ac-tab="${k}">${l}</button>`).join('')}</div>
       <div class="ac-body">${body}</div>`;
   }
 
+  const permsCard = '<div class="ac-card"><div><b>İzinler</b>: bildirim, mikrofon, kamera</div><button class="mini-btn" type="button" data-ac-ob="perms">Aç</button></div>';
   function setupHtml() {
     const me = state.me || {};
     const ok = (v) => (v ? '✓ tamam' : 'bekliyor');
-    if (me.role === 'founder') return '<p class="ac-mute">Kurucu hesabında kurulum gerekmez.</p>';
-    if (me.role === 'viewer') return '<p class="ac-mute">Görüntüleyici hesapta iş verilmez, kurulum gerekmez.</p>';
+    if (me.role === 'founder') return '<p class="ac-mute">Kurucu hesabında kurulum gerekmez.</p>' + permsCard;
+    if (me.role === 'viewer') return '<p class="ac-mute">Görüntüleyici hesapta iş verilmez, kurulum gerekmez.</p>' + permsCard;
     return `<p class="ac-mute">İş vermek için iki kurulum gerekir. İşler senin Claude hesabından çalışır.</p>
       <div class="ac-card"><div><b>Kullanım</b>: ${me.mode === 'work' ? 'İş vereceğim' : me.mode === 'view' ? 'Sadece görüntülüyorum' : 'seçilmedi'}</div><button class="mini-btn" type="button" data-ac-ob="mode">Değiştir</button></div>
       <div class="ac-card"><div><b>1. Claude hesabı</b>: ${ok(me.onboard && me.onboard.claude)}${me.keyUsed ? ' · bağlantı görüldü' : ''}</div><button class="mini-btn" type="button" data-ac-ob="claude">Aç</button></div>
-      <div class="ac-card"><div><b>2. Claude in Chrome</b>: ${ok(me.onboard && me.onboard.chrome)}</div><button class="mini-btn" type="button" data-ac-ob="chrome">Aç</button></div>`;
+      <div class="ac-card"><div><b>2. Claude in Chrome</b>: ${ok(me.onboard && me.onboard.chrome)}</div><button class="mini-btn" type="button" data-ac-ob="chrome">Aç</button></div>` + permsCard;
   }
 
   function pview() {

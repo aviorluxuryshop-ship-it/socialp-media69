@@ -1092,3 +1092,5 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .ob-btn small { color: var(--mute); font-size: 13px; }
 .ob-btn.is-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
 .ob-btn.is-primary small { color: rgba(255, 255, 255, 0.7); }
+.ob-in { width: 100%; box-sizing: border-box; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 12px; padding: 11px 13px; font: 14px/1.4 var(--pg-font); }
+.give-setup { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(168, 71, 63, 0.1); color: #a8473f; font-size: 14px; }

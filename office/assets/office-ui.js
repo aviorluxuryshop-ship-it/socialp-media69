@@ -240,7 +240,7 @@ export function installUi(h) {
     } catch { /* ignore */ }
   }
   let pendingLink = new URLSearchParams(location.search).get('view') ? location.href : null;
-  function afterEnter() { setTimeout(() => h.onboard.next(), 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
+  function afterEnter() { setTimeout(() => { h.onboard.next(); if (!document.getElementById('layer')) h.onboard.permsOnce(); }, 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'nav' && document.body.dataset.stage === 'office') applyLink(e.data.url); });
 
   // New notices that arrive while the panel is open: one toast each, never twice.
@@ -539,6 +539,7 @@ export function installUi(h) {
           map[t.dataset.job] = n; h.store.set('office.rated', JSON.stringify(map));
           toast('Değerlendirme kaydedildi. Ajan tarzını bundan öğrenir.'); h.renderView(); return;
         }
+        if (t.hasAttribute('data-give-setup')) { h.onboard.fix(); return; }
         if (t.dataset.jobShare) { await W('inbox.share', { id: t.dataset.jobShare, vis: t.dataset.vis }); toast(t.dataset.vis === 'ekip' ? 'Ekiple paylaşıldı. Üyeler görür ve düzenleme ister.' : 'İş özel yapıldı.'); await h.refresh({ quiet: true }); return; }
         if (t.dataset.itab) { state.itab = t.dataset.itab; state.openTask = null; h.renderView(); return; }
         if (t.dataset.apprDo) {
@@ -582,6 +583,7 @@ export function installUi(h) {
         e.preventDefault();
         const i = $('#give-input');
         const text = i.value;
+        if (!h.onboard.ready()) { const er = document.getElementById('give-setup'); if (er) er.hidden = false; return; }
         if (!text.trim() && !h.attach.cmd.length) { i.focus(); return; }
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true;

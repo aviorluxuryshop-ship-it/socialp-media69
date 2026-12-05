@@ -404,6 +404,7 @@ export function installViews(h) {
       <form class="kc give" id="give-form" data-give-form>
         <label class="sr-only" for="give-input">İş</label>
         <textarea id="give-input" rows="5" maxlength="4000" placeholder="Ne yapılsın?">${esc(draft)}</textarea>
+        <p class="give-setup" id="give-setup" role="alert" hidden>Önce kurulum yapman gerek. <button class="link-btn" type="button" data-give-setup>Kurulumu aç</button></p>
         <ul class="att-list" data-attach-list="cmd"${h.attach.cmd.length ? '' : ' hidden'}>${h.attachChips('cmd')}</ul>
         <div class="give-row">
           <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle"><input type="file" multiple data-attach-input="cmd" class="sr-only">${I.clip}<span>Dosya ekle</span></label>

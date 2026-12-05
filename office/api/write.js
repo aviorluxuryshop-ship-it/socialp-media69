@@ -27,6 +27,8 @@ const PERMS = {
 };
 const HUMAN_ONLY = new Set(['ai.add', 'approval.decide', 'notif.read', 'push.subscribe', 'push.unsubscribe', 'inbox.add', 'inbox.share', 'chat.add', 'founder.name']);
 
+// Who hears about a job: the team if it is shared, else only its owner.
+const ownerTo = (m) => (m.vis === 'ekip' ? 'team' : m.owner && m.owner !== 'founder' ? m.owner : 'founder');
 const isOwner = (m, actor) => !m.owner || m.owner === actor.id || (m.owner === 'founder' && actor.role === 'founder');
 const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
 const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
@@ -41,7 +43,7 @@ function touchAgent(db, id, status, note, at) {
 function notify(db, ctx, n, at) {
   db.notifications = db.notifications || [];
   if (n.key && db.notifications.some((x) => x.key === n.key && Date.parse(at) - Date.parse(x.at) < 864e5)) return null;
-  const item = { id: newId('ntf'), at, type: clip(n.type, 20) || 'bilgi', title: clip(n.title, 120) || 'Bildirim', text: clip(n.text, 200), view: clip(n.view, 20) || 'brief', ref: clip(n.ref, 80), key: clip(n.key, 120), to: ['founder', 'admin', 'team'].includes(n.to) ? n.to : 'founder' };
+  const item = { id: newId('ntf'), at, type: clip(n.type, 20) || 'bilgi', title: clip(n.title, 120) || 'Bildirim', text: clip(n.text, 200), view: clip(n.view, 20) || 'brief', ref: clip(n.ref, 80), key: clip(n.key, 120), to: ['founder', 'admin', 'team'].includes(n.to) || /^u_[a-z0-9]+$/.test(String(n.to)) ? n.to : 'founder' };
   db.notifications.unshift(item);
   cap(db.notifications, LIMITS.notifications);
   if (ctx) ctx.notes.push(item);
@@ -227,6 +229,7 @@ const OPS = {
     if (!m) throw new Error('İş bulunamadı.');
     if (ctx && ctx.actor && !isOwner(m, ctx.actor)) throw new Error('Yalnızca işin sahibi paylaşımı değiştirir.');
     m.vis = d.vis === 'ekip' ? 'ekip' : 'ozel';
+    if (m.vis === 'ekip') notify(db, ctx, { type: 'bilgi', title: `${(ctx && ctx.actor && ctx.actor.name) || 'Biri'} bir işi ekiple paylaştı`, text: m.text, view: 'inbox', ref: m.id, key: `share_${m.id}`, to: 'team' }, at);
     return { id: m.id, vis: m.vis };
   },
 
@@ -299,11 +302,11 @@ const OPS = {
     if (who === 'agent' && d.qc && typeof d.qc === 'object') {
       const qs = d.qc.status === 'duzeltme' ? 'duzeltme' : 'gecti';
       m.qc = { status: qs, note: clip(d.qc.note, 300) || '', by: agentId(d.qc.by || 'kalite'), at };
-      if (qs === 'duzeltme') notify(db, ctx, { type: 'kalite', title: 'Kalite kontrol: düzeltme', text: m.text, view: 'inbox', ref: m.id, key: `qc:${m.id}`, to: 'admin' }, at);
+      if (qs === 'duzeltme') notify(db, ctx, { type: 'kalite', title: 'Kalite kontrol: düzeltme', text: m.text, view: 'inbox', ref: m.id, key: `qc:${m.id}`, to: m.vis === 'ozel' ? ownerTo(m) : 'admin' }, at);
     }
     if (m.status === 'tamam' && was !== 'tamam') {
       m.doneAt = at;
-      if (who === 'agent') notify(db, ctx, { type: 'gorev', title: 'İş tamamlandı', text: m.text, view: 'inbox', ref: m.id, key: `done:${m.id}:${at.slice(0, 13)}`, to: 'team' }, at);
+      if (who === 'agent') notify(db, ctx, { type: 'gorev', title: 'İş tamamlandı', text: m.text, view: 'inbox', ref: m.id, key: `done:${m.id}:${at.slice(0, 13)}`, to: ownerTo(m) }, at);
     }
     if (m.status === 'takildi' && m.blocked && (was !== 'takildi' || d.blocked)) {
       m.blockedAt = at;
@@ -312,7 +315,7 @@ const OPS = {
         db.errors.unshift({ id: newId('err'), at, task: m.id, title: clip(m.text, 120), agent: m.agent, reason: m.blocked, status: 'acik' });
         cap(db.errors, LIMITS.errors);
       }
-      notify(db, ctx, { type: 'hata', title: 'İş takıldı', text: `${clip(m.text, 80)}: ${m.blocked}`, view: 'inbox', ref: m.id, key: `err:${m.id}:${String(m.blocked).slice(0, 24)}`, to: 'admin' }, at);
+      notify(db, ctx, { type: 'hata', title: 'İş takıldı', text: `${clip(m.text, 80)}: ${m.blocked}`, view: 'inbox', ref: m.id, key: `err:${m.id}:${String(m.blocked).slice(0, 24)}`, to: m.vis === 'ozel' ? ownerTo(m) : 'admin' }, at);
     }
     if (was === 'takildi' && m.status !== 'takildi') for (const e of db.errors || []) if (e.task === m.id && e.status === 'acik') { e.status = 'cozuldu'; e.resolvedAt = at; }
     m.updatedAt = at;
@@ -459,9 +462,9 @@ const OPS = {
 // Starts the postman routine through its API trigger (claude.ai > Routines > API).
 // Needs ROUTINE_FIRE_URL and ROUTINE_FIRE_TOKEN in the Vercel project; without them
 // the hourly schedule is the only wake-up. Never fails the write.
-async function wakePostman() {
-  const url = process.env.ROUTINE_FIRE_URL;
-  const token = process.env.ROUTINE_FIRE_TOKEN;
+async function wakePostman(own) {
+  const url = own ? own.url : process.env.ROUTINE_FIRE_URL;
+  const token = own ? own.token : process.env.ROUTINE_FIRE_TOKEN;
   if (!url || !token) return;
   try {
     await fetch(url, {
@@ -544,7 +547,8 @@ export default async function handler(req, res) {
       if (op === 'push.unsubscribe' && data && data.endpoint) await dropSub(String(data.endpoint));
     }
     if (ctx.notes.length) await sendPush(ctx.notes.slice());
-    if (wake) await wakePostman();
+    // A member's job wakes that member's own Claude routine (if set), never the office postman.
+    if (wake) await wakePostman(role !== 'founder' && auth.user ? auth.user.wake || { url: '', token: '' } : null);
     return send(res, 200, { ok: true, results: result });
   } catch (err) {
     return send(res, 400, { error: String(err && err.message).slice(0, 200) });
