@@ -1,0 +1,109 @@
+// First-time flow for members: choose "only look" or "give jobs"; giving jobs needs two short
+// setup screens (connect your own Claude, install Claude in Chrome), each ended by a two-tap confirm.
+export const postmanText = (origin, key) => `Her saat başı ofisi kontrol et.
+1) GET ${origin}/api/inbox  (başlık: Authorization: Bearer ${key}). "open" 0 ise dur.
+2) Her iş için ajan talimatını al: GET ${origin}/api/inbox?training=<ajan>  (aynı başlık).
+3) Başlarken POST ${origin}/api/write {"op":"inbox.update","data":{"id":"<iş>","status":"yapiliyor"}}. Bitince status "tamam" + result (en çok 400 karakter) + reply.
+4) Yapamazsan blocked yaz. Sayı, hesap, parça uydurma.
+5) İşi önce 3-5 satırda eleştir (critique), sonra yap. Dosyayı ${origin}/api/upload ile yükle.`;
+
+export function installOnboard(h) {
+  const { state, esc, api, toast, openLayer, closeLayer } = h;
+  const role = () => (state.me ? state.me.role : '');
+  const applies = () => state.me && (role() === 'member' || role() === 'admin');
+  let newKey = null;
+
+  async function reloadMe() {
+    const r = await api('/api/auth?a=me');
+    if (r && r.user) state.me = r.user;
+    return state.me;
+  }
+  const sheet = (title, body) => openLayer(title, `<div class="ob">${body}</div>`, 'ob-sheet');
+  const dots = (n) => `<p class="ob-dots">Adım ${n} / 2</p>`;
+
+  function showMode() {
+    sheet('Hoş geldin', `<p class="ob-big">Ofiste ne yapacaksın?</p>
+      <button class="ob-btn" type="button" data-ob-mode="view"><b>Sadece görüntüleyeceğim</b><small>Raporları, ekibi ve sohbeti görürüm. İş vermem.</small></button>
+      <button class="ob-btn is-primary" type="button" data-ob-mode="work"><b>İş vereceğim</b><small>Ajanlara iş veririm. Önce 2 kısa kurulum var.</small></button>
+      <p class="ob-small">Sonra Profilim > Kurulum'dan değiştirebilirsin.</p>`);
+  }
+
+  async function showClaude(confirmStep) {
+    await reloadMe().catch(() => {});
+    const seen = state.me && state.me.keyUsed;
+    if (confirmStep) {
+      sheet('Emin misin?', `${dots(1)}<p class="ob-big">Claude'u bağladın mı?</p><p class="ob-small">Bağlamadıysan işlerin hiç çalışmaz.</p>
+        <button class="ob-btn is-primary" type="button" data-ob-claude-yes><b>Evet, bağladım</b></button>
+        <button class="ob-btn" type="button" data-ob-claude-back><b>Hayır, geri dön</b></button>`);
+      return;
+    }
+    sheet('Claude hesabını bağla', `${dots(1)}
+      <ol class="ob-ol">
+        <li>Aşağıdaki <b>Anahtar oluştur</b> düğmesine bas.</li>
+        <li>Çıkan kutudaki yazıyı <b>Kopyala</b>.</li>
+        <li><a href="https://claude.ai/code" target="_blank" rel="noopener">claude.ai/code</a> aç. <b>Zamanlanmış görev</b> > <b>Yeni</b> > <b>Saatlik</b>.</li>
+        <li>Yazıyı oraya <b>yapıştır</b>. <b>Kaydet</b>.</li>
+        <li>Buraya dön, <b>Yaptım</b> de.</li>
+      </ol>
+      ${newKey ? `<textarea class="ob-ta" readonly rows="7" aria-label="Kopyalanacak yazı">${esc(postmanText(location.origin, newKey))}</textarea><button class="ob-btn" type="button" data-ob-copy><b>Kopyala</b></button>` : ''}
+      <button class="ob-btn${newKey ? '' : ' is-primary'}" type="button" data-ob-key><b>${newKey ? 'Anahtarı yenile' : 'Anahtar oluştur'}</b></button>
+      <p class="ob-small">Bağlantı durumu: <b>${seen ? 'Claude\'u gördük ✓' : 'henüz görmedik (görev çalışınca ✓ olur)'}</b></p>
+      <button class="ob-btn is-primary" type="button" data-ob-claude-done${state.me && state.me.keyUsed !== undefined ? '' : ''}><b>Yaptım</b></button>`);
+  }
+
+  function showChrome(confirmStep) {
+    if (confirmStep) {
+      sheet('Emin misin?', `${dots(2)}<p class="ob-big">Chrome eklentisini kurdun mu?</p><p class="ob-small">Kurmadıysan Instagram ve TikTok işleri yapılmaz.</p>
+        <button class="ob-btn is-primary" type="button" data-ob-chrome-yes><b>Evet, kurdum</b></button>
+        <button class="ob-btn" type="button" data-ob-chrome-back><b>Hayır, geri dön</b></button>`);
+      return;
+    }
+    sheet('Claude in Chrome kur', `${dots(2)}
+      <ol class="ob-ol">
+        <li>Bilgisayarda <b>Chrome</b> aç.</li>
+        <li><a href="https://claude.ai/chrome" target="_blank" rel="noopener">claude.ai/chrome</a> adresine git.</li>
+        <li><b>Chrome'a ekle</b> düğmesine bas. Sonra <b>Eklenti ekle</b>.</li>
+        <li>Eklentiye <b>kendi Claude hesabınla</b> giriş yap.</li>
+        <li>Chrome'dan <b>Instagram</b> ve <b>TikTok</b>'a kendi hesabınla giriş yap.</li>
+        <li>Buraya dön, <b>Yaptım</b> de.</li>
+      </ol>
+      <button class="ob-btn is-primary" type="button" data-ob-chrome-done><b>Yaptım</b></button>`);
+  }
+
+  function next() {
+    if (!applies()) return;
+    if (!state.me.mode) { showMode(); return; }
+    if (state.me.mode !== 'work') return;
+    if (!state.me.onboard.claude) { showClaude(false); return; }
+    if (!state.me.onboard.chrome) { showChrome(false); return; }
+  }
+
+  // Panel > Profilim > Kurulum can open any step again.
+  const open = (what) => { if (what === 'mode') showMode(); else if (what === 'chrome') showChrome(false); else showClaude(false); };
+
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('button');
+    if (!t || !document.getElementById('layer') || !document.getElementById('layer').contains(t)) return;
+    try {
+      if (t.dataset.obMode) {
+        const r = await api('/api/auth?a=mode-set', { method: 'POST', body: { mode: t.dataset.obMode } });
+        state.me.mode = r.mode; closeLayer(); h.refreshMe && h.refreshMe();
+        if (r.mode === 'work') next(); else toast('Tamam. Sadece görüntülersin.');
+        return;
+      }
+      if (t.hasAttribute('data-ob-key')) { const r = await api('/api/auth?a=key-create', { method: 'POST', body: {} }); newKey = r.token; await showClaude(false); return; }
+      if (t.hasAttribute('data-ob-copy')) { try { await navigator.clipboard.writeText(postmanText(location.origin, newKey)); toast('Kopyalandı.'); } catch { toast('Kopyalanamadı, yazıyı elle seç.'); } return; }
+      if (t.hasAttribute('data-ob-claude-done')) {
+        if (!newKey && !(state.me.keyUsed)) { toast('Önce anahtar oluştur.'); return; }
+        showClaude(true); return;
+      }
+      if (t.hasAttribute('data-ob-claude-back')) { showClaude(false); return; }
+      if (t.hasAttribute('data-ob-claude-yes')) { await api('/api/auth?a=onboard-step', { method: 'POST', body: { step: 'claude' } }); await reloadMe(); newKey = null; showChrome(false); return; }
+      if (t.hasAttribute('data-ob-chrome-done')) { showChrome(true); return; }
+      if (t.hasAttribute('data-ob-chrome-back')) { showChrome(false); return; }
+      if (t.hasAttribute('data-ob-chrome-yes')) { await api('/api/auth?a=onboard-step', { method: 'POST', body: { step: 'chrome' } }); await reloadMe(); closeLayer(); toast('Hazırsın. Artık iş verebilirsin.'); h.renderView(); return; }
+    } catch (err) { toast(err.message); }
+  });
+
+  return { next, open, applies };
+}

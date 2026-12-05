@@ -2,6 +2,7 @@
 import { installViews } from '/assets/office-views.js';
 import { installAcademy } from '/assets/academy-view.js';
 import { installTeamChat } from '/assets/teamchat-view.js';
+import { installOnboard } from '/assets/onboard.js';
 
 const SEC_LABEL = { brief: 'Genel Bakış', team: 'Ekip', inbox: 'İşler', reports: 'Raporlar', projects: 'Projeler', calendar: 'Takvim', give: 'İş Ver' };
 const ROLE_LABEL = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
@@ -14,13 +15,18 @@ const DEFAULT_SECS = {
 const plain = (t) => String(t || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
 const NOTIF_ICON = { gorev: 'Görev', onay: 'Onay', hata: 'Hata', kalite: 'Kalite', ai: 'AI', proje: 'Proje', gecikme: 'Gecikme', bilgi: 'Bilgi' };
 
+const PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
 export function installUi(h) {
   const { state, $, esc, api, toast, ago } = h;
   const views = installViews({ ...h, get attach() { return h.attach; }, attachChips: h.attachChips, userAv: (u) => userAv(u) });
   Object.assign(h.views, views);
   delete h.views.can; delete h.views.isFounder; delete h.views.isAdmin; delete h.views.waiting; delete h.views.openErrors;
   delete h.views.chat; delete h.views.activity;
-  h.views.academy = installAcademy(h);
+  h.onboard = installOnboard({ ...h, openLayer: (...a) => openLayer(...a), closeLayer: () => closeLayer() });
+  const acad = installAcademy(h);
+  h.views.academy = acad.agents;
+  h.views.profile = acad.profile;
   h.views.teamchat = installTeamChat(h);
 
   state.me = null;
@@ -55,7 +61,10 @@ export function installUi(h) {
     f.hidden = false;
     $('#gate-go').hidden = true;
     const err = '<p class="af-err" id="af-err" role="alert"></p>';
-    if (kind === 'login') {
+    const known = (() => { try { return extra.other ? null : JSON.parse(h.store.get('office.who') || 'null'); } catch { return null; } })();
+    if (kind === 'login' && known && known.email) {
+      f.innerHTML = `<p class="af-note">Merhaba <b>${esc(known.name || '')}</b>. Şifreni yaz.</p><input id="af-email" type="hidden" value="${esc(known.email)}" autocomplete="username">${field('af-pass', 'Şifre', 'password', 'autocomplete="current-password" required autofocus')}${err}<button class="btn btn-primary btn-go" type="submit">Giriş yap</button><button class="link-btn" type="button" data-af-other>Başka hesap</button>`;
+    } else if (kind === 'login') {
       f.innerHTML = `${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre', 'password', 'autocomplete="current-password" required')}${err}<button class="btn btn-primary btn-go" type="submit">Giriş yap</button>`;
     } else if (kind === 'setup') {
       f.innerHTML = `<p class="af-note">İlk kurulum: kurucu e-postanla hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name"')}${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
@@ -79,6 +88,7 @@ export function installUi(h) {
       else out = await api('/api/auth?a=accept', { method: 'POST', body: { token: state.inviteToken, name: v('af-name'), email: v('af-email'), password: $('#af-pass').value } });
       if (state.inviteToken) { history.replaceState(null, '', '/'); state.inviteToken = null; }
       state.me = out.user;
+      if (kind === 'login' || kind === 'invite') h.store.set('office.who', JSON.stringify({ email: out.user.email, name: out.user.name }));
       greetGate();
       showGo(true);
       $('#go-btn').focus();
@@ -95,6 +105,7 @@ export function installUi(h) {
 
   async function init() {
     form().addEventListener('submit', submitAuth);
+    form().addEventListener('click', (e) => { if (e.target.closest('[data-af-other]')) showForm('login', { other: true }); });
     const token = new URLSearchParams(location.search).get('invite');
     try { authInfo = await api('/api/auth?a=me'); } catch { authInfo = { signedIn: false, founderExists: true }; }
     if (token) {
@@ -133,7 +144,7 @@ export function installUi(h) {
     $('#me-btn-m').innerHTML = `${av}<svg class="chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
     document.querySelectorAll('.tab[data-view]').forEach((t) => {
       const v = t.dataset.view;
-      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' || v === 'teamchat' ? true : can(v) || !me;
+      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' || v === 'teamchat' || v === 'profile' ? true : v === 'give' && PHONE && me && me.role !== 'founder' ? false : can(v) || !me;
       t.hidden = !ok;
     });
     $('#ai-card').hidden = !(isFounder() || !me);
@@ -201,7 +212,7 @@ export function installUi(h) {
   function navTo(view, ref) {
     if (document.body.dataset.page !== 'panel') h.setPage(true);
     setPop(null);
-    state.view = can(view) || view === 'ai' || view === 'academy' || view === 'teamchat' ? view : 'brief';
+    state.view = can(view) || view === 'ai' || view === 'academy' || view === 'teamchat' || view === 'profile' ? view : 'brief';
     state.openTask = null;
     state.openReport = null;
     if (state.view === 'inbox' && ref) {
@@ -229,7 +240,7 @@ export function installUi(h) {
     } catch { /* ignore */ }
   }
   let pendingLink = new URLSearchParams(location.search).get('view') ? location.href : null;
-  function afterEnter() { if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
+  function afterEnter() { setTimeout(() => h.onboard.next(), 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'nav' && document.body.dataset.stage === 'office') applyLink(e.data.url); });
 
   // New notices that arrive while the panel is open: one toast each, never twice.

@@ -185,6 +185,7 @@ const OPS = {
   // A note from the founder. Routed to an agent by keywords unless one is named;
   // if it points at an earlier item, the chat that made that item inherits it.
   'inbox.add'(db, d, at, who, ctx) {
+    if (ctx && ctx.actor && ctx.actor.role !== 'founder' && !ctx.actor.ready) throw new Error('İş vermek için önce Profilim > Kurulum adımlarını bitir (Claude ve Chrome).');
     const files = attachments(d.attachments, at);
     const text = clip(d.text, 4000) || (files ? 'Ekteki dosyalar' : '');
     if (!text || !text.trim()) throw new Error('Mesaj boş olamaz.');
@@ -500,7 +501,8 @@ export default async function handler(req, res) {
     }
   }
   const role = !human ? 'agent' : auth.who === 'founder' ? 'founder' : auth.user.role;
-  const actor = human ? { id: auth.user ? auth.user.id : 'founder', name: (auth.user && auth.user.name) || 'Kurucu', role } : null;
+  const ready = !auth.user || auth.user.role === 'founder' || Boolean(auth.user.mode === 'work' && auth.user.onboard && auth.user.onboard.claude && auth.user.onboard.chrome);
+  const actor = human ? { id: auth.user ? auth.user.id : 'founder', name: (auth.user && auth.user.name) || 'Kurucu', role, ready } : null;
   const sections = human ? new Set(auth.user ? sectionsFor(auth.user) : ['brief', 'team', 'inbox', 'reports', 'projects', 'calendar', 'give', 'ai']) : null;
   // Accept a single op or a batch: { op, data } or { ops: [{ op, data }, ...] }.
   const list = Array.isArray(body.ops) ? body.ops.slice(0, 50) : [{ op: body.op, data: body.data }];
@@ -514,6 +516,10 @@ export default async function handler(req, res) {
     if (!perm) return send(res, 403, { error: `Bu işlem ajanlara açık: ${op}` });
     if (!perm.roles.includes(role)) return send(res, 403, { error: 'Bu işlem için yetkin yok.' });
     if (perm.section && !sections.has(perm.section)) return send(res, 403, { error: 'Bu bölüme erişimin yok.' });
+  }
+  // Jobs are given from a computer only (members and admins; the founder is exempt).
+  if (human && role !== 'founder' && list.some((x) => x.op === 'inbox.add') && /Android|iPhone|iPad|iPod|Mobile/i.test(String(req.headers['user-agent'] || ''))) {
+    return send(res, 403, { error: 'İş yalnızca bilgisayardan verilir.' });
   }
   try {
     let wake = false;

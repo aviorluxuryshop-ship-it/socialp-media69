@@ -72,6 +72,28 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true });
     }
 
+    // First choice after sign-in: only look around, or give jobs. Giving jobs needs the two setup steps below.
+    if (a === 'mode-set' && req.method === 'POST') {
+      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta seçim yok.');
+      const mode = body.mode === 'work' ? 'work' : 'view';
+      await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) x.mode = mode; });
+      return send(res, 200, { ok: true, mode });
+    }
+    // Setup step confirmed by the member (the second tap, "evet, yaptım"). Claude first, then Chrome.
+    if (a === 'onboard-step' && req.method === 'POST') {
+      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta kurulum yok.');
+      const step = body.step === 'chrome' ? 'chrome' : 'claude';
+      const out = await updateUsers((d) => {
+        const x = d.users.find((y) => y.id === me.id);
+        if (!x) return { err: 'Hesap yok.' };
+        if (step === 'claude' && !x.keyHash) return { err: 'Önce anahtarı oluştur.' };
+        if (step === 'chrome' && !(x.onboard && x.onboard.claude)) return { err: 'Önce Claude bağlantısını bitir.' };
+        x.onboard = { ...(x.onboard || {}), [step]: new Date().toISOString() };
+        return { ok: true };
+      });
+      return out.result.err ? fail(res, 400, out.result.err) : send(res, 200, { ok: true });
+    }
+
     if (a === 'logout' && req.method === 'POST') {
       res.setHeader('Set-Cookie', clearAuthCookie());
       return send(res, 200, { ok: true });

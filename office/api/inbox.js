@@ -2,7 +2,7 @@ import { getAuth, loadDb, send } from './_lib.js';
 import { runFor } from '../lib/models.js';
 import { trainingFor, musicSkipped } from '../lib/training.js';
 import { loadJson } from './_store.js';
-import { loadUsers } from './_users.js';
+import { loadUsers, updateUsers } from './_users.js';
 import { emptyAcademy, composePrompt } from '../lib/academy.js';
 const emptyAcc = () => ({ list: [] });
 
@@ -21,6 +21,13 @@ export default async function handler(req, res) {
   const member = auth.member || null;
   let founderId = '';
   try { const { data } = await loadUsers(); const f = data.users.find((u) => u.role === 'founder'); founderId = f ? f.id : ''; } catch { /* no accounts yet */ }
+  if (member) {
+    try {
+      const { data: ud } = await loadUsers();
+      const u = ud.users.find((x) => x.id === member);
+      if (u && !u.keyUsedAt) await updateUsers((d) => { const x = d.users.find((y) => y.id === member); if (x && !x.keyUsedAt) x.keyUsedAt = new Date().toISOString(); });
+    } catch { /* not critical */ }
+  }
   const inScope = (m) => (member ? m.owner === member : !(m.owner && m.owner !== 'founder' && m.owner !== founderId));
   try {
     // ?training=<agent>: that agent's training text (kept out of the normal list to save tokens).

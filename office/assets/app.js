@@ -770,7 +770,7 @@ function viewProjects() {
 }
 
 const VIEWS = { team: viewTeam, brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
-const NAV_TITLE = { team: 'Ekip', brief: 'Brifing', reports: 'Raporlar', inbox: 'İşler', chat: 'Mesajlar', activity: 'Akış', projects: 'Projeler', academy: 'Ajanlar', teamchat: 'Ekip Sohbeti' };
+const NAV_TITLE = { team: 'Ekip', brief: 'Brifing', reports: 'Raporlar', inbox: 'İşler', chat: 'Mesajlar', activity: 'Akış', projects: 'Projeler', academy: 'Ajanlar', profile: 'Profilim', teamchat: 'Ekip Sohbeti' };
 
 const SKELETON = '<section class="pg"><div class="sk sk-h"></div><div class="sk sk-p"></div><div class="sk sk-c"></div><div class="sk sk-c"></div></section>';
 let lastViewHtml = '';
@@ -801,7 +801,7 @@ function renderView() {
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.at, keep.at); } catch { /* type=search */ } } }
   document.querySelectorAll('.tab[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
   const more = $('#tab-more');
-  if (more) more.dataset.on = String(['projects', 'ai', 'calendar', 'give', 'academy', 'teamchat'].includes(state.view));
+  if (more) more.dataset.on = String(['projects', 'ai', 'calendar', 'give', 'academy', 'teamchat', 'profile'].includes(state.view));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
   if (ui) ui.syncNav();
   if (entering) playEnter(view);
