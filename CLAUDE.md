@@ -28,6 +28,7 @@ Kurallar:
 12. Eğitim: her alt ajana işin ajanının eğitimini ver: `GET /api/inbox?training=<ajan>` (metin `office/lib/training.js`; editör: dolgu/nefes/sessizlik kesimi, jump cut, ritim, altyazı). Eğitimdeki sayılar "başlangıç" değeridir, test et; kaynaklar blog düzeyi, doğrulanmamış rakamı gerçek diye sunma. Yeni bir şey öğrenince `training.js`'e ekle.
 13. Limit: ajanlar en az token harcar (en küçük yeterli model/çaba, `office/lib/models.js`; postacı haiku/low). Aynı veriyi tekrar okuma, uzun metin yazma, gereksiz deneme yok. Alt ajana yalnızca gereken metni ver.
 14. Marka işi: işte bir marka/müşteri adı varsa önce `rakip` adımı o markanın Instagram/TikTok/sitesini analiz edip MARKA PROFİLİ çıkarır (video tarzı, müzik, sayfa görsel dili, ton, fırsat; ayrıntı `training.js` `rakip`). Sonraki ajanlar profile uyar ve aynı tarzda, aynı akışta, daha iyisini yapar. Hiçbir teslimde yapay zekâ izi görünmez, çıktıda "AI" yazılmaz (ortak kural `COMMON`).
+15. Tasarım (görsel, kapak, karusel, reklam, site): marka profili ve gerçek varlıklar (marka logosu, markanın paleti, gerçek fotoğraf, lisans kaydı) olmadan tasarlanmaz; düz vektör/AI görünümlü çıktı reddedilir; `kalite` kapısı bunu denetler (`training.js` `gorsel`: TASARIM PROTOKOLÜ). Tasarımda kalite, limit tasarrufundan önce gelir.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
 ## Panel v2 (hesaplar, onay, Socialp AI)

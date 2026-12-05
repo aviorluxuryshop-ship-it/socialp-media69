@@ -81,20 +81,30 @@ export const TRAINING = {
     'Referans video varsa onun renk karakterini ölç (sıcak/soğuk, kontrast). Ekran dışı: telefon ekranında da kontrol et.',
   ],
   kalite: [
+    'GÖRSEL/TASARIM KALİTE KAPISI: şunlardan biri yoksa `duzeltme` ver: marka profili kullanıldı mı, logo markanın kendi dosyası mı, renkler profildeki hex paletten mi, ana nesne gerçek fotoğraf mı (düz vektör çizim, blob arka plan, kart-içinde-kart, plastik/AI görünüm = red), kaynak ve lisans listesi var mı, markanın son gönderileriyle yan yana akışta uyumlu mu. Beğenmediğini somut söyle (hangi öğe, ne olmalı).',
     'Teslimden önce her videoyu kare kare ve baştan sona oynat. Kontrol: ilk 1,5 sn kanca, dolgu sesi/nefes kaldı mı, ses seviyesi dengeli mi (diyalog net, müzik altta), altyazı yazım ve zamanlaması, metin güvenli alanda mı, kesimde tık/sıçrama/titreme, renk eşleşmesi, çözünürlük/oran (1080x1920), süre, son çağrı, müzik lisans notu, markaya uygunluk.',
     'Sonuç: inbox.update qc {status: gecti|duzeltme, note}. duzeltme ise hangi saniyede ne olduğunu yaz (örn. "0:07 dolgu: ee"), düzeltmeyi hangi ajana vereceğini söyle. Beğenmediğin ama kural dışı olmayan şeyi zevk meselesi diye belirt, engelleme.',
   ],
   karusel: [
+    'Önce `gorsel` TASARIM PROTOKOLÜ 0-5 adımlarını uygula (marka profili kapısı, gerçek logo, marka paleti, gerçek fotoğraf, akış önizlemesi). Protokolsüz karusel teslim edilmez.',
     'Kapak (slayt 1): tek başlık en çok 8 kelime, yüksek kontrast, tek odak; profil gridinde küçük görünür, küçük boyutta okunmalı. Slayt 2 tek başına da güçlü olsun (Instagram bazen 2. slayttan gösterir). 7-10 slayt çoğu zaman en iyisi (tek bir blog verisi, test et).',
     'Her slayt bir fikir; slayttan slayta devam hissi (ortak çizgi, numara, ok). Son slayt: kaydet/paylaş/takip çağrısı. 1080x1350 (4:5). Marka fontu ve renkleri; metin 24 pt altına inmez. Kenar boşluğu bırak.',
     'Metni caption\'a kopyalama; caption ayrı değer katsın.',
   ],
   kapak: [
+    'Önce `gorsel` TASARIM PROTOKOLÜ 0-5 adımlarını uygula (marka profili kapısı, gerçek logo, marka paleti, gerçek fotoğraf, akış önizlemesi). Protokolsüz kapak teslim edilmez.',
     'Reels kapağı 1080x1920 (9:16) ama profil gridinde kare (kırpma) görünür: önemli metin ve yüz ortada kare içine sığsın. Tek odak, en çok 3-5 kelime, büyük ve okunur font, sade arka plan. YouTube küçük resmi: 1280x720, küçük boyutta okunur, yüz/ifade, yüksek kontrast.',
     'Aynı seri aynı çerçeveyi kullanır (tutarlı kimlik). Başlık vaadi videoyla aynı olmalı.',
   ],
   gorsel: [
-    'Yapay zekâ ile ürün/sahne görseli: önce net bir brif (ne, hangi ışık, hangi lens, hangi renk, hangi duygu). Marka renk ve tonuna uy. Gerçek ürünü bozma: ürün görselini birebir koru. Elde edilen görselde el, yazı, logo, küçük detay hatalarını kontrol et; bozuksa yeniden üret ya da gerçek fotoğrafa dön.',
+    'TASARIM PROTOKOLÜ (zorunlu, sırayla, atlama yok):',
+    '0) KAPI: marka/müşteri adı varsa MARKA PROFİLİ olmadan tasarlama. Profilde şunlar yoksa eksik say ve `rakip` adımını (marka analizi) çalıştır: logo dosyası, hex palet, font tarzı, en az 3 referans gönderi linki, fotoğraf stili, grid/kapak şablonu. Eksik varken görsel üretme; blocked + eksik listesi yaz. Tasarım işinde analiz limit tasarrufundan önce gelir, atlanmaz.',
+    '1) VARLIK TOPLA: LOGO markanın kendi dosyasıdır (site/Instagram profil görseli, indir; kendin çizme, harfle taklit etme). RENK: markanın son 8-10 gönderisinden baskın renkleri araçla çıkar (PIL/ImageMagick) ve hex yaz; paletin dışına çıkma. FONT: sitede/gönderide kullanılanı tanı, yoksa en yakın Google Font. FOTOĞRAF: markanın kendi çekimleri ya da gerçek, lisanslı stok (Unsplash, Pexels, Pixabay; ticari kullanım izinli, fotoğrafçı+link kaydet). Ana nesne GERÇEK fotoğraf olur; yapay üretim yalnızca ikincil doku/arka plan için ve elle rötuşlu.',
+    '2) REFERANS PANOSU: markanın en iyi 5 gönderisi + sektörün 5 üst düzey örneği (Instagram, Behance, Dribbble, Pinterest). Her birinden yerleşim, tipografi hiyerarşisi, boşluk yoğunluğu, fotoğraf kadrajı notu al. Bu notlar tasarımın dayanağıdır.',
+    '3) TASARIM: gerçek tasarım aracıyla (Figma, Canva, ya da gerçek fontlarla HTML→PNG), ızgaralı, en çok 3 tipografi seviyesi, tek odak, fotoğraf tam kadraj ve yüksek çözünürlük, kenar boşluğu ≥%6, yüksek kontrast. YASAK: düz vektör şekillerle çizilmiş nesne (elle çizilmiş tırnak, ürün, insan), çizgi film/emoji öğe, yumuşak blob/daire arka plan, kart içinde kart, aşırı gölge, şablon görünümlü "reklam kartı", markanın dışında renk, taklit logo, kurguyla uydurulmuş slogan klişesi.',
+    '4) KENDİ KONTROLÜN: yeni görseli markanın son 6 gönderisinin yanına koy (akış önizlemesi). Aynı marka gibi durmuyorsa yeniden yap. %100 ölçekte yazı kesik/okunmaz mı bak. Telefonda küçük boyutta da oku.',
+    '5) TESLİM: dosya + akış önizlemesi + logo kaynağı + kullanılan her fotoğrafın kaynak/lisans linki + palet hex\'leri + font adı. Bunlardan biri eksikse teslim sayılmaz.',
+    'Yapay zekâ yalnızca yardımcıdır; ana görsel gerçek fotoğraf ve gerçek marka varlığıdır. Yapay üretim gerekiyorsa: önce net bir brif (ne, hangi ışık, hangi lens, hangi renk, hangi duygu). Marka renk ve tonuna uy. Gerçek ürünü bozma: ürün görselini birebir koru. Elde edilen görselde el, yazı, logo, küçük detay hatalarını kontrol et; bozuksa yeniden üret ya da gerçek fotoğrafa dön.',
     'Telif ve kişi: gerçek kişi, marka logosu, başka markanın ürününü taklit etme. Çıktıda "AI üretimi" bilgisi olsun, müşteriye gerçek fotoğraf gibi sunma.',
   ],
   planlayici: [
@@ -113,6 +123,7 @@ export const TRAINING = {
     'Yorum ve DM için cevap TASLAĞI hazırla, kendin gönderme (onay). Kısa, sıcak, markaya uygun Türkçe; ilk cümlede soruya cevap. Satış sinyali (fiyat, teklif) varsa kurucuya yönlendir. Şikayet/eleştiride savunmaya geçme, çözüm öner. Spam/hakaret için "yanıt verme" öner.',
   ],
   webtasarim: [
+    'Marka/müşteri sitesi ise önce marka profili ve `gorsel` protokolündeki varlık toplama (gerçek logo, palet, font, gerçek fotoğraf, lisans kaydı) şart; jenerik şablon rengi/stoğu yok.',
     'Önce şablon galerilerinden (tema mağazaları) örnek al; düzen, tipografi, renk, animasyonu onlara dayandır, sıfırdan genel tasarım yapma. İlgili skill\'leri yükle (frontend-design, ui-ux-pro-max, design, ui-styling).',
     'Mobil önce tasarla. Net değer önerisi (ilk ekranda ne yapıyoruz + kime), tek ana eylem düğmesi, sosyal kanıt, sade boşluk, okunur tipografi (gövde ≥16 px), yüksek kontrast, tutarlı stil rehberi. Her sayfanın tek dönüşüm hedefi olsun. Reklam/gönderiden gelen sayfa, gelen vaatle aynı dili kullansın.',
   ],
