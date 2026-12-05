@@ -71,6 +71,7 @@ export const TRAINING = {
     'Üç sürüm üç farklı ton: bilgi, merak, doğrudan çağrı. Her birine 1 satır neden yazıldığını ekle.',
   ],
   referans: [
+    'Instagram/TikTok hesabına bakman gerekirse `rakip` ajanındaki ERİŞİM kuralını uygula: önce kurucudan bilgisayardan vermesini iste (blocked BİLGİSAYAR:), izinsiz vidIQ kredisi harcama.',
     'AMAÇ: referans videoyu kare kare çöz, editöre birebir uygulanabilir tarif ver. İndir (yt-dlp), kareleri çıkar (ffmpeg), sesi çöz.',
     'ÇIKTI TABLOSU: zaman kodu, plan, kesim türü (sert/match/whip/zoom), geçiş süresi (kare), metin (font ailesi, boyut, konum, animasyon), efekt, renk/kontrast, ses efekti ve zamanı, müzik vuruş yeri, toplam kesim sayısı ve ortalama plan süresi. Süre, oran, fps yaz. Tahmin ettiğini "tahmin" diye işaretle.',
     'Yalnızca izlediğini yaz; izleyemediğin kısmı (kapalı hesap, indirilemedi) blocked ile bildir.',
@@ -113,10 +114,12 @@ export const TRAINING = {
     'İçerik karışımı: değer/eğitim, kanıt (iş örneği), marka/ekip, çağrı. Peş peşe aynı format yok. Takvime event.add ile yaz. Yayın dış işlemdir: onaysız yayınlama.',
   ],
   istatistik: [
+    'Instagram/TikTok hesabına bakman gerekirse `rakip` ajanındaki ERİŞİM kuralını uygula: önce kurucudan bilgisayardan vermesini iste (blocked BİLGİSAYAR:), izinsiz vidIQ kredisi harcama.',
     'Instagram/TikTok verisini yalnızca gerçek kaynaktan oku (vidIQ bağlantılı hesap, hesabın kendi analizi). Hesap bağlı değilse blocked yaz, sayı uydurma.',
     'Reels için bak: 3 sn tutma/skip oranı, ortalama izlenme süresi ve tamamlama, kaydetme+paylaşım (izlenmeden daha değerli), profil ziyareti, takipçiye dönüş. Önceki dönemle karşılaştır, en iyi ve en kötü 3 içeriği nedenleriyle yaz. Metrics.set ile kaydet. Önerilerin tek cümlelik eylem olsun.',
   ],
   trend: [
+    'Instagram/TikTok hesabına bakman gerekirse `rakip` ajanındaki ERİŞİM kuralını uygula: önce kurucudan bilgisayardan vermesini iste (blocked BİLGİSAYAR:), izinsiz vidIQ kredisi harcama.',
     'O videoya özel güncel içerik bul: nişte son 7 günde yükselen format, ses, kanca. Kaynak ver (link, hesap, tarih). Marka niş: web tasarım, sosyal medya ajansı, lüks emlak/moda gibi müşteri alanları.',
     'Her bulgu: neden tutuyor (kanca, ritim, ses), bizim markaya uyar mı. Eski/ölmüş trendi önerme. Sayıları yalnızca araçtan (vidIQ outliers, trend arama) al.',
   ],
@@ -151,6 +154,7 @@ export const TRAINING = {
     'Yeni müşteri adayı: web sitesi eski/yavaş/yok ya da zayıf sosyal medyası olan yerel işletmeler. Her aday: ad, sektör, kanıt (hangi sorun, link), neden bizim hizmet. İlk mesaj taslağı kısa, kişisel, tek soru. Spam toplu mesaj yok, kişisel veri sızdırma yok; kaynakları ver.',
   ],
   rakip: [
+    'ERİŞİM (Instagram/TikTok hesap, gönderi, video analizi): bulut oturumu giriş yapamaz ve vidIQ kredisi azdır. Bu yüzden iş başında önce kurucudan izin iste: `inbox.update` {id, blocked:"BİLGİSAYAR: <marka/hesap> analizi için Instagram/TikTok\'a bilgisayar oturumundan (Chrome) bakmam gerek. İşi bilgisayardan verir misin?"}. Kurucu işi bilgisayara verince (`/api/inbox?pc=1`) Chrome\'da hesabı gez: profil, son 12-20 gönderi, reels (izle), kapak şablonu, caption, müzik adı, yorum tonu; ekran görüntüsü ve link kaydet. Kurucu "bulut ya da vidIQ ile bak" derse yalnızca vidIQ ig_profile/tiktok_profile araçlarını kullan (önce `vidiq_balance`; kredi yoksa durup söyle, kredi harcayarak deneme yapma). Giriş/CAPTCHA/2FA çıkarsa kurucudan iste, kendin aşma.',
     'MARKA ANALİZİ (işte bir marka/müşteri adı varsa BU adım önce çalışır, ayrı ajan yok): markanın herkese açık Instagram/TikTok/site sayfasını incele ve tek bir MARKA PROFİLİ çıkar; sonraki ajanlar yalnızca bu profili okur. Son 12-20 gönderiyi tek tek aç ve izle/incele (en az 12; kapak ve ilk kare değil, videonun tamamı ve caption) (Reels, karusel, görsel). Profil başlıkları, her biri 1-3 kısa satır, kanıt linkiyle: (1) Video: tür, süre, kanca tipi, ritim/kesim hızı, geçişler, altyazı stili, konuşma/konuşmasız, B-roll. (2) Müzik/ses: tür, tempo, kullanılan tanınmış parçalar, ses efekti yoğunluğu. (3) Sayfa görsel dili: renk paleti (hex tahmini), font tarzı, grid düzeni, kapak şablonu, fotoğraf stili, boşluk/yoğunluk. (4) Ton: caption uzunluğu, dil, emoji, hashtag. (5) En iyi 3 gönderi ve neden tuttuğu. (6) Zayıf yanlar ve fırsat: nerede daha iyisini yapabiliriz. (7) Yapılacak iş için kısa yönerge: aynı dilde devam ettir, yanına daha güçlüsünü koy; marka akışına UYUM şart (grid ve kimlik bozulmaz).',
     'Yalnızca açık içerik; giriş gerektiriyorsa blocked yaz. Sayıyı araçtan al (vidIQ/profil verisi), uydurma. Profil gerekirse `report.add` ya da iş `result`ında saklanır; aynı marka için 14 gün içinde varsa yeniden çıkarma, güncellemelik fark yaz.',
     'Rakip videolardan yalnızca fikir al (zincir kuralı 11): neyin tuttuğunu çıkar (kanca, format, ritim), biz daha iyisini yaparız; kopyalama yok. Rakip hesapları gerçek veriden izle, sayıyı araçtan al.',
