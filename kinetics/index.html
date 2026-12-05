@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="preload" href="data.json?v=6" as="fetch" crossorigin>
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="preload" href="data.json?v=7" as="fetch" crossorigin>
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <a class="skip" href="#main">İçeriğe geç</a>
@@ -35,7 +35,7 @@
     </form>
 
     <div class="header__actions">
-      <a href="#/egitimler" class="header__link hide-sm">Eğitimler</a>
+      <a href="#/dijital" class="header__link header__link--digital hide-sm">Kinetics Dijital<i>Yakında</i></a>
       <button class="icon-btn hide-sm" aria-label="Hesabım (demo)" id="account-btn">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
       </button>
@@ -82,8 +82,10 @@
     <div>
       <h2 class="footer__h">Keşfet</h2>
       <ul>
+        <li><a href="#/urunler">Tüm ürünler</a></li>
         <li><a href="#/koleksiyonlar">Koleksiyonlar</a></li>
         <li><a href="#/kampanyalar">Kampanyalar</a></li>
+        <li><a href="#/dijital">Kinetics Dijital</a></li>
         <li><a href="#/egitimler">Eğitimler</a></li>
         <li><a href="#/egitimler#egitmenler">Eğitmenlerimiz</a></li>
       </ul>
@@ -108,7 +110,7 @@
 <div class="addbar" id="addbar" hidden>
   <div class="addbar__in wrap">
     <img id="addbar-img" src="img/m/favicon.png" alt="" width="56" height="56">
-    <p class="addbar__text" role="status" aria-live="polite"><strong id="addbar-title">Ürün sepete eklendi</strong><span id="addbar-name"></span><span class="addbar__ask">Sepetteki ürününüzü görmek ister misiniz?</span></p>
+    <p class="addbar__text" role="status" aria-live="polite"><strong id="addbar-title">Ürün sepete eklendi</strong><span id="addbar-name"></span><span class="addbar__ask">Sepetteki ürününüzü görmek ister misiniz?</span><span class="addbar__ship" id="addbar-ship"></span></p>
     <div class="addbar__actions">
       <a class="btn" href="#/sepet" id="addbar-go">Sepete git</a>
       <button class="icon-btn" id="addbar-close" aria-label="Bildirimi kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -118,6 +120,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=9" defer></script>
+<script src="app.js?v=10" defer></script>
+<script src="assistant.js?v=10" defer></script>
 </body>
 </html>

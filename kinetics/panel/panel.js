@@ -1971,9 +1971,10 @@ function importSiteOrders() {
     if (!items.length) continue;
     const d10 = String(so.tel || '').replace(/\D/g, '').slice(-10);
     let cust = d10.length === 10 ? db.customers.find(c => String(c.phone).replace(/\D/g, '').slice(-10) === d10) : null;
+    if (cust && !cust.email && so.email) cust.email = so.email;
     if (!cust) {
       const nm = `${so.name || ''} ${so.surname || ''}`.trim() || 'Web müşterisi';
-      cust = { id: 'c' + db.seq.c++, kind: so.invoice ? 'kurumsal' : 'bireysel', name: nm, contact: nm, phone: so.tel || '—', email: '', city: so.city || '—', address: [so.addr, so.district, so.city].filter(Boolean).join(', '), source: 'web', taxNo: '', createdAt: so.at, notes: [] };
+      cust = { id: 'c' + db.seq.c++, kind: so.invoice ? 'kurumsal' : 'bireysel', name: nm, contact: nm, phone: so.tel || '—', email: so.email || '', city: so.city || '—', address: [so.addr, so.district, so.city].filter(Boolean).join(', '), source: 'web', taxNo: '', createdAt: so.at, notes: [] };
       db.customers.push(cust);
     }
     const subtotal = round2(items.reduce((s, i) => s + i.qty * i.price, 0));
