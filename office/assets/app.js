@@ -2,6 +2,7 @@
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
 import { AGENT_MODELS, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
+import { installUi } from '/assets/office-ui.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,6 +22,7 @@ const state = {
 };
 
 let world = null;
+let ui = null;
 
 // ------------------------------------------------------------------ helpers
 
@@ -777,7 +779,7 @@ function renderView() {
   // or a half-typed search is not thrown away.
   if (html === lastViewHtml && view.childElementCount) { updateBadge(); return; }
   const ae = document.activeElement;
-  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input') ? { id: ae.id, at: ae.selectionStart } : null;
+  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input' || ae.id === 'give-input' || ae.id === 'g-title') ? { id: ae.id, at: ae.selectionStart } : null;
   const chatDraft = $('#chat-input') ? $('#chat-input').value : '';
   const oldScroll = $('#chat-scroll');
   const stick = !oldScroll || oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight < 90;
@@ -787,7 +789,7 @@ function renderView() {
   lastShown = shownKey;
   lastViewHtml = html;
   view.innerHTML = html;
-  view.classList.toggle('is-chat', state.view === 'chat');
+  view.classList.toggle('is-chat', state.view === 'ai');
   const cs = $('#chat-scroll');
   if (cs) cs.scrollTop = stick ? cs.scrollHeight : keepTop;
   const ci = $('#chat-input');
@@ -795,8 +797,9 @@ function renderView() {
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.at, keep.at); } catch { /* type=search */ } } }
   document.querySelectorAll('.tab[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
   const more = $('#tab-more');
-  if (more) more.dataset.on = String(['reports', 'activity', 'projects'].includes(state.view));
+  if (more) more.dataset.on = String(['projects', 'ai', 'calendar', 'give'].includes(state.view));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
+  if (ui) ui.syncNav();
   if (entering) playEnter(view);
   updateBadge();
 }
@@ -829,9 +832,6 @@ function updateBadge() {
   const b = $('#inbox-badge');
   b.hidden = !fresh;
   b.textContent = fresh ? String(fresh) : '';
-  const d = $('#dock-badge');
-  d.hidden = !fresh;
-  d.textContent = fresh ? String(fresh) : '';
   b.setAttribute('aria-label', fresh ? `${fresh} yeni cevap` : '');
 }
 
@@ -916,6 +916,7 @@ async function refresh({ quiet = false } = {}) {
     const data = await api('/api/state');
     const prev = state.known;
     state.db = data.db;
+    if (ui) ui.onData(prev);
     const ids = knownIds(data.db);
     if (prev && !quiet) {
       const newReports = data.db.reports.filter((r) => !prev.has(r.id));
@@ -1135,7 +1136,7 @@ function setPage(on) {
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute('content', on ? '#F7F7F5' : '#06070a');
   setMore(false);
-  if (on) { setCommand(false); closeCard(); setPanel(true); state.pageSeen = true; lastShown = ''; renderView(); const v = $('#view'); if (v) v.scrollTop = 0; }
+  if (on) { closeCard(); setPanel(true); state.pageSeen = true; lastShown = ''; renderView(); const v = $('#view'); if (v) v.scrollTop = 0; }
   $('#panel-btn').setAttribute('aria-expanded', String(on));
   syncInsets();
 }
@@ -1153,18 +1154,9 @@ function setPanel(open) {
   $('#panel').classList.toggle('is-hidden', !open);
   $('#hud').classList.toggle('panel-hidden', !open);
   $('#panel-btn').setAttribute('aria-expanded', String(open));
-  if (open && window.innerWidth <= 820) setCommand(false);
   syncInsets();
 }
 
-function setCommand(open) {
-  $('#command').hidden = !open;
-  $('#write-btn').setAttribute('aria-expanded', String(open));
-  if (open) {
-    if (window.innerWidth <= 820) setPanel(false);
-    $('#command-input').focus();
-  }
-}
 window.addEventListener('resize', () => { if (document.body.dataset.stage === 'office') syncInsets(); });
 
 // ------------------------------------------------------------------ boot
@@ -1233,7 +1225,7 @@ function setWalkUi(on) {
 async function enterOffice() {
   const go = $('#go-btn');
   go.disabled = true;
-  try { await api('/api/login', { method: 'POST', body: {} }); await refresh({ quiet: true }); } catch { /* open office */ }
+  try { await ui.beforeEnter(); await refresh({ quiet: true }); } catch { /* shown by refresh */ }
   $('#gate').classList.add('is-leaving');
   const veil = $('#veil');
   const lift = elevatorStart();
@@ -1253,18 +1245,13 @@ async function enterOffice() {
     $('#hud').classList.add('is-in');
     lift.open();
   });
+  ui.afterEnter();
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
 function bind() {
   $('#go-btn').addEventListener('click', enterOffice);
-  const logout = async () => {
-    try { await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may already be gone */ }
-    location.reload();
-  };
-  $('#logout-btn').addEventListener('click', logout);
-
   // Tabs
   $('.tabs').addEventListener('click', (e) => {
     if (e.target.closest('#tab-more')) { setMore(!$('.tabs').classList.contains('more-open')); return; }
@@ -1295,15 +1282,7 @@ function bind() {
   // Typing on iPhone: the bottom bar steps aside so the field sits above the keyboard.
   document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#panel input')) document.body.dataset.kb = '1'; });
   document.addEventListener('focusout', () => { delete document.body.dataset.kb; });
-  const leavePage = () => { setPage(false); setPanel(false); $('#panel-btn').focus(); };
-  $('#panel-close').addEventListener('click', leavePage);
-  $('#pg-top-close').addEventListener('click', leavePage);
-  const writeFromPage = () => { setPage(false); setPanel(false); setCommand(true); };
-  $('#pg-write').addEventListener('click', writeFromPage);
-  $('#pg-write-side').addEventListener('click', writeFromPage);
   $('#panel-btn').addEventListener('click', () => setPage(document.body.dataset.page !== 'panel'));
-  $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
-  $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
   // Attachments: picker, remove, drag and drop, pasted images.
   document.addEventListener('change', (e) => {
@@ -1319,7 +1298,7 @@ function bind() {
     if (g) { state.view = 'inbox'; state.openTask = g.dataset.gotoTask; renderView(); $('#view').scrollTop = 0; }
   });
   const dropSlot = (e) => {
-    if (e.target.closest && e.target.closest('#command')) return 'cmd';
+    if (e.target.closest && e.target.closest('#give-form')) return 'cmd';
     if (state.view === 'chat' && e.target.closest && e.target.closest('#view')) return 'chat';
     return null;
   };
@@ -1339,32 +1318,13 @@ function bind() {
   });
   document.addEventListener('paste', (e) => {
     const id = document.activeElement && document.activeElement.id;
-    const slot = id === 'chat-input' ? 'chat' : id === 'command-input' ? 'cmd' : null;
+    const slot = id === 'chat-input' ? 'chat' : id === 'give-input' ? 'cmd' : null;
     const files = e.clipboardData ? [...e.clipboardData.files] : [];
     if (!slot || !files.length) return;
     e.preventDefault();
     addFiles(slot, files);
   });
 
-  // Chat form inside the Mesajlar view
-  $('#view').addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-chat-form]');
-    if (!form) return;
-    e.preventDefault();
-    const input = form.querySelector('#chat-input');
-    const text = input.value;
-    if (!text.trim() && !attach.chat.length) return;
-    input.disabled = true;
-    const btn = form.querySelector('button[type="submit"]');
-    if (btn) btn.disabled = true;
-    const files = await takeAttach('chat');
-    input.value = '';
-    const out = await sendChat(text, { attachments: files });
-    if (!out) { const again = $('#chat-input'); if (again) { again.disabled = false; again.value = text; } if (btn) btn.disabled = false; }
-    if (out) { renderView(); scrollChat(); }
-    const again = $('#chat-input');
-    if (again) again.focus();
-  });
   // Ask for a change on a finished (or running) task: it goes back in the queue.
   $('#view').addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-revise]');
@@ -1426,7 +1386,7 @@ function bind() {
     if (t.dataset.teamFilter) { state.teamFilter = t.dataset.teamFilter; renderView(); return; }
     if (t.dataset.projFilter) { state.projFilter = t.dataset.projFilter; renderView(); return; }
     if (t.dataset.openAgent && document.body.dataset.page === 'panel') { setPage(false); setPanel(false); openAgentCard(t.dataset.openAgent); return; }
-    if (t.dataset.ask) { setPage(false); setPanel(false); setCommand(true); $('#command-input').value = t.dataset.ask; $('#command-input').focus(); return; }
+    if (t.dataset.ask) { state.giveDraft = t.dataset.ask; if (document.body.dataset.page !== 'panel') setPage(true); state.view = 'give'; renderView(); return; }
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
     if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
     if (t.hasAttribute('data-task-back')) { state.openTask = null; renderView(); $('#view').scrollTop = state.taskListScroll || 0; return; }
@@ -1495,33 +1455,6 @@ function bind() {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.card) closeCard(); });
 
-  // Command bar
-  $('#command').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('#command-input');
-    const text = input.value;
-    if (!text.trim() && !attach.cmd.length) { input.focus(); return; }
-    input.disabled = true;
-    const files = await takeAttach('cmd');
-    const msg = await sendNote(text, { attachments: files });
-    input.disabled = false;
-    if (msg) {
-      input.value = '';
-      state.view = msg.chat ? 'chat' : 'inbox';
-      store.set('office.inboxSeen', String(Date.now()));
-      renderView();
-      setCommand(false);
-    } else {
-      input.focus();
-    }
-  });
-  $('#suggest').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    $('#command-input').value = b.dataset.text;
-    $('#command-input').focus();
-  });
-
   // Clock chip previews the other lights; it returns to the real clock after a cycle.
   $('#clock-chip').addEventListener('click', () => {
     const order = ['day', 'evening', 'night'];
@@ -1542,6 +1475,7 @@ function bind() {
 
 async function boot() {
   bind();
+  await ui.init();
   tickClock();
   setInterval(tickClock, 20000);
   try {
@@ -1559,4 +1493,13 @@ async function boot() {
   }
 }
 
+ui = installUi({
+  state, $, esc, api, toast, ago, dayKey, dayLabel, clockTime, istanbulNow, svg, I, pgHead, secHead, statTile, timelineItem, openJobs, agentName, avatar, md, foldTr,
+  AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, SCOPE, PERIOD, PROJ,
+  agentStatuses, taskRows, taskCls, taskIcon, stack, taskTeam, deliverableSummary, viewTask, viewTeam, viewProjects, viewReports,
+  refresh, renderView, setPage, setPanel, closeCard, openAgentCard, knownIds,
+  addFiles, takeAttach, drawAttach, attachChips, sendNote, store,
+  get attach() { return attach; },
+  views: VIEWS,
+});
 boot();

@@ -49,6 +49,7 @@
       <div class="gate-go" id="gate-go">
         <button class="btn btn-primary btn-go" type="button" id="go-btn">Ofise git</button>
       </div>
+      <form class="auth" id="auth-form" hidden novalidate></form>
     </div>
     <p class="gate-foot">Socialp Media</p>
   </section>
@@ -81,71 +82,60 @@
     <aside class="panel" id="panel" aria-label="Ofis paneli">
       <header class="pg-top">
         <img class="pg-logo" src="/assets/socialp-mark.png" alt="Socialp Media" width="768" height="292">
+        <button class="pg-search" type="button" id="search-btn" aria-label="Ara"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg><span>Ajan, proje, iş, rapor ara</span><kbd>/</kbd></button>
         <div class="pg-top-actions">
-          <button class="pg-icon" type="button" id="pg-write" aria-label="Ofise yaz"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3"/></svg></button>
-          <button class="pg-icon" type="button" id="pg-top-close" aria-label="Ofise dön"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="pg-icon pg-icon-search" type="button" id="search-btn-m" aria-label="Ara"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg></button>
+          <button class="pg-icon" type="button" id="bell-btn" aria-label="Bildirimler" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 1112 0v5.5l1.5 1.5h-15zM10 20a2 2 0 004 0"/></svg><span class="badge" id="bell-badge" hidden></span></button>
+          <button class="pg-icon pg-avatar" type="button" id="me-btn-m" aria-label="Profil" aria-haspopup="menu"></button>
         </div>
       </header>
       <div class="pg-side">
         <img class="pg-brand" src="/assets/socialp-mark.png" alt="Socialp Media" width="768" height="292">
         <nav class="tabs" role="tablist" aria-label="Panel bölümleri">
-          <button role="tab" class="tab" id="tab-brief" aria-controls="view" aria-selected="false" data-view="brief"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span class="tl">Brifing</span></button>
+          <button role="tab" class="tab" id="tab-brief" aria-controls="view" aria-selected="false" data-view="brief"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span class="tl">Genel Bakış</span></button>
           <button role="tab" class="tab" id="tab-team" aria-controls="view" aria-selected="false" data-view="team"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.6a3 3 0 010 5.8M18 14c2 .7 3 2.4 3 5"/></svg><span class="tl">Ekip</span></button>
           <button role="tab" class="tab" id="tab-inbox" aria-controls="view" aria-selected="false" data-view="inbox"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg><span class="tl">İşler</span><span class="badge" id="inbox-badge" hidden></span></button>
-          <button role="tab" class="tab" id="tab-chat" aria-controls="view" aria-selected="false" data-view="chat"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 016.5 4h11A2.5 2.5 0 0120 6.5v7a2.5 2.5 0 01-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 014 13.5z"/></svg><span class="tl">Mesajlar</span></button>
-          <button class="tab tab-more" type="button" id="tab-more" aria-haspopup="true" aria-expanded="false"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg><span class="tl">Daha</span></button>
+          <button role="tab" class="tab" id="tab-reports" aria-controls="view" aria-selected="false" data-view="reports"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span class="tl">Raporlar</span></button>
+          <button class="tab tab-more" type="button" id="tab-more" aria-haspopup="true" aria-expanded="false"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg><span class="tl">Diğer</span></button>
           <div class="more-sheet" id="more-sheet">
-            <button role="tab" class="tab" id="tab-reports" aria-controls="view" aria-selected="false" data-view="reports"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span class="tl">Raporlar</span></button>
-            <button role="tab" class="tab" id="tab-activity" aria-controls="view" aria-selected="false" data-view="activity"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg><span class="tl">Akış</span></button>
             <button role="tab" class="tab" id="tab-projects" aria-controls="view" aria-selected="false" data-view="projects"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9.5h17"/></svg><span class="tl">Projeler</span></button>
+            <button role="tab" class="tab tab-ai" id="tab-ai" aria-controls="view" aria-selected="false" data-view="ai"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg><span class="tl">Socialp AI</span><span class="badge" id="ai-badge" hidden></span></button>
+            <button role="tab" class="tab" id="tab-calendar" aria-controls="view" aria-selected="false" data-view="calendar"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="tl">Takvim</span></button>
+            <button role="tab" class="tab" id="tab-give" aria-controls="view" aria-selected="false" data-view="give"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span class="tl">İş Ver</span></button>
           </div>
         </nav>
         <div class="pg-foot">
-          <button class="pg-btn pg-btn-primary" type="button" id="pg-write-side">Ofise yaz</button>
-          <button class="pg-btn" type="button" id="panel-close">Ofise dön</button>
+          <button class="ai-card" type="button" id="ai-card" data-view-go="ai">
+            <span class="ai-card-ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
+            <span class="ai-card-t"><b>Socialp AI</b><small id="ai-card-sub">Düşünme ortağın</small></span>
+            <i class="ai-dot" id="ai-dot" hidden></i>
+          </button>
+          <button class="me" type="button" id="me-btn" aria-haspopup="menu" aria-expanded="false">
+            <span class="me-av" id="me-av"></span>
+            <span class="me-t"><b id="me-name">Kurucu</b><small id="me-role">Kurucu</small></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg>
+          </button>
         </div>
       </div>
       <div class="view" id="view" role="tabpanel" tabindex="0" aria-live="polite"></div>
       <div class="more-scrim" id="more-scrim" hidden></div>
+      <div class="pop" id="me-menu" role="menu" hidden></div>
+      <div class="pop pop-notif" id="notif-pop" role="dialog" aria-label="Bildirimler" hidden></div>
+      <div class="layer" id="layer" hidden></div>
     </aside>
 
     <!-- Agent or department card, opened from the floor. -->
     <section class="card" id="card" hidden aria-live="polite"></section>
 
-    <!-- Two small buttons at the bottom: write to the office, open the panel. -->
+    <!-- Bottom button: open the panel. -->
     <div class="dock" id="dock">
-      <button class="dock-btn" type="button" id="write-btn" aria-expanded="false" aria-controls="command">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <span>Ofise yaz</span>
-      </button>
-      <button class="dock-btn" type="button" id="panel-btn" aria-expanded="true" aria-controls="panel">
+            <button class="dock-btn" type="button" id="panel-btn" aria-expanded="true" aria-controls="panel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14 5v14" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
         <span>Panel</span><span class="badge" id="dock-badge" hidden></span>
       </button>
     </div>
 
-    <!-- The note form opens from the "Ofise yaz" button. -->
-    <form class="command" id="command" autocomplete="off" hidden>
-      <label class="sr-only" for="command-input">Ofise yaz</label>
-      <ul class="att-list" data-attach-list="cmd" hidden></ul>
-      <div class="command-row">
-        <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle">
-          <input type="file" multiple data-attach-input="cmd" class="sr-only">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="sr-only">Dosya ekle</span>
-        </label>
-        <input id="command-input" type="text" maxlength="4000" placeholder="İş ver ya da selam yaz, dosya ekle">
-        <button class="command-send" type="submit" aria-label="Gönder">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-        </button>
-      </div>
-      <div class="suggest" id="suggest">
-        <button type="button" data-text="Günlük rapor ver">Günlük rapor</button>
-        <button type="button" data-text="Instagram haftalık analizini ver">Instagram haftalık</button>
-        <button type="button" data-text="TikTok haftalık analizini ver">TikTok haftalık</button>
-        <button type="button" data-text="Web sitelerinin durumunu kontrol et">Sitelerin durumu</button>
-      </div>
-    </form>
+    
   </div>
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
