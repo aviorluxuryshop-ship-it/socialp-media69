@@ -2,6 +2,7 @@
 import { AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, greetingKind } from '/lib/roster.js';
 import { createWorld } from '/assets/scene.js';
 import { AGENT_MODELS, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
+import { installUi } from '/assets/office-ui.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10,6 +11,8 @@ const POLL_MS = 30000;
 const state = {
   db: null,
   view: 'brief',
+  open: {},
+  taskStatus: 'aktif',
   reportFilter: 'hepsi',
   openReport: null,
   card: null,
@@ -19,6 +22,7 @@ const state = {
 };
 
 let world = null;
+let ui = null;
 
 // ------------------------------------------------------------------ helpers
 
@@ -213,24 +217,70 @@ function applyStatuses() {
 
 // ------------------------------------------------------------------ views
 
-function rowActivity(it) {
+// Small building blocks shared by every page.
+const svg = (d, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  chev: svg('<path d="M9 6l6 6-6 6"/>'),
+  check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  back: svg('<path d="M15 6l-6 6 6 6"/>'),
+  ext: svg('<path d="M10 5H6a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1v-4M14 5h5v5M19 5l-8 8"/>'),
+  search: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>'),
+  clip: svg('<path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8"/>'),
+  send: svg('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>'),
+};
+const desktop = () => window.innerWidth > 820;
+// Which accordions are open. A saved choice wins over the default.
+const isOpen = (key, def = false) => (key in state.open ? state.open[key] : def);
+const pgHead = (title, sub = '', right = '') => `<header class="pg-h"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right}</header>`;
+const secHead = (title, right = '') => `<div class="sec-h"><h3>${esc(title)}</h3>${right}</div>`;
+const deltaCls = (d) => (/^\+/.test(String(d)) ? 'up' : /^[-−]/.test(String(d)) ? 'down' : '');
+const deltaNum = (d) => {
+  const m = String(d || '').replace(/\s/g, '').match(/^([+\-−])?(\d+(?:[.,]\d+)?)/);
+  if (!m) return null;
+  const n = parseFloat(m[2].replace(',', '.'));
+  return m[1] === '-' || m[1] === '−' ? -n : n;
+};
+const statTile = (label, value, cls = '') => `<div class="stat ${cls}"><span>${esc(label)}</span><b${/^\d+$/.test(String(value)) ? ` data-count="${value}"` : ''}>${esc(value)}</b></div>`;
+const kpiTile = (k, v, delta) => `<div class="kp"><span class="kp-l">${esc(k)}</span><b class="kp-v">${esc(v)}</b>${delta ? `<i class="chip-d ${deltaCls(delta)}">${esc(delta)}</i>` : ''}</div>`;
+function ring(done, total) {
+  const r = 36;
+  const c = 2 * Math.PI * r;
+  const f = total ? Math.min(1, done / total) : 0;
+  return `<svg class="ring" viewBox="0 0 88 88" aria-hidden="true"><circle class="ring-bg" cx="44" cy="44" r="${r}"/><circle class="ring-fg" cx="44" cy="44" r="${r}" style="--c:${c.toFixed(1)};--o:${(c * (1 - f)).toFixed(1)}"/></svg>`;
+}
+const actions = (it) => {
   const link = safeUrl(it.link);
   const session = safeUrl(it.session);
-  return `<li class="row">
-    ${avatar(it.agent)}
-    <div>
-      <p class="row-title">${esc(it.title)}</p>
-      <p class="row-meta">${esc(agentName(it.agent))}${it.project ? `, ${esc(it.project)}` : ''}</p>
-      ${it.detail ? `<p class="row-detail">${esc(it.detail)}</p>` : ''}
-      <div class="row-actions">
-        ${link ? `<a class="mini-btn" href="${esc(link)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Aç</a>` : ''}
-        ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Sohbete git</a>` : ''}
-        <button class="mini-btn" type="button" data-feedback="activity:${esc(it.id)}">Geri bildirim yaz</button>
-      </div>
-    </div>
-    <span class="row-time">${esc(clockTime(it.at))}</span>
+  return `<div class="row-actions">
+    ${link ? `<a class="mini-btn" href="${esc(link)}" target="_blank" rel="noopener">Aç</a>` : ''}
+    ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbete git</a>` : ''}
+    <button class="mini-btn" type="button" data-feedback="activity:${esc(it.id)}">Geri bildirim yaz</button>
+  </div>`;
+};
+
+// One line on the timeline: time, title, who. Opens to show the details.
+function timelineItem(it, compact = false) {
+  const key = `act:${it.id}`;
+  const open = isOpen(key);
+  const meta = `${esc(agentName(it.agent))}${it.project ? ` · ${esc(it.project)}` : ''}`;
+  if (compact) {
+    return `<li class="tl-item is-compact"><span class="tl-dot"></span><div class="tl-main"><span class="tl-time">${esc(clockTime(it.at))}</span><span class="tl-body"><b>${esc(it.title)}</b><span>${meta}</span></span></div></li>`;
+  }
+  return `<li class="tl-item${open ? ' is-open' : ''}" data-xkey="${key}">
+    <span class="tl-dot"></span>
+    <button class="tl-main" type="button" data-toggle="${key}" aria-expanded="${open}">
+      <span class="tl-time">${esc(clockTime(it.at))}</span>
+      <span class="tl-body"><b>${esc(it.title)}</b><span>${meta}</span></span>
+      <span class="tl-chev">${I.chev}</span>
+    </button>
+    <div class="xp"><div class="xp-in">
+      ${it.detail ? `<p class="tl-detail">${esc(it.detail)}</p>` : ''}
+      ${actions(it)}
+    </div></div>
   </li>`;
 }
+
+const openJobs = (db) => db.inbox.filter((m) => ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
 
 function viewBrief() {
   const db = state.db;
@@ -240,33 +290,57 @@ function viewBrief() {
   const today = dayKey(new Date().toISOString());
   const todays = db.activity.filter((a) => dayKey(a.at) === today);
   const latest = db.reports[0];
-  const open = db.inbox.filter((m) => ['yeni', 'iletildi', 'yapiliyor'].includes(m.status));
+  const open = openJobs(db);
+  const stuck = db.inbox.filter((m) => m.status === 'takildi');
+  const st = agentStatuses();
+  const team = AGENTS.filter((a) => !a.human);
+  const working = team.filter((a) => st[a.id] === 'working').length;
 
-  const metricBlocks = Object.entries(db.metrics || {}).map(([platform, m]) => {
+  const metricCards = Object.entries(db.metrics || {}).map(([platform, m]) => {
     const vals = Object.entries(m.values || {}).slice(0, 4);
     if (!vals.length) return '';
-    return `<h3 class="v-h">${esc(SCOPE[platform] || platform)}${m.handle ? `, ${esc(m.handle)}` : ''}</h3>
-      <div class="kpis">${vals.map(([k, v]) => {
-        const s = String(v);
-        const cls = /^\+/.test(s) ? 'up' : /^[-−]/.test(s) ? 'down' : '';
-        return `<div class="kpi"><p class="kpi-label">${esc(k)}</p><p class="kpi-value${cls ? ' ' : ''}">${esc(s)}</p></div>`;
-      }).join('')}</div>
-      <p class="kpi-note">${esc(m.period || '')}, ${esc(ago(m.at))} güncellendi</p>`;
+    return `<article class="kc metric">
+      <header><h4>${esc(SCOPE[platform] || platform)}</h4><span>${esc(m.handle || '')}</span></header>
+      <div class="kp-grid">${vals.map(([k, v]) => kpiTile(k, String(v), /^[+\-−]/.test(String(v)) ? '' : '')).join('')}</div>
+      <footer>${esc(m.period || '')} · ${esc(ago(m.at))} güncellendi</footer>
+    </article>`;
   }).join('');
 
-  return `
-    <h2 class="v-title">${greet}, ${esc(founderName())}</h2>
-    <p class="v-sub">${esc(date)}. ${open.length ? `${open.length} iş ajanlarda.` : 'Bekleyen iş yok.'}</p>
-    ${latest ? `<article class="lead">
-      <p class="lead-meta">${esc(PERIOD[latest.period] || 'Rapor')} rapor, ${esc(agentName(latest.agent))}, ${esc(ago(latest.at))}</p>
-      <p class="lead-title">${esc(latest.title)}</p>
-      ${latest.summary ? `<p class="lead-body">${esc(latest.summary)}</p>` : ''}
-      <button class="lead-open" type="button" data-open-report="${esc(latest.id)}">Raporu oku</button>
-    </article>` : `<p class="v-empty"><strong>İlk rapor henüz gelmedi.</strong> Asistan her sabah 08:00'de günlük brifingi buraya bırakır. Hemen istersen aşağıya “günlük rapor ver” yaz.</p>`}
-    ${metricBlocks}
-    <h3 class="v-h">Bugün yapılanlar</h3>
-    ${todays.length ? `<ul class="list">${todays.slice(0, 6).map(rowActivity).join('')}</ul>` : '<p class="v-empty">Bugün henüz kayıt yok. Bir sohbette iş bittiğinde burada görünür.</p>'}
-  `;
+  const lead = latest ? `<article class="kc report-lead">
+      <header><span class="lbl">${esc(PERIOD[latest.period] || 'Rapor')} · ${esc(SCOPE[latest.scope] || '')}</span><span class="muted">${esc(ago(latest.at))}</span></header>
+      <h4>${esc(latest.title)}</h4>
+      ${latest.summary ? `<p class="clamp2">${esc(latest.summary)}</p>` : ''}
+      ${latest.metrics && latest.metrics.length ? `<div class="kp-row">${latest.metrics.slice(0, 3).map((m) => kpiTile(m.label, m.value, m.delta)).join('')}</div>` : ''}
+      <button class="link-btn" type="button" data-open-report="${esc(latest.id)}">Raporu oku ${I.chev}</button>
+    </article>` : `<article class="kc empty"><h4>İlk rapor henüz gelmedi</h4><p>Asistan her sabah günlük brifingi buraya bırakır. Hemen istersen “Ofise yaz”a “günlük rapor ver” yaz.</p></article>`;
+
+  return `<section class="pg">
+    ${pgHead(`${greet}, ${esc(founderName())}`, esc(date))}
+    <div class="grid-hero">
+      <article class="kc hero">
+        <div class="hero-ring">${ring(working, team.length)}<div class="hero-num"><b data-count="${working}">${working}</b><span>/ ${team.length}</span></div></div>
+        <div class="hero-text">
+          <h3>${working ? `${working} ajan çalışıyor` : 'Tüm ajanlar hazır'}</h3>
+          <p>${open.length ? `${open.length} açık iş sırada.` : 'Bekleyen iş yok.'} Bugün ${todays.length} teslim.</p>
+          <div class="hero-actions"><button class="link-btn" type="button" data-go="inbox">İşlere git ${I.chev}</button></div>
+        </div>
+      </article>
+      <div class="stat-col">
+        ${statTile('Açık iş', open.length)}
+        ${statTile('Bugün biten', todays.length)}
+        ${statTile('Takılan', stuck.length, stuck.length ? 'is-warn' : '')}
+      </div>
+    </div>
+    ${stuck.length ? `<article class="kc attn">
+      <header><h4><i class="dot-red"></i>Senden bekleyen ${stuck.length} iş</h4></header>
+      <ul class="plain">${stuck.slice(0, 3).map((m) => `<li data-task="${esc(m.id)}" class="attn-row task is-link" role="button" tabindex="0"><div><b>${esc(m.text)}</b><span>${esc(m.blocked || 'Sebep yazılmamış.')}</span></div>${I.chev}</li>`).join('')}</ul>
+    </article>` : ''}
+    ${secHead('Son rapor')}
+    ${lead}
+    ${metricCards ? `${secHead('Platformlar')}<div class="grid-2">${metricCards}</div>` : ''}
+    ${secHead('Bugün yapılanlar', todays.length > 4 ? '<button class="link-btn" type="button" data-go="activity">Tümü ' + I.chev + '</button>' : '')}
+    ${todays.length ? `<ul class="timeline is-flat">${todays.slice(0, 5).map((it) => timelineItem(it, true)).join('')}</ul>` : '<p class="muted pad">Bugün henüz kayıt yok. Bir iş bittiğinde burada görünür.</p>'}
+  </section>`;
 }
 
 function viewReports() {
@@ -274,40 +348,49 @@ function viewReports() {
   if (state.openReport) {
     const r = db.reports.find((x) => x.id === state.openReport);
     if (r) {
-      return `<button class="back" type="button" data-back>Raporlara dön</button>
-        <h2 class="v-title">${esc(r.title)}</h2>
-        <p class="v-sub">${esc(PERIOD[r.period] || 'Rapor')}, ${esc(SCOPE[r.scope] || r.scope)}, ${esc(agentName(r.agent))}, ${esc(dayLabel(r.at))} ${esc(clockTime(r.at))}</p>
-        ${r.metrics && r.metrics.length ? `<div class="kpis" style="margin-bottom:18px">${r.metrics.map((m) => {
-          const d = String(m.delta || '');
-          const cls = /^\+/.test(d) ? 'up' : /^[-−]/.test(d) ? 'down' : '';
-          return `<div class="kpi"><p class="kpi-label">${esc(m.label)}</p><p class="kpi-value">${esc(m.value)}</p>${d ? `<p class="kpi-delta ${cls}">${esc(d)}</p>` : ''}</div>`;
-        }).join('')}</div>` : ''}
-        ${r.summary ? `<p class="lead-body" style="margin:0 0 16px">${esc(r.summary)}</p>` : ''}
-        <div class="md">${md(r.body)}</div>
+      return `<section class="pg pg-detail">
+        <button class="back" type="button" data-back>${I.back} Raporlar</button>
+        ${pgHead(esc(r.title), `${esc(PERIOD[r.period] || 'Rapor')} · ${esc(SCOPE[r.scope] || r.scope)} · ${esc(agentName(r.agent))} · ${esc(dayLabel(r.at))} ${esc(clockTime(r.at))}`)}
+        ${r.metrics && r.metrics.length ? `<div class="kp-row big">${r.metrics.map((m) => kpiTile(m.label, m.value, m.delta)).join('')}</div>` : ''}
+        ${deltaChart(r.metrics)}
+        ${r.summary ? `<p class="callout">${esc(r.summary)}</p>` : ''}
+        <article class="kc prose"><div class="md">${md(r.body)}</div></article>
         <div class="row-actions">
-          ${safeUrl(r.session) ? `<a class="mini-btn" href="${esc(r.session)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Sohbete git</a>` : ''}
+          ${safeUrl(r.session) ? `<a class="mini-btn" href="${esc(r.session)}" target="_blank" rel="noopener">Sohbete git</a>` : ''}
           <button class="mini-btn" type="button" data-feedback="report:${esc(r.id)}">Geri bildirim yaz</button>
-        </div>`;
+        </div>
+      </section>`;
     }
     state.openReport = null;
   }
   const filters = [['hepsi', 'Hepsi'], ['gunluk', 'Günlük'], ['haftalik', 'Haftalık'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['web', 'Web']];
   const f = state.reportFilter;
   const list = db.reports.filter((r) => f === 'hepsi' || r.period === f || r.scope === f);
-  return `
-    <h2 class="v-title">Raporlar</h2>
-    <p class="v-sub">Günlük brifingler, haftalık analizler ve platform raporları.</p>
-    <div class="filters" role="group" aria-label="Rapor filtresi">${filters.map(([k, l]) => `<button class="filter" type="button" data-filter="${k}" aria-pressed="${k === f}">${l}</button>`).join('')}</div>
-    ${list.length ? `<ul class="list">${list.map((r) => `<li class="row">
-      ${avatar(r.agent)}
-      <div>
-        <p class="row-title"><button class="lead-open" style="margin:0;text-decoration:none;font-weight:500;text-align:left" type="button" data-open-report="${esc(r.id)}">${esc(r.title)}</button></p>
-        <p class="row-meta">${esc(PERIOD[r.period] || 'Rapor')}, ${esc(SCOPE[r.scope] || r.scope)}</p>
-        ${r.summary ? `<p class="row-detail">${esc(r.summary)}</p>` : ''}
-      </div>
-      <span class="row-time">${esc(ago(r.at))}</span>
-    </li>`).join('')}</ul>` : `<p class="v-empty">Bu filtrede rapor yok. Aşağıya örneğin “Instagram haftalık analizini ver” yazarsan İstatistik Analisti hazırlar.</p>`}
-  `;
+  const withDelta = list.find((r) => (r.metrics || []).filter((m) => deltaNum(m.delta) !== null).length >= 2);
+  return `<section class="pg">
+    ${pgHead('Raporlar', `${db.reports.length} rapor`)}
+    <div class="seg" role="group" aria-label="Rapor filtresi">${filters.map(([k, l]) => `<button class="seg-b" type="button" data-filter="${k}" aria-pressed="${k === f}">${l}</button>`).join('')}</div>
+    ${withDelta ? `<article class="kc chart"><header><h4>Değişim</h4><span class="muted">${esc(withDelta.title)}</span></header>${deltaChart(withDelta.metrics, true)}</article>` : ''}
+    ${list.length ? `<ul class="rep-list">${list.map((r) => `<li class="kc rep" data-open-report="${esc(r.id)}" tabindex="0" role="button">
+      <div class="rep-top"><span class="lbl">${esc(PERIOD[r.period] || 'Rapor')} · ${esc(SCOPE[r.scope] || r.scope)}</span><span class="muted">${esc(ago(r.at))}</span></div>
+      <h4>${esc(r.title)}</h4>
+      ${r.summary ? `<p class="clamp2">${esc(r.summary)}</p>` : ''}
+      ${r.metrics && r.metrics.length ? `<div class="chips">${r.metrics.filter((m) => m.delta).slice(0, 3).map((m) => `<span class="chip-d ${deltaCls(m.delta)}">${esc(m.label)} ${esc(m.delta)}</span>`).join('')}</div>` : ''}
+    </li>`).join('')}</ul>` : `<article class="kc empty"><h4>Bu filtrede rapor yok</h4><p>“Ofise yaz”a örneğin “Instagram haftalık analizini ver” yaz, İstatistik Analisti hazırlar.</p></article>`}
+  </section>`;
+}
+
+// Bars for the metrics that carry a change (+18%, -4%). Width is only the size of the change.
+function deltaChart(metrics, bare = false) {
+  const rows = (metrics || []).map((m) => ({ m, n: deltaNum(m.delta) })).filter((x) => x.n !== null);
+  if (rows.length < 2) return '';
+  const max = Math.max(...rows.map((x) => Math.abs(x.n)), 1);
+  const body = `<ul class="bars">${rows.map(({ m, n }) => `<li class="bar-row">
+    <span class="bar-l">${esc(m.label)}</span>
+    <span class="bar-track"><i class="bar ${n < 0 ? 'neg' : 'pos'}" style="--w:${Math.max(4, Math.round((Math.abs(n) / max) * 50))}%"></i></span>
+    <span class="bar-v ${deltaCls(m.delta)}">${esc(m.delta)}</span>
+  </li>`).join('')}</ul>`;
+  return bare ? body : `<article class="kc chart"><header><h4>Değişim</h4></header>${body}</article>`;
 }
 
 // Work given to the office. Each row says whether it is done; tapping it opens
@@ -352,12 +435,34 @@ function deliverableSummary(m) {
   return Object.entries(counts).map(([k, n]) => `<span class="dl-chip dl-${esc(k)}">${n} ${esc(KIND_PLURAL[k] || k)}</span>`).join('');
 }
 
+const TASK_STATE = { yeni: 'Sırada', iletildi: 'Sırada', yapiliyor: 'Yapılıyor', takildi: 'Takıldı', tamam: 'Yapıldı', arsiv: 'Arşivde' };
+const taskCls = (m) => (m.status === 'takildi' ? 'attn' : m.status === 'tamam' ? 'done' : m.status === 'yapiliyor' ? 'run' : 'wait');
+const stepDone = (m) => (m.steps || []).filter((x) => x.status === 'tamam').length;
+function taskIcon(m) {
+  const cls = taskCls(m);
+  if (cls === 'done') return `<span class="tk-ic is-done">${I.check}</span>`;
+  if (cls === 'attn') return '<span class="tk-ic is-attn">!</span>';
+  if (m.steps && m.steps.length) {
+    const c = 2 * Math.PI * 8;
+    return `<span class="tk-ic is-prog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" class="r-bg"/><circle cx="10" cy="10" r="8" class="r-fg" style="--c:${c.toFixed(1)};--o:${(c * (1 - stepDone(m) / m.steps.length)).toFixed(1)}"/></svg></span>`;
+  }
+  return `<span class="tk-ic ${cls === 'run' ? 'is-run' : 'is-wait'}"></span>`;
+}
+const taskTeam = (m) => (m.steps ? m.steps.map((s) => s.agent) : [m.agent]);
+function stack(ids) {
+  const shown = ids.slice(0, 3);
+  return `<span class="stack">${shown.map((id) => avatar(id)).join('')}${ids.length > 3 ? `<span class="avatar more">+${ids.length - 3}</span>` : ''}</span>`;
+}
+
 function taskRows() {
   const db = state.db;
   const q = foldTr(state.taskQuery || '').trim();
   const kind = state.taskKind || 'all';
+  const stat = state.taskStatus || 'aktif';
   let items = db.inbox.filter((m) => m.status !== 'arsiv');
   if (kind !== 'all') items = items.filter((m) => (m.deliverables || []).some((d) => d.type === kind));
+  if (stat === 'aktif') items = items.filter((m) => m.status !== 'tamam');
+  else if (stat === 'biten') items = items.filter((m) => m.status === 'tamam');
   let matched = items;
   let rest = [];
   if (q) {
@@ -372,23 +477,35 @@ function taskRows() {
     rest = scored.filter((x) => x.score === 0).map((x) => x.m);
   }
   const row = (m, dim) => {
-    const done = m.status === 'tamam';
-    const sub = done ? '' : m.status === 'takildi' ? 'takıldı' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+    const cls = taskCls(m);
+    const n = (m.steps || []).length;
     const last = (m.replies || []).slice(-1)[0];
-    return `<li class="row task is-link${dim ? ' is-dim' : ''}" data-task="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.text)}: ayrıntılar">
-      ${avatar(m.agent)}
-      <div>
-        <p class="row-title">${highlight(m.text, q)}</p>
-        <p class="row-meta">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}</p>
-        <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}${deliverableSummary(m)}</p>
-        ${last ? `<p class="row-detail task-last">${esc(agentName(last.agent))}: ${highlight(last.text.slice(0, 140), q)}</p>` : ''}
+    const team = taskTeam(m);
+    return `<li class="tk tk-${cls} task is-link${dim ? ' is-dim' : ''}" data-task="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.text)}: ayrıntılar">
+      ${taskIcon(m)}
+      <div class="tk-main">
+        <p class="tk-title">${highlight(m.text, q)}</p>
+        <p class="tk-meta"><span class="st st-${cls}">${TASK_STATE[m.status] || m.status}</span>${n ? ` · ${stepDone(m)}/${n} adım` : ` · ${esc(agentName(m.agent))}`}${m.project ? ` · ${esc(m.project)}` : ''}${deliverableSummary(m)}</p>
+        ${last && cls !== 'done' ? `<p class="tk-last">${esc(agentName(last.agent))}: ${highlight(last.text.slice(0, 110), q)}</p>` : ''}
       </div>
-      <span class="row-time">${esc(ago(m.at))}</span>
+      <div class="tk-side">${stack(team)}<span class="tk-time">${esc(ago(m.at))}</span></div>
     </li>`;
   };
-  if (!items.length) return `<p class="v-empty">${kind !== 'all' ? `${esc(KIND[kind])} teslim edilmiş iş yok.` : 'Henüz iş yok. "Ofise yaz" ile ne istediğini yaz; doğru ajan işi alır.'}</p>`;
-  return `${q ? `<p class="v-sub task-count">${matched.length ? `${matched.length} işte geçiyor` : 'Hiçbir işte geçmiyor'}</p>` : ''}
-    <ul class="list">${matched.map((m) => row(m, false)).join('')}${rest.map((m) => row(m, true)).join('')}</ul>`;
+  if (!items.length) {
+    const msg = kind !== 'all' ? `${KIND[kind]} teslim edilmiş iş yok.` : stat === 'aktif' ? 'Açık iş yok. Her şey yolunda.' : stat === 'biten' ? 'Biten iş henüz yok.' : '“Ofise yaz” ile ne istediğini yaz, doğru ajan işi alır.';
+    return `<article class="kc empty"><h4>${esc(msg)}</h4></article>`;
+  }
+  const note = q ? `<p class="muted pad">${matched.length ? `${matched.length} işte geçiyor` : 'Hiçbir işte geçmiyor'}</p>` : '';
+  // Open work is grouped by what it needs from the founder; a search keeps one list.
+  if (stat !== 'biten' && !q) {
+    const attn = matched.filter((m) => m.status === 'takildi');
+    const run = matched.filter((m) => m.status === 'yapiliyor');
+    const wait = matched.filter((m) => ['yeni', 'iletildi'].includes(m.status));
+    const done = matched.filter((m) => m.status === 'tamam');
+    const grp = (title, arr) => (arr.length ? `<div class="grp"><h5>${title} <i>${arr.length}</i></h5><ul class="tk-list kc">${arr.map((m) => row(m, false)).join('')}</ul></div>` : '');
+    return grp('Dikkat gerekiyor', attn) + grp('Devam ediyor', run) + grp('Sırada', wait) + grp('Biten', done);
+  }
+  return `${note}<ul class="tk-list kc">${matched.map((m) => row(m, false)).join('')}${rest.map((m) => row(m, true)).join('')}</ul>`;
 }
 
 function deliverableHtml(d) {
@@ -409,110 +526,144 @@ const stale = (m) => m.status === 'yeni' && Date.now() - new Date(m.at).getTime(
 function viewTask(m) {
   const session = safeUrl(m.session);
   const done = m.status === 'tamam';
-  const sub = done ? '' : m.status === 'takildi' ? 'takıldı' : m.status === 'yapiliyor' ? 'yapılıyor' : m.status === 'iletildi' ? 'iletildi' : 'sırada';
+  const cls = taskCls(m);
   const dls = m.deliverables || [];
-  return `
-    <button class="back" type="button" data-task-back>← İşler</button>
-    <h2 class="v-title task-title">${esc(m.text)}</h2>
-    <p class="v-sub">${m.steps ? `Ekip: ${m.steps.map((st) => esc(agentName(st.agent))).join(', ')}` : esc(agentName(m.agent))}${m.project ? `, ${esc(m.project)}` : ''}, ${esc(ago(m.at))}</p>
-    <p class="task-state ${done ? 'is-done' : 'is-open'}">${done ? 'Yapıldı' : `Yapılmadı <span>(${sub})</span>`}</p>
-    ${m.status === 'takildi' ? `<p class="task-blocked"><b>İş takıldı.</b> ${esc(m.blocked || 'Sebep yazılmamış.')} Aşağıdan cevap yaz ya da gerekeni ver, iş yeniden sıraya girer.</p>` : ''}
-    ${stale(m) ? '<p class="v-sub">Postacı bu işi henüz almadı. Bulut postacısı saat başı bakar, sıradaki turda alınır.</p>' : ''}
-    ${m.steps ? `<ol class="steps">${m.steps.map((st) => `<li class="step is-${esc(st.status)}"><span class="step-mark" aria-hidden="true"></span>${esc(agentName(st.agent))}${st.agent === m.agent ? ' (lider)' : ''}: ${st.status === 'tamam' ? 'yaptı' : st.status === 'yapiliyor' ? 'yapıyor' : 'sırada'}${st.note ? `<span class="step-note">${esc(st.note)}</span>` : ''}</li>`).join('')}</ol>` : ''}
-    ${(m.attachments || []).length ? `<p class="card-sec">Eklediğin dosyalar</p><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div>` : ''}
-    ${(() => { const r = m.result || ((m.replies || []).slice(-1)[0] || {}).text; return r && done ? `<p class="card-sec">Sonuç</p><p class="task-result">${esc(String(r).slice(0, 400))}</p>` : ''; })()}
-    ${(m.revisions || []).length ? `<p class="card-sec">İstediğin düzenlemeler</p>${m.revisions.map((r) => `<p class="reply"><span class="reply-who">${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
-    <p class="card-sec">Teslim edilenler</p>
-    ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="v-empty">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
-    ${(m.replies || []).length ? `<p class="card-sec">Cevaplar</p>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))}, ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}` : ''}
+  const result = m.result || ((m.replies || []).slice(-1)[0] || {}).text;
+  const stepLabel = (s) => (s.status === 'tamam' ? 'Yaptı' : s.status === 'yapiliyor' ? 'Yapıyor' : 'Sırada');
+  return `<section class="pg pg-detail">
+    <button class="back" type="button" data-task-back>${I.back} İşler</button>
+    <header class="pg-h"><div>
+      <span class="st-pill st-${cls}">${TASK_STATE[m.status] || m.status}</span>
+      <h2 class="task-title">${esc(m.text)}</h2>
+      <p>${esc(agentName(m.agent))}${m.project ? ` · ${esc(m.project)}` : ''} · ${esc(ago(m.at))}</p>
+    </div></header>
+    ${m.status === 'takildi' ? `<article class="kc attn"><header><h4><i class="dot-red"></i>İş takıldı</h4></header><p>${esc(m.blocked || 'Sebep yazılmamış.')} Aşağıdan cevap yaz ya da gerekeni ver, iş yeniden sıraya girer.</p></article>` : ''}
+    ${stale(m) ? '<p class="muted pad">Postacı bu işi henüz almadı. Bulut postacısı saat başı bakar, sıradaki turda alınır.</p>' : ''}
+    ${m.steps ? `<article class="kc"><header class="kc-h"><h4>Adımlar</h4><span class="muted">${stepDone(m)}/${m.steps.length}</span></header>
+      <ol class="stps">${m.steps.map((s) => `<li class="stp is-${esc(s.status)}"><span class="stp-dot"></span><div><b>${esc(agentName(s.agent))}${s.agent === m.agent ? ' <small>lider</small>' : ''}</b><span>${stepLabel(s)}${s.note ? ` · ${esc(s.note)}` : ''}</span></div></li>`).join('')}</ol></article>` : ''}
+    ${result && done ? `<p class="callout"><b>Sonuç</b>${esc(String(result).slice(0, 400))}</p>` : ''}
+    ${(m.attachments || []).length ? `<article class="kc"><header class="kc-h"><h4>Eklediğin dosyalar</h4></header><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div></article>` : ''}
+    ${(m.revisions || []).length ? `<article class="kc"><header class="kc-h"><h4>İstediğin düzenlemeler</h4></header>${m.revisions.map((r) => `<p class="reply"><span class="reply-who">${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}</article>` : ''}
+    <article class="kc"><header class="kc-h"><h4>Teslim edilenler</h4></header>
+      ${dls.length ? `<div class="dl-grid">${dls.slice().reverse().map(deliverableHtml).join('')}</div>` : `<p class="muted">${done ? 'Bu işe dosya eklenmemiş. Sonuç aşağıdaki cevaplarda.' : 'İş bitince videolar, siteler ya da görseller burada görünür.'}</p>`}
+    </article>
+    ${(m.replies || []).length ? `<article class="kc"><header class="kc-h"><h4>Cevaplar</h4></header>${m.replies.slice().reverse().map((r) => `<p class="reply"><span class="reply-who">${esc(agentName(r.agent))} · ${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}</article>` : ''}
     <form class="card-form revise-form" data-revise="${esc(m.id)}">
       <label class="sr-only" for="revise-${esc(m.id)}">Düzenleme iste</label>
-      <input id="revise-${esc(m.id)}" maxlength="2000" placeholder="${done ? 'Neyi değiştirelim? (düzenleme iste)' : 'Ek not ya da değişiklik yaz'}" autocomplete="off">
+      <input id="revise-${esc(m.id)}" maxlength="2000" placeholder="${done ? 'Neyi değiştirelim?' : 'Ek not ya da değişiklik yaz'}" autocomplete="off">
       <button type="submit">Gönder</button>
     </form>
     <div class="row-actions">
-      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç, dosyaları indir</a>` : ''}
+      ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç</a>` : ''}
       ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
       <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
     </div>
-  `;
+  </section>`;
 }
 
 function viewInbox() {
   const open = state.openTask && state.db.inbox.find((m) => m.id === state.openTask);
   if (open) return viewTask(open);
+  const db = state.db;
+  const all = db.inbox.filter((m) => m.status !== 'arsiv');
+  const n = { aktif: all.filter((m) => m.status !== 'tamam').length, biten: all.filter((m) => m.status === 'tamam').length, hepsi: all.length };
+  const stats = [['aktif', 'Aktif'], ['biten', 'Biten'], ['hepsi', 'Hepsi']];
   const kinds = [['all', 'Tümü'], ['video', 'Video'], ['site', 'Site'], ['image', 'Görsel']];
+  const s = state.taskStatus || 'aktif';
   const k = state.taskKind || 'all';
-  return `
-    <h2 class="v-title">İşler</h2>
-    <p class="v-sub">Verdiğin işler. Bir işe dokununca videoları, siteleri ve görselleri açılır.</p>
-    <div class="task-search">
-      <label class="sr-only" for="task-q">İşlerde ara</label>
-      <input id="task-q" type="search" autocomplete="off" placeholder="Ara: video, site adı, müşteri..." value="${esc(state.taskQuery || '')}">
+  return `<section class="pg">
+    ${pgHead('İşler', `${n.aktif} aktif · ${n.biten} biten`)}
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Durum">${stats.map(([key, l]) => `<button class="seg-b" type="button" data-task-status="${key}" aria-pressed="${key === s}">${l} <i>${n[key]}</i></button>`).join('')}</div>
+      <label class="search">${I.search}<span class="sr-only">İşlerde ara</span><input id="task-q" type="search" autocomplete="off" placeholder="Ara" value="${esc(state.taskQuery || '')}"></label>
     </div>
-    <div class="filters" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="filter" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
+    <div class="seg seg-light" role="group" aria-label="Teslimat türü">${kinds.map(([key, l]) => `<button class="seg-b" type="button" data-task-kind="${key}" aria-pressed="${key === k}">${l}</button>`).join('')}</div>
     <div id="task-list">${taskRows()}</div>
-  `;
+  </section>`;
 }
 
-// Conversation with the agents: greetings, thanks, questions. Not work.
+// Talk with the agents. Greetings fold into one quiet line so real work stays in view.
+const isGreet = (c) => Boolean(c.auto || (c.from === 'kurucu' && !(c.attachments || []).length && greetingKind(String(c.text || '').trim())));
+function chatMsg(c, first, mine) {
+  return `<li class="msg ${mine ? 'is-me' : ''}${first ? ' is-first' : ''}">
+    ${mine ? '' : first ? avatar(c.from) : '<span class="avatar ghost"></span>'}
+    <div class="msg-body">
+      ${!mine && first ? `<p class="msg-who">${esc(agentName(c.from))}</p>` : ''}
+      ${(c.attachments || []).length ? `<div class="m-atts">${c.attachments.map(attachHtml).join('')}</div>` : ''}
+      ${c.attachments && c.text === 'Ekteki dosyalar' ? '' : `<p class="msg-text">${esc(c.text)}</p>`}
+      ${c.task ? `<button class="mini-btn msg-task" type="button" data-goto-task="${esc(c.task)}">İş açıldı, İşler'de gör</button>` : ''}
+      <p class="msg-time">${esc(clockTime(c.at))}${mine && !c.answered ? ' · cevap bekleniyor' : ''}</p>
+    </div>
+  </li>`;
+}
+function chatRun(list) {
+  let prev = null;
+  return list.map((c) => {
+    const first = !prev || prev.from !== c.from || new Date(c.at) - new Date(prev.at) > 5 * 60e3;
+    prev = c;
+    return chatMsg(c, first, c.from === 'kurucu');
+  }).join('');
+}
+
 function viewChat() {
   const db = state.db;
   const items = (db.chat || []).slice(-120);
-  const body = items.length ? items.map((c) => {
-    const me = c.from === 'kurucu';
-    return `<li class="msg ${me ? 'is-me' : ''}">
-      ${me ? '' : avatar(c.from)}
-      <div class="msg-body">
-        ${me ? '' : `<p class="msg-who">${esc(agentName(c.from))}</p>`}
-        ${(c.attachments || []).length ? `<div class="m-atts">${c.attachments.map(attachHtml).join('')}</div>` : ''}
-        ${c.attachments && c.text === 'Ekteki dosyalar' ? '' : `<p class="msg-text">${esc(c.text)}</p>`}
-        ${c.task ? `<button class="mini-btn msg-task" type="button" data-goto-task="${esc(c.task)}">İş açıldı, İşler'de gör</button>` : ''}
-        <p class="msg-time">${esc(clockTime(c.at))}${me && !c.answered ? ', cevap bekleniyor' : ''}</p>
-      </div>
-    </li>`;
-  }).join('') : '<li class="v-empty">Henüz konuşma yok. "Günaydın" yaz, ofis karşılık versin.</li>';
-  return `
-    <h2 class="v-title">Mesajlar</h2>
-    <p class="v-sub">Ajanlarla sohbet. Selamlara hemen cevap gelir, diğer sorular postacının turunda cevaplanır. Ataşla dosya, video ya da fotoğraf eklersen mesaj iş olarak açılır.</p>
-    <ul class="chat" id="chat-list">${body}</ul>
+  const parts = [];
+  let day = '';
+  for (let i = 0; i < items.length;) {
+    const c = items[i];
+    const d = dayLabel(c.at);
+    if (d !== day) { day = d; parts.push(`<li class="day-sep"><span>${esc(d)}</span></li>`); }
+    if (isGreet(c)) {
+      const run = [];
+      while (i < items.length && isGreet(items[i]) && dayLabel(items[i].at) === d) run.push(items[i++]);
+      const key = `greet:${run[0].id}`;
+      const open = isOpen(key, i >= items.length);
+      parts.push(`<li class="sys${open ? ' is-open' : ''}" data-xkey="${key}">
+        <button class="sys-btn" type="button" data-toggle="${key}" aria-expanded="${open}">Selamlaşma · ${run.length} mesaj ${I.chev}</button>
+        <div class="xp"><div class="xp-in"><ul class="chat chat-in">${chatRun(run)}</ul></div></div>
+      </li>`);
+      continue;
+    }
+    const run = [];
+    while (i < items.length && !isGreet(items[i]) && dayLabel(items[i].at) === d) run.push(items[i++]);
+    parts.push(chatRun(run));
+  }
+  const body = parts.length ? parts.join('') : '<li class="chat-empty"><b>Henüz konuşma yok</b><span>“Günaydın” yaz, ofis karşılık versin.</span></li>';
+  return `<section class="pg pg-chat">
+    ${pgHead('Mesajlar', 'Ajanlarla sohbet. İş verirsen İşler’e düşer.')}
+    <div class="chat-scroll" id="chat-scroll"><ul class="chat" id="chat-list">${body}</ul></div>
     <form class="chat-form" data-chat-form data-drop="chat">
       <ul class="att-list" data-attach-list="chat"${attach.chat.length ? '' : ' hidden'}>${attachChips('chat')}</ul>
       <div class="chat-row">
         <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle">
           <input type="file" multiple data-attach-input="chat" class="sr-only">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          ${I.clip}
           <span class="sr-only">Dosya ekle</span>
         </label>
         <label class="sr-only" for="chat-input">Ajanlara yaz</label>
-        <input id="chat-input" maxlength="2000" placeholder="Yaz ya da dosya ekle" autocomplete="off">
-        <button type="submit">Gönder</button>
+        <input id="chat-input" maxlength="2000" placeholder="Mesaj yaz" autocomplete="off">
+        <button type="submit" class="send" aria-label="Gönder">${I.send}</button>
       </div>
     </form>
-  `;
+  </section>`;
 }
 
 function viewActivity() {
   const db = state.db;
   if (!db.activity.length) {
-    return `<h2 class="v-title">Akış</h2><p class="v-sub">Ajanların yaptığı her iş, saatiyle.</p>
-      <p class="v-empty">Akış boş. Herhangi bir sohbette bir iş bittiğinde (bir post, bir site güncellemesi, bir kurgu) buraya düşer.</p>`;
+    return `<section class="pg">${pgHead('Akış', 'Ajanların yaptığı her iş, saatiyle.')}<article class="kc empty"><h4>Akış boş</h4><p>Bir iş bittiğinde (bir post, bir site güncellemesi, bir kurgu) buraya düşer.</p></article></section>`;
   }
-  let html = '<h2 class="v-title">Akış</h2><p class="v-sub">Ajanların yaptığı her iş, saatiyle.</p>';
-  let current = '';
-  let open = false;
+  const days = [];
   for (const it of db.activity.slice(0, 150)) {
     const d = dayLabel(it.at);
-    if (d !== current) {
-      if (open) html += '</ul>';
-      html += `<p class="day">${esc(d)}</p><ul class="list">`;
-      current = d;
-      open = true;
-    }
-    html += rowActivity(it);
+    const last = days[days.length - 1];
+    if (last && last.d === d) last.items.push(it); else days.push({ d, items: [it] });
   }
-  if (open) html += '</ul>';
-  return html;
+  return `<section class="pg">
+    ${pgHead('Akış', `${db.activity.length} kayıt`)}
+    ${days.map(({ d, items }) => `<div class="dayg"><h5>${esc(d)}</h5><ul class="timeline">${items.map((it) => timelineItem(it)).join('')}</ul></div>`).join('')}
+  </section>`;
 }
 
 function viewTeam() {
@@ -523,93 +674,156 @@ function viewTeam() {
   const week = Date.now() - 7 * 864e5;
   const cnt = {};
   for (const a of db.activity) {
-    const c = (cnt[a.agent] = cnt[a.agent] || { d: 0, w: 0, last: null });
+    const c = (cnt[a.agent] = cnt[a.agent] || { d: 0, w: 0 });
     if (dayKey(a.at) === today) c.d++;
     if (new Date(a.at).getTime() > week) c.w++;
-    if (!c.last) c.last = a;
   }
-  const list = AGENTS.filter((a) => !a.human && (!state.teamDept || a.dept === state.teamDept));
-  const maxW = Math.max(1, ...AGENTS.map((a) => (cnt[a.id] || {}).w || 0));
   const all = AGENTS.filter((a) => !a.human);
   const working = all.filter((a) => st[a.id] === 'working').length;
   const blocked = all.filter((a) => st[a.id] === 'blocked').length;
   const doneToday = db.activity.filter((a) => dayKey(a.at) === today).length;
-  const open = db.inbox.filter((m) => m.status === 'yeni' || m.status === 'yapiliyor').length;
-  const stuck = db.inbox.filter((m) => m.status === 'takildi').length;
+  const f = state.teamFilter || 'hepsi';
+  const pass = (a) => f === 'hepsi' || (f === 'calisan' && st[a.id] === 'working') || (f === 'takilan' && st[a.id] === 'blocked');
+  const filters = [['hepsi', 'Hepsi', all.length], ['calisan', 'Çalışan', working], ['takilan', 'Takılan', blocked]];
   const row = (a) => {
-    const c = cnt[a.id] || { d: 0, w: 0 };
     const rec = db.agents[a.id];
     const s = st[a.id] || 'idle';
-    return `<li class="trow" data-open-agent="${a.id}" data-status="${s}" tabindex="0" role="button">
-      ${avatar(a.id)}
-      <div class="trow-main"><p class="trow-name">${esc(agentName(a.id))}<span class="trow-pill">${label[s]}</span></p>
-        <p class="trow-note">${esc(rec && rec.note ? rec.note : 'Henüz iş yok')}${rec && rec.at ? ` · ${esc(ago(rec.at))}` : ''}</p></div>
-      <div class="trow-stat"><b>${c.d}</b><span>bugün</span></div>
-      <div class="trow-stat"><b>${c.w}</b><span>7 gün</span><i style="--w:${Math.round((c.w / maxW) * 100)}%"></i></div>
+    const c = cnt[a.id] || { d: 0, w: 0 };
+    return `<li class="ag" data-open-agent="${a.id}" data-status="${s}" tabindex="0" role="button" aria-label="${esc(agentName(a.id))} kartını aç">
+      <span class="ag-av">${avatar(a.id)}<i class="ag-dot"></i></span>
+      <div class="ag-main">
+        <p class="ag-name">${esc(agentName(a.id))}</p>
+        <p class="ag-role">${esc(a.role)}</p>
+        <p class="ag-note">${rec && rec.note ? `${esc(rec.note)} · ${esc(ago(rec.at))}` : 'Henüz iş yok'}</p>
+      </div>
+      <div class="ag-side"><span class="st-pill st-${s === 'working' ? 'run' : s === 'blocked' ? 'attn' : 'idle'}">${label[s]}</span><span class="ag-w">${c.w} / 7 gün</span></div>
     </li>`;
   };
-  const chips = [['', 'Hepsi'], ...DEPARTMENTS.filter((d) => AGENTS.some((a) => a.dept === d.id && !a.human)).map((d) => [d.id, d.name])];
-  return `<section class="team">
-    <div class="team-main">
-      <header class="team-head"><h2>Ekip</h2><p>${all.length} ajan · ${working} çalışıyor</p></header>
-      <div class="team-chips">${chips.map(([id, n]) => `<button type="button" class="tchip" data-team-dept="${id}" aria-pressed="${(state.teamDept || '') === id}">${esc(n)}</button>`).join('')}</div>
-      <ul class="trows">${list.map(row).join('')}</ul>
+  const depts = DEPARTMENTS.map((d) => {
+    const people = all.filter((a) => a.dept === d.id);
+    const shown = people.filter(pass);
+    if (!people.length || !shown.length) return '';
+    const w = people.filter((a) => st[a.id] === 'working').length;
+    const b = people.filter((a) => st[a.id] === 'blocked').length;
+    const key = `dept:${d.id}`;
+    const open = isOpen(key, desktop() || w > 0 || b > 0 || f !== 'hepsi');
+    return `<section class="dept kc${open ? ' is-open' : ''}" data-xkey="${key}">
+      <button class="dept-h" type="button" data-toggle="${key}" aria-expanded="${open}">
+        <span class="dept-t"><b>${esc(d.name)}</b><span>${people.length} ajan${w ? ` · ${w} çalışıyor` : ''}${b ? ` · ${b} takıldı` : ''}</span></span>
+        <span class="dept-dots">${people.map((a) => `<i data-s="${st[a.id] || 'idle'}"></i>`).join('')}</span>
+        <span class="tl-chev">${I.chev}</span>
+      </button>
+      <div class="xp"><div class="xp-in"><ul class="ag-list">${shown.map(row).join('')}</ul></div></div>
+    </section>`;
+  }).join('');
+  return `<section class="pg">
+    ${pgHead('Ekip', `${all.length} ajan · ${DEPARTMENTS.filter((d) => all.some((a) => a.dept === d.id)).length} departman`)}
+    <div class="stat-row">
+      ${statTile('Çalışan', working)}
+      ${statTile('Bugün biten', doneToday)}
+      ${statTile('Açık iş', openJobs(db).length)}
+      ${statTile('Takılan', db.inbox.filter((m) => m.status === 'takildi').length + blocked, (blocked || db.inbox.some((m) => m.status === 'takildi')) ? 'is-warn' : '')}
     </div>
-    <aside class="team-side">
-      <h3>Bugün</h3>
-      <div class="tstat"><span>Çalışan ajan</span><b>${working}<small>/ ${all.length}</small></b></div>
-      <div class="tstat"><span>Biten iş</span><b>${doneToday}</b></div>
-      <div class="tstat"><span>Açık iş</span><b>${open}</b></div>
-      ${stuck || blocked ? `<div class="tstat is-warn"><span>Takılan</span><b>${stuck + blocked}</b></div>` : ''}
-    </aside>
+    <div class="seg" role="group" aria-label="Ekip filtresi">${filters.map(([k, l, n]) => `<button class="seg-b" type="button" data-team-filter="${k}" aria-pressed="${k === f}">${l} <i>${n}</i></button>`).join('')}</div>
+    <div class="dept-grid">${depts || '<article class="kc empty"><h4>Bu filtrede ajan yok</h4></article>'}</div>
   </section>`;
 }
 
+const PROJ = { canli: ['live', 'Canlı'], yayinda: ['live', 'Canlı'], live: ['live', 'Canlı'], ready: ['live', 'Canlı'], gelistiriliyor: ['dev', 'Geliştiriliyor'], hata: ['err', 'Hata'], error: ['err', 'Hata'], down: ['err', 'Hata'], beklemede: ['hold', 'Beklemede'] };
+const projState = (p) => PROJ[String(p.status || '').toLowerCase()] || ['hold', p.status || 'Durum yok'];
 function viewProjects() {
   const db = state.db;
-  const label = { canli: 'Canlı', yayinda: 'Canlı', live: 'Canlı', gelistiriliyor: 'Geliştiriliyor', hata: 'Hata', beklemede: 'Beklemede' };
-  return `
-    <h2 class="v-title">Projeler</h2>
-    <p class="v-sub">Siteler ve müşteri işleri, son durumlarıyla.</p>
-    ${db.projects.length ? `<ul class="list">${db.projects.map((p) => {
-      const url = safeUrl(p.url);
-      const st = String(p.status || '').toLowerCase();
-      const cls = /hata|down|error/.test(st) ? 'yeni' : /canli|yayinda|live|ready/.test(st) ? 'tamam' : 'iletildi';
-      return `<li class="row">
-        ${avatar(p.kind === 'video' ? 'editor' : 'webgelistirici')}
-        <div>
-          <p class="row-title">${esc(p.name)}</p>
-          <p class="row-meta">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace(/^https?:\/\//, ''))}</a>` : 'Adres yok'} ${p.status ? `<span class="status status-${cls}">${esc(label[st] || p.status)}</span>` : ''}</p>
-          ${p.note ? `<p class="row-detail">${esc(p.note)}</p>` : ''}
-          <div class="row-actions"><button class="mini-btn" type="button" data-feedback="project:${esc(p.id)}">Geri bildirim yaz</button></div>
+  const f = state.projFilter || 'hepsi';
+  const list = db.projects.filter((p) => f === 'hepsi' || projState(p)[0] === f);
+  const n = (k) => db.projects.filter((p) => projState(p)[0] === k).length;
+  const filters = [['hepsi', 'Hepsi', db.projects.length], ['live', 'Canlı', n('live')], ['dev', 'Geliştirilen', n('dev')], ['err', 'Hata', n('err')]];
+  const card = (p) => {
+    const url = safeUrl(p.url);
+    const [k, text] = projState(p);
+    const host = url ? url.replace(/^https?:\/\//, '').replace(/\/$/, '') : 'adres yok';
+    return `<article class="kc proj">
+      <div class="pv" aria-hidden="true">
+        <div class="pv-bar"><i></i><i></i><i></i><span>${esc(host)}</span></div>
+        <div class="pv-body"><b>${esc(String(p.name || '?').trim().charAt(0).toUpperCase())}</b><span class="pv-l pv-l1"></span><span class="pv-l pv-l2"></span><span class="pv-l pv-l3"></span></div>
+      </div>
+      <div class="proj-main">
+        <div class="proj-top"><h4>${esc(p.name)}</h4><span class="st-pill st-p-${k}">${esc(text)}</span></div>
+        <p class="proj-url">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(host)}</a>` : esc(host)}</p>
+        ${p.note ? `<p class="proj-note">${esc(p.note)}</p>` : ''}
+        <p class="muted small">${p.kind === 'video' ? 'Video' : 'Web'} · ${esc(ago(p.updatedAt))}</p>
+        <div class="row-actions">
+          ${url ? `<a class="mini-btn is-primary" href="${esc(url)}" target="_blank" rel="noopener">Aç</a>` : ''}
+          <button class="mini-btn" type="button" data-feedback="project:${esc(p.id)}">Geri bildirim yaz</button>
         </div>
-        <span class="row-time">${esc(ago(p.updatedAt))}</span>
-      </li>`;
-    }).join('')}</ul>` : '<p class="v-empty">Proje kaydı yok. Web Geliştirici yayına aldığı her siteyi buraya ekler.</p>'}
-  `;
+      </div>
+    </article>`;
+  };
+  return `<section class="pg">
+    ${pgHead('Projeler', `${db.projects.length} proje · ${n('live')} canlı${n('err') ? ` · ${n('err')} hatalı` : ''}`)}
+    <div class="seg" role="group" aria-label="Proje filtresi">${filters.map(([k, l, c]) => `<button class="seg-b" type="button" data-proj-filter="${k}" aria-pressed="${k === f}">${l} <i>${c}</i></button>`).join('')}</div>
+    ${list.length ? `<div class="proj-grid">${list.map(card).join('')}</div>` : `<article class="kc empty"><h4>${db.projects.length ? 'Bu filtrede proje yok' : 'Proje kaydı yok'}</h4><p>${db.projects.length ? '' : 'Web Geliştirici yayına aldığı her siteyi buraya ekler.'}</p></article>`}
+  </section>`;
 }
 
 const VIEWS = { team: viewTeam, brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
+const NAV_TITLE = { team: 'Ekip', brief: 'Brifing', reports: 'Raporlar', inbox: 'İşler', chat: 'Mesajlar', activity: 'Akış', projects: 'Projeler' };
 
+const SKELETON = '<section class="pg"><div class="sk sk-h"></div><div class="sk sk-p"></div><div class="sk sk-c"></div><div class="sk sk-c"></div></section>';
 let lastViewHtml = '';
+let lastShown = '';
 function renderView() {
-  if (!state.db) return;
   const view = $('#view');
+  if (!state.db) { view.innerHTML = SKELETON; return; }
   const html = VIEWS[state.view]();
   // Polling re-renders every 30 s: skip when nothing changed, so a playing video
   // or a half-typed search is not thrown away.
   if (html === lastViewHtml && view.childElementCount) { updateBadge(); return; }
   const ae = document.activeElement;
-  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input') ? { id: ae.id, at: ae.selectionStart } : null;
+  const keep = ae && (ae.id === 'task-q' || ae.id === 'chat-input' || ae.id === 'give-input' || ae.id === 'g-title') ? { id: ae.id, at: ae.selectionStart } : null;
   const chatDraft = $('#chat-input') ? $('#chat-input').value : '';
+  const oldScroll = $('#chat-scroll');
+  const stick = !oldScroll || oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight < 90;
+  const keepTop = oldScroll ? oldScroll.scrollTop : 0;
+  const shownKey = `${state.view}|${state.openTask || ''}|${state.openReport || ''}`;
+  const entering = shownKey !== lastShown;
+  lastShown = shownKey;
   lastViewHtml = html;
   view.innerHTML = html;
+  view.classList.toggle('is-chat', state.view === 'ai');
+  const cs = $('#chat-scroll');
+  if (cs) cs.scrollTop = stick ? cs.scrollHeight : keepTop;
   const ci = $('#chat-input');
   if (ci && chatDraft) ci.value = chatDraft;
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.at, keep.at); } catch { /* type=search */ } } }
-  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
+  document.querySelectorAll('.tab[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
+  const more = $('#tab-more');
+  if (more) more.dataset.on = String(['projects', 'ai', 'calendar', 'give'].includes(state.view));
   view.setAttribute('aria-labelledby', `tab-${state.view}`);
+  if (ui) ui.syncNav();
+  if (entering) playEnter(view);
   updateBadge();
+}
+
+// A short rise-in when a page opens; numbers count up. Skipped for reduced motion.
+function playEnter(view) {
+  if (REDUCED) return;
+  view.classList.remove('is-enter');
+  void view.offsetWidth;
+  view.classList.add('is-enter');
+  clearTimeout(playEnter.t);
+  playEnter.t = setTimeout(() => view.classList.remove('is-enter'), 1100);
+  view.querySelectorAll('[data-count]').forEach((el) => {
+    const to = Number(el.dataset.count);
+    if (!to) return;
+    const t0 = performance.now();
+    const tick = (now) => {
+      const k = Math.min(1, (now - t0) / 700);
+      el.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    el.textContent = '0';
+    requestAnimationFrame(tick);
+  });
 }
 
 function updateBadge() {
@@ -618,9 +832,6 @@ function updateBadge() {
   const b = $('#inbox-badge');
   b.hidden = !fresh;
   b.textContent = fresh ? String(fresh) : '';
-  const d = $('#dock-badge');
-  d.hidden = !fresh;
-  d.textContent = fresh ? String(fresh) : '';
   b.setAttribute('aria-label', fresh ? `${fresh} yeni cevap` : '');
 }
 
@@ -705,6 +916,7 @@ async function refresh({ quiet = false } = {}) {
     const data = await api('/api/state');
     const prev = state.known;
     state.db = data.db;
+    if (ui) ui.onData(prev);
     const ids = knownIds(data.db);
     if (prev && !quiet) {
       const newReports = data.db.reports.filter((r) => !prev.has(r.id));
@@ -867,7 +1079,7 @@ async function sendChat(text, { to, attachments } = {}) {
 }
 
 function scrollChat() {
-  const v = $('#view');
+  const v = $('#chat-scroll') || $('#view');
   v.scrollTop = v.scrollHeight;
 }
 
@@ -921,27 +1133,30 @@ function syncInsets() {
 
 function setPage(on) {
   document.body.dataset.page = on ? 'panel' : '';
-  if (on) { setCommand(false); closeCard(); setPanel(true); state.view = state.view === 'brief' && !state.pageSeen ? 'team' : state.view; state.pageSeen = true; renderView(); const v = $('#view'); if (v) v.scrollTop = 0; }
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute('content', on ? '#F7F7F5' : '#06070a');
+  setMore(false);
+  if (on) { closeCard(); setPanel(true); state.pageSeen = true; lastShown = ''; renderView(); const v = $('#view'); if (v) v.scrollTop = 0; }
   $('#panel-btn').setAttribute('aria-expanded', String(on));
   syncInsets();
+}
+
+// "Daha": the three less used pages open as a small sheet above the bottom bar (iPhone).
+function setMore(open) {
+  const t = $('#tab-more');
+  if (!t) return;
+  $('.tabs').classList.toggle('more-open', open);
+  t.setAttribute('aria-expanded', String(open));
+  $('#more-scrim').hidden = !open;
 }
 
 function setPanel(open) {
   $('#panel').classList.toggle('is-hidden', !open);
   $('#hud').classList.toggle('panel-hidden', !open);
   $('#panel-btn').setAttribute('aria-expanded', String(open));
-  if (open && window.innerWidth <= 820) setCommand(false);
   syncInsets();
 }
 
-function setCommand(open) {
-  $('#command').hidden = !open;
-  $('#write-btn').setAttribute('aria-expanded', String(open));
-  if (open) {
-    if (window.innerWidth <= 820) setPanel(false);
-    $('#command-input').focus();
-  }
-}
 window.addEventListener('resize', () => { if (document.body.dataset.stage === 'office') syncInsets(); });
 
 // ------------------------------------------------------------------ boot
@@ -1010,7 +1225,7 @@ function setWalkUi(on) {
 async function enterOffice() {
   const go = $('#go-btn');
   go.disabled = true;
-  try { await api('/api/login', { method: 'POST', body: {} }); await refresh({ quiet: true }); } catch { /* open office */ }
+  try { await ui.beforeEnter(); await refresh({ quiet: true }); } catch { /* shown by refresh */ }
   $('#gate').classList.add('is-leaving');
   const veil = $('#veil');
   const lift = elevatorStart();
@@ -1030,42 +1245,44 @@ async function enterOffice() {
     $('#hud').classList.add('is-in');
     lift.open();
   });
+  ui.afterEnter();
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
 function bind() {
   $('#go-btn').addEventListener('click', enterOffice);
-  const logout = async () => {
-    try { await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may already be gone */ }
-    location.reload();
-  };
-  $('#logout-btn').addEventListener('click', logout);
-
   // Tabs
   $('.tabs').addEventListener('click', (e) => {
-    const t = e.target.closest('.tab');
+    if (e.target.closest('#tab-more')) { setMore(!$('.tabs').classList.contains('more-open')); return; }
+    const t = e.target.closest('.tab[data-view]');
     if (!t) return;
+    setMore(false);
     state.view = t.dataset.view;
     state.openReport = null;
     state.openTask = null;
     if (state.view === 'inbox') store.set('office.inboxSeen', String(Date.now()));
     renderView();
-    if (state.view === 'chat') scrollChat();
+    const v = $('#view');
+    if (v) v.scrollTop = 0;
   });
+  $('#more-scrim').addEventListener('click', () => setMore(false));
   $('.tabs').addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    const tabs = [...document.querySelectorAll('.tab')];
+    if (e.key === 'Escape') { setMore(false); return; }
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const tabs = [...document.querySelectorAll('.tab[data-view]')].filter((x) => x.offsetParent);
     const i = tabs.indexOf(document.activeElement);
     if (i < 0) return;
-    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    const next = tabs[(i + (fwd ? 1 : tabs.length - 1)) % tabs.length];
+    e.preventDefault();
     next.focus();
     next.click();
   });
-  $('#panel-close').addEventListener('click', () => { setPage(false); setPanel(false); $('#panel-btn').focus(); });
+  // Typing on iPhone: the bottom bar steps aside so the field sits above the keyboard.
+  document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#panel input')) document.body.dataset.kb = '1'; });
+  document.addEventListener('focusout', () => { delete document.body.dataset.kb; });
   $('#panel-btn').addEventListener('click', () => setPage(document.body.dataset.page !== 'panel'));
-  $('#write-btn').addEventListener('click', () => setCommand($('#command').hidden));
-  $('#command').addEventListener('keydown', (e) => { if (e.key === 'Escape') { setCommand(false); $('#write-btn').focus(); } });
 
   // Attachments: picker, remove, drag and drop, pasted images.
   document.addEventListener('change', (e) => {
@@ -1081,7 +1298,7 @@ function bind() {
     if (g) { state.view = 'inbox'; state.openTask = g.dataset.gotoTask; renderView(); $('#view').scrollTop = 0; }
   });
   const dropSlot = (e) => {
-    if (e.target.closest && e.target.closest('#command')) return 'cmd';
+    if (e.target.closest && e.target.closest('#give-form')) return 'cmd';
     if (state.view === 'chat' && e.target.closest && e.target.closest('#view')) return 'chat';
     return null;
   };
@@ -1101,32 +1318,13 @@ function bind() {
   });
   document.addEventListener('paste', (e) => {
     const id = document.activeElement && document.activeElement.id;
-    const slot = id === 'chat-input' ? 'chat' : id === 'command-input' ? 'cmd' : null;
+    const slot = id === 'chat-input' ? 'chat' : id === 'give-input' ? 'cmd' : null;
     const files = e.clipboardData ? [...e.clipboardData.files] : [];
     if (!slot || !files.length) return;
     e.preventDefault();
     addFiles(slot, files);
   });
 
-  // Chat form inside the Mesajlar view
-  $('#view').addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-chat-form]');
-    if (!form) return;
-    e.preventDefault();
-    const input = form.querySelector('#chat-input');
-    const text = input.value;
-    if (!text.trim() && !attach.chat.length) return;
-    input.disabled = true;
-    const btn = form.querySelector('button[type="submit"]');
-    if (btn) btn.disabled = true;
-    const files = await takeAttach('chat');
-    input.value = '';
-    const out = await sendChat(text, { attachments: files });
-    if (!out) { const again = $('#chat-input'); if (again) { again.disabled = false; again.value = text; } if (btn) btn.disabled = false; }
-    if (out) { renderView(); scrollChat(); }
-    const again = $('#chat-input');
-    if (again) again.focus();
-  });
   // Ask for a change on a finished (or running) task: it goes back in the queue.
   $('#view').addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-revise]');
@@ -1150,8 +1348,11 @@ function bind() {
     $('#view').scrollTop = 0;
   };
   $('#view').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
     const row = e.target.closest('.task.is-link');
-    if (row && (e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); openTask(row); }
+    if (row && e.target === row) { e.preventDefault(); openTask(row); return; }
+    const other = e.target.closest('[data-open-report], [data-open-agent]');
+    if (other && e.target === other) { e.preventDefault(); other.click(); }
   });
   // Live search: only the list is redrawn, the field keeps focus.
   $('#view').addEventListener('input', (e) => {
@@ -1166,11 +1367,26 @@ function bind() {
   $('#view').addEventListener('click', async (e) => {
     const taskRow = e.target.closest('.task.is-link');
     if (taskRow && !e.target.closest('button, a')) { openTask(taskRow); return; }
+    const tg = e.target.closest('[data-toggle]');
+    if (tg) {
+      const el = tg.closest('[data-xkey]');
+      const on = !el.classList.contains('is-open');
+      el.classList.toggle('is-open', on);
+      tg.setAttribute('aria-expanded', String(on));
+      state.open[tg.dataset.toggle] = on;
+      lastViewHtml = VIEWS[state.view]();
+      return;
+    }
+    const rep = e.target.closest('[data-open-report]');
+    if (rep && !e.target.closest('a')) { state.view = 'reports'; state.openReport = rep.dataset.openReport; renderView(); $('#view').scrollTop = 0; return; }
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
+    if (t.dataset.go) { state.view = t.dataset.go; state.openTask = null; state.openReport = null; renderView(); $('#view').scrollTop = 0; return; }
+    if (t.dataset.taskStatus) { state.taskStatus = t.dataset.taskStatus; renderView(); return; }
+    if (t.dataset.teamFilter) { state.teamFilter = t.dataset.teamFilter; renderView(); return; }
+    if (t.dataset.projFilter) { state.projFilter = t.dataset.projFilter; renderView(); return; }
     if (t.dataset.openAgent && document.body.dataset.page === 'panel') { setPage(false); setPanel(false); openAgentCard(t.dataset.openAgent); return; }
-    if (t.dataset.teamDept !== undefined) { state.teamDept = t.dataset.teamDept; renderView(); return; }
-    if (t.dataset.ask) { setPage(false); setPanel(false); setCommand(true); $('#command-input').value = t.dataset.ask; $('#command-input').focus(); return; }
+    if (t.dataset.ask) { state.giveDraft = t.dataset.ask; if (document.body.dataset.page !== 'panel') setPage(true); state.view = 'give'; renderView(); return; }
     if (t.dataset.filter) { state.reportFilter = t.dataset.filter; renderView(); return; }
     if (t.dataset.taskKind) { state.taskKind = t.dataset.taskKind; renderView(); return; }
     if (t.hasAttribute('data-task-back')) { state.openTask = null; renderView(); $('#view').scrollTop = state.taskListScroll || 0; return; }
@@ -1239,33 +1455,6 @@ function bind() {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.card) closeCard(); });
 
-  // Command bar
-  $('#command').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('#command-input');
-    const text = input.value;
-    if (!text.trim() && !attach.cmd.length) { input.focus(); return; }
-    input.disabled = true;
-    const files = await takeAttach('cmd');
-    const msg = await sendNote(text, { attachments: files });
-    input.disabled = false;
-    if (msg) {
-      input.value = '';
-      state.view = msg.chat ? 'chat' : 'inbox';
-      store.set('office.inboxSeen', String(Date.now()));
-      renderView();
-      setCommand(false);
-    } else {
-      input.focus();
-    }
-  });
-  $('#suggest').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    $('#command-input').value = b.dataset.text;
-    $('#command-input').focus();
-  });
-
   // Clock chip previews the other lights; it returns to the real clock after a cycle.
   $('#clock-chip').addEventListener('click', () => {
     const order = ['day', 'evening', 'night'];
@@ -1286,6 +1475,7 @@ function bind() {
 
 async function boot() {
   bind();
+  await ui.init();
   tickClock();
   setInterval(tickClock, 20000);
   try {
@@ -1303,4 +1493,13 @@ async function boot() {
   }
 }
 
+ui = installUi({
+  state, $, esc, api, toast, ago, dayKey, dayLabel, clockTime, istanbulNow, svg, I, pgHead, secHead, statTile, timelineItem, openJobs, agentName, avatar, md, foldTr,
+  AGENTS, DEPARTMENTS, AGENT_BY_ID, DEPT_BY_ID, OFFICE, SCOPE, PERIOD, PROJ,
+  agentStatuses, taskRows, taskCls, taskIcon, stack, taskTeam, deliverableSummary, viewTask, viewTeam, viewProjects, viewReports,
+  refresh, renderView, setPage, setPanel, closeCard, openAgentCard, knownIds,
+  addFiles, takeAttach, drawAttach, attachChips, sendNote, store,
+  get attach() { return attach; },
+  views: VIEWS,
+});
 boot();

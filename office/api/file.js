@@ -1,5 +1,5 @@
 import { get } from '@vercel/blob';
-import { whoIs, send } from './_lib.js';
+import { getAuth, send } from './_lib.js';
 import { loadMeta, partPath } from './upload.js';
 
 // Serves an uploaded deliverable from the private store. Video players ask for
@@ -12,7 +12,7 @@ async function readPart(id, n) {
 }
 
 export default async function handler(req, res) {
-  if (!(await whoIs(req))) return send(res, 401, { error: 'Giriş gerekli.' });
+  if (!(await getAuth(req)).who) return send(res, 401, { error: 'Giriş gerekli.' });
   const url = new URL(req.url, 'http://x');
   const meta = await loadMeta(url.searchParams.get('id'));
   if (!meta) return send(res, 404, { error: 'Dosya bulunamadı.' });
