@@ -1,6 +1,8 @@
 import { getAuth, loadDb, send } from './_lib.js';
 import { runFor } from '../lib/models.js';
 import { trainingFor, musicSkipped } from '../lib/training.js';
+import { loadJson } from './_store.js';
+import { emptyAcademy, composePrompt } from '../lib/academy.js';
 
 // Small view for agents and the postman: only what is open, so a check costs a
 // few tokens instead of the whole office. {"open":0} means: nothing to do.
@@ -13,7 +15,14 @@ export default async function handler(req, res) {
   if (!(await getAuth(req)).who) return send(res, 401, { error: 'Giriş gerekli.' });
   try {
     // ?training=<agent>: that agent's training text (kept out of the normal list to save tokens).
-    if (req.query && req.query.training) return send(res, 200, { agent: String(req.query.training), training: trainingFor(String(req.query.training)) });
+    if (req.query && req.query.training) {
+      const agent = String(req.query.training);
+      // Academy: master + expert + craft playbook + approved learnings (+ the person via ?user=).
+      try {
+        const ac = await loadJson('academy', emptyAcademy);
+        return send(res, 200, { agent, training: composePrompt(ac, agent, req.query.user ? String(req.query.user) : null) });
+      } catch { return send(res, 200, { agent, training: trainingFor(agent) }); }
+    }
     const { db } = await loadDb();
     // ?pc=1: jobs the cloud postman could not do and marked as needing the computer.
     if (req.query && req.query.pc) {
