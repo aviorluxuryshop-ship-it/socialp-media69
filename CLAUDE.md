@@ -27,6 +27,16 @@ Kurallar:
 11. Video yap işi tek zincirdir, adımlar sırayla çalışır, asla paralel değil: `trend` (o videoya özel güncel içerik) → `rakip` (trend bulgularındaki rakip videolardan yalnızca fikir; biz daha iyisini yaparız, kopyalamayız) → `senaryo` (yazar) → `editor` (kurgular) → `muzik` (bu tarz videolarda kullanılmış, popüler parçaları bulur, kurucuya sunar). Bir adım `tamam` olmadan sonrakini başlatma; her alt ajana önceki adımların `result`/`reply` çıktısını ver. Zincir `office/lib/roster.js` `VIDEO_PIPELINE`, `steps` olarak `/api/inbox`ta gelir.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
+## Panel v2 (hesaplar, onay, Socialp AI)
+Gerçek hesaplar var (kurucu, yönetici, ekip üyesi, görüntüleyici). Kurucu hesabı yalnızca kurucuya aittir. `OFFICE_ENFORCE=1` olunca API kapanır: ajanlar `Authorization: Bearer $OFFICE_API_KEY` başlığıyla yazar (anahtarı kimse repoya yazmaz; bulut ortamında ofis ana makinesine proxy ekler ya da kurucu verir). Anahtar yoksa `blocked` ile kurucudan iste.
+- `/api/inbox` artık `ai` (Socialp AI mesajları, geçmiş, kararlar) ve `approvals` (kurucunun karara bağladığı onaylar) da döner; `open` hepsini sayar.
+- Socialp AI (`ai.pending`): eleştirel düşünme ortağı. Kısa, doğal Türkçe yaz; kurucuya her zaman katılma, gerekçeyle itiraz et, alternatif ve büyüme önerisi sun; ofis durumunu özetle (`/api/state`'ten gerçek veri); gecikme/risk söyle. Cevap `ai.reply` `{text, replyTo, task?, approval?}`; kararı `ai.remember` `{text}` ile sakla.
+- Önemli işlem (iş atama, proje değişikliği, dış yayın, ödeme/anahtar) ÖNCE `approval.add` `{agent,title,detail,task?}` ile onaya gider; kurucu `onaylandi` demeden yapılmaz. Karar `approvals` içinde gelir; yapınca `approval.ack` `{id,result}`.
+- Kalite: biten işi `kalite` ajanı kontrol eder, `inbox.update` `{id, qc:{status:gecti|duzeltme, note}}`.
+- Gecikme/fırsat/hata uyarısı: `notify.add` `{type:gecikme|hata|proje|bilgi, title, text, view, key, to:founder|admin|team}` (aynı `key` günde bir kez).
+- Takvim: `event.add` `{title,date:YYYY-AA-GG,time?,kind:is|yayin|toplanti|tarih,agent?}`.
+- Ajan rol metni kısadır; uzun hali `brief` alanında (`office/lib/roster.js`).
+
 Yayın: Vercel, GitHub `main` dalına bağlı (Root Directory `office`). Deploy'u kurucu yapar; Vercel API ile deploy etme (günlük 100 sınırı). Değişikliği dalda hazırla, istenince PR'ı `main`'e birleştir, deploy kendiliğinden başlar.
 
 Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bulut)" 08:07-23:07 saatte bir, bilgisayardan bağımsız, her turda yeni bulut oturumu: `/api/inbox` okur, iş yoksa hemen biter, varsa işleri sırayla yapar; yapamadığını `blocked` ile işaretler. Bilgisayardaki eski postacı kapalı.

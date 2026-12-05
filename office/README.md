@@ -136,3 +136,12 @@ Bilgisayar yalnızca tarayıcı/giriş gerektiren işler için gerekir; diğer i
 ## Laptop postacısı
 
 Bulut postacı Chrome/giriş/laptop dosyası gereken işi `blocked: "BİLGİSAYAR: ..."` ile bırakır. Laptop açıkken `powershell -ExecutionPolicy Bypass -File office/scripts/laptop_postman.ps1` her 2 dakikada `GET /api/inbox?pc=1` bakar, bu işleri `claude -p` ile yapar. Laptop kapalı ya da uykudaysa iş bekler.
+
+
+## Hesaplar ve yetki (panel v2)
+- `office/users.json` (özel Blob): scrypt şifre özeti, davetler (yalnızca sha256), roller. Çerez `office_user`, 30 gün, HttpOnly.
+- İlk kurulum: `OFFICE_FOUNDER_CODE` ile `/` ekranından kurucu hesabı açılır (bir kez).
+- Roller: `founder` (hepsi, Socialp AI, onay, kullanıcı yönetimi), `admin` (Socialp AI hariç her bölüm, hatalar), `member` (İş Ver, takvim, düzenleme isteği), `viewer` (salt okunur). Bölümler kişi başına kurucu tarafından seçilir; veri sunucuda süzülür.
+- `OFFICE_ENFORCE=1`: anonim çağrı 401. Ajanlar `Authorization: Bearer $OFFICE_API_KEY`.
+- API: `auth` (me, login, logout, setup, invite, accept, profile, users, invite-create, invite-revoke, user-update, user-remove, push-key). `write` yeni op'lar: `approval.add/decide/ack`, `event.add/update/delete`, `ai.add/reply/remember`, `notify.add`, `notif.read`, `push.subscribe/unsubscribe`.
+- Web push: `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `sw.js`. iPhone'da ancak Ana Ekrana eklenen uygulamada çalışır.
