@@ -541,6 +541,7 @@ function viewTask(m) {
     ${stale(m) ? '<p class="muted pad">Postacı bu işi henüz almadı. Bulut postacısı saat başı bakar, sıradaki turda alınır.</p>' : ''}
     ${m.steps ? `<article class="kc"><header class="kc-h"><h4>Adımlar</h4><span class="muted">${stepDone(m)}/${m.steps.length}</span></header>
       <ol class="stps">${m.steps.map((s) => `<li class="stp is-${esc(s.status)}"><span class="stp-dot"></span><div><b>${esc(agentName(s.agent))}${s.agent === m.agent ? ' <small>lider</small>' : ''}</b><span>${stepLabel(s)}${s.note ? ` · ${esc(s.note)}` : ''}</span></div></li>`).join('')}</ol></article>` : ''}
+    ${m.critique ? `<article class="kc"><header class="kc-h"><h4>Ön eleştiri ve kör nokta denetimi</h4></header><p class="reply">${esc(m.critique)}</p></article>` : ''}
     ${result && done ? `<p class="callout"><b>Sonuç</b>${esc(String(result).slice(0, 400))}</p>` : ''}
     ${(m.attachments || []).length ? `<article class="kc"><header class="kc-h"><h4>Eklediğin dosyalar</h4></header><div class="m-atts m-atts-task">${m.attachments.map(attachHtml).join('')}</div></article>` : ''}
     ${(m.revisions || []).length ? `<article class="kc"><header class="kc-h"><h4>İstediğin düzenlemeler</h4></header>${m.revisions.map((r) => `<p class="reply"><span class="reply-who">${esc(ago(r.at))}</span>${esc(r.text)}</p>`).join('')}</article>` : ''}

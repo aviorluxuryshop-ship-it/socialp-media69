@@ -82,7 +82,7 @@ export function personBlock(ac, userId, agent) {
 }
 
 // Final instruction for an agent: master + expert + craft playbook + approved learnings (+ the person).
-export function composePrompt(ac, agent, userId) {
+export function composePrompt(ac, agent, userId, accounts) {
   const master = currentOf(ac, 'master').text;
   const expert = currentOf(ac, agent).text;
   const craft = trainingFor(agent);
@@ -90,6 +90,8 @@ export function composePrompt(ac, agent, userId) {
   const parts = [master, `UZMANLIK TALİMATI (${agent})\n${expert}`];
   if (craft && craft.trim()) parts.push(`ZANAAT EĞİTİMİ (başlangıç değerleri, test et)\n${craft}`);
   if (learned.length) parts.push('ONAYLANMIŞ ÖĞRENİMLER\n' + learned.join('\n'));
+  const accLines = (accounts || []).map((a) => `- ${a.platform} ${a.handle}${a.url ? ' (' + a.url + ')' : ''}: ${(a.perms || []).join(', ') || 'yalnızca analiz'}`);
+  if (accLines.length) parts.push('BU KİŞİNİN SOSYAL HESAPLARI (yalnızca kendi işinde; izin verilen işler. Girişli işlem için BİLGİSAYAR: blocked ile kişinin Chrome oturumunu iste, şifre isteme, paylaşım/DM/yorum/reklam öncesi onay al):\n' + accLines.join('\n'));
   const who = personBlock(ac, userId, agent);
   if (who) parts.push(who);
   return parts.join('\n\n');

@@ -6,6 +6,12 @@ import {
 } from '../lib/academy.js';
 import { AGENTS } from '../lib/roster.js';
 
+// Social accounts belong to one person: only they (and the agents working for them) can read them.
+const ACC = 'accounts';
+const emptyAcc = () => ({ list: [] });
+const PLATFORMS = ['instagram', 'tiktok', 'youtube', 'facebook', 'x', 'linkedin', 'diger'];
+const ACC_PERMS = ['paylasim', 'dm', 'yorum', 'reklam', 'trend', 'rakip', 'fikir'];
+
 // Agent Academy: prompts (versioned), learning proposals, ratings, memory, skills, performance.
 //   GET  exams | teach | list | prompt&agent[&user] | history&target | perf | me | learn
 //   POST save | rollback | learn | learn-decide | rate | skill | profile | memory-add | memory-remove
@@ -43,10 +49,11 @@ export default async function handler(req, res) {
       if (a === 'prompt') {
         const agent = url.searchParams.get('agent') || '';
         if (!ids.includes(agent)) return fail(res, 404, 'Bilinmeyen ajan.');
+        const accounts = subject ? (await loadJson(ACC, emptyAcc)).list.filter((x) => x.owner === subject) : [];
         return send(res, 200, {
           agent, version: currentOf(ac, agent).v, master: currentOf(ac, 'master').v,
           expert: currentOf(ac, agent).text, master_text: currentOf(ac, 'master').text,
-          prompt: composePrompt(ac, agent, subject),
+          prompt: composePrompt(ac, agent, subject, accounts),
         });
       }
       if (a === 'history') {
@@ -64,6 +71,10 @@ export default async function handler(req, res) {
           profile: ac.profiles[subject] || {}, skills: ac.skills[subject] || {}, memory: ac.memory[subject] || [],
           ratings: ac.ratings.filter((r) => r.userId === subject).slice(-50), block: personBlock(ac, subject, null),
         });
+      }
+      if (a === 'accounts') {
+        const mine = subject ? (await loadJson(ACC, emptyAcc)).list.filter((x) => x.owner === subject) : [];
+        return send(res, 200, { items: mine, platforms: PLATFORMS, perms: ACC_PERMS });
       }
       if (a === 'exams') {
         return send(res, 200, { items: ac.exams.slice(-60).reverse().map((e) => ({ ...e, answer: isFounder || isAgent ? e.answer : undefined })) });
@@ -141,6 +152,21 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, id: out.result.id });
     }
 
+    if (a === 'acct-add') {
+      if (!subject || isAgent) return fail(res, 403, 'Hesabı kişinin kendisi ekler.');
+      const platform = PLATFORMS.includes(body.platform) ? body.platform : 'diger';
+      const handle = String(body.handle || '').trim().slice(0, 60);
+      if (handle.length < 2) return fail(res, 400, 'Hesap adı gerekli.');
+      const perms = (Array.isArray(body.perms) ? body.perms : []).filter((x) => ACC_PERMS.includes(x));
+      const item = { id: `ac_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`, owner: subject, platform, handle, url: String(body.url || '').trim().slice(0, 200) || undefined, perms, at: new Date().toISOString() };
+      await updateJson(ACC, emptyAcc, (d) => { d.list.push(item); if (d.list.length > 500) d.list.splice(0, d.list.length - 500); });
+      return send(res, 200, { ok: true, id: item.id });
+    }
+    if (a === 'acct-remove') {
+      if (!subject || isAgent) return fail(res, 403, 'Hesabı kişinin kendisi siler.');
+      await updateJson(ACC, emptyAcc, (d) => { d.list = d.list.filter((x) => !(x.id === body.id && x.owner === subject)); });
+      return send(res, 200, { ok: true });
+    }
     if (a === 'skill') {
       if (!subject) return fail(res, 400, 'Kişi yok.');
       if (!SKILLS.includes(body.skill) || !LEVELS.includes(body.level)) return fail(res, 400, 'Beceri ya da seviye geçersiz.');

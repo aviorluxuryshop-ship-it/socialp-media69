@@ -4,7 +4,7 @@ import { runFor, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 export function installAcademy(h) {
   const { state, $, esc, api, toast, pgHead, agentName, AGENTS, ago, DEPT_BY_ID } = h;
   const isFounder = () => (state.me ? state.me.role === 'founder' : true);
-  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, loading: {} });
+  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, loading: {} });
   const agents = () => AGENTS.filter((a) => !a.human);
 
   async function load(key, fn) {
@@ -17,6 +17,7 @@ export function installAcademy(h) {
     if (ac.tab === 'ogrenim' && isFounder() && !ac.learn) load('learn', async () => { ac.learn = (await api('/api/academy?a=learn')).items; });
     if (ac.tab === 'ben' && !ac.me) load('me', async () => { ac.me = await api('/api/academy?a=me'); });
     if (!ac.tags) load('tags', async () => { ac.tags = (await api('/api/academy?a=tags')).tags; });
+    if (ac.tab === 'hesap' && !ac.accts) load('accts', async () => { ac.accts = await api('/api/academy?a=accounts'); });
     if (ac.tab === 'sinav' && !ac.exams) load('exams', async () => { ac.exams = (await api('/api/academy?a=exams')).items; });
     if (ac.tab === 'ogrenim' && !ac.teach) load('teach', async () => { ac.teach = (await api('/api/academy?a=teach')).items; });
     if ((ac.tab === 'perf' || ac.tab === 'kars' || ac.open) && !ac.perf) load('perf', async () => { ac.perf = await api('/api/academy?a=perf'); });
@@ -28,7 +29,7 @@ export function installAcademy(h) {
     });
   };
 
-  const tabs = [['ajanlar', 'Ajanlar'], ['kars', 'Karşılaştırma'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi'], ['perf', 'Performans'], ['ben', 'Profilim']];
+  const tabs = [['ajanlar', 'Ajanlar'], ['kars', 'Karşılaştırma'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi'], ['perf', 'Performans'], ['hesap', 'Hesaplarım'], ['ben', 'Profilim']];
 
   const spark = (arr) => (arr && arr.length ? `<span class="ac-spark" aria-label="Son puanlar">${arr.map((n) => `<i style="height:${n * 4}px"></i>`).join('')}</span>` : '');
   function profileHtml(id) {
@@ -105,6 +106,20 @@ export function installAcademy(h) {
       rows.map(({ a, c }) => `<div class="ac-row ac-static"><span><b>${esc(a.name)}</b><small>${c.jobs} iş · ${c.done} tamam${c.doneRate !== null ? ` (%${c.doneRate})` : ''}${c.qcPassRate !== null ? ` · kalite geçiş %${c.qcPassRate}` : ''}</small></span><em>${c.avg !== null ? c.avg + ' / 5 (' + c.ratings + ')' : 'yeterli veri yok'} ${spark(c.trend)}</em></div>${c.avg !== null ? `<div class="ac-tags">${Object.entries(c.cats || {}).filter(([, v]) => v !== null).map(([k, v]) => `<span>${esc(k)} ${v}</span>`).join('')}</div>` : ''}`).join('');
   }
 
+  function acctHtml() {
+    if (!ac.accts) return '<p class="ac-mute">Yükleniyor…</p>';
+    const PL = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', x: 'X', linkedin: 'LinkedIn', diger: 'Diğer' };
+    const PM = { paylasim: 'Paylaşım', dm: 'DM cevap', yorum: 'Yorum cevap', reklam: 'Reklam', trend: 'Trend araştırma', rakip: 'Rakip analizi', fikir: 'İçerik fikri' };
+    return `<p class="ac-mute">Eklediğin hesaplar yalnızca sana görünür. Başka üye ve kurucu göremez. Şifre isteme ve saklama yok: giriş gereken işi ajan senin bilgisayarındaki Chrome oturumundan yapar, paylaşım, DM, yorum ve reklam öncesi senden onay ister.</p>
+      ${ac.accts.items.length ? ac.accts.items.map((x) => `<div class="ac-card"><div><b>${esc(PL[x.platform] || x.platform)}</b> · ${esc(x.handle)}</div><div class="ac-tags">${(x.perms || []).map((p) => `<span>${esc(PM[p] || p)}</span>`).join('') || '<span>yalnızca analiz</span>'}</div><button class="mini-btn" type="button" data-ac-acct-rm="${esc(x.id)}">Sil</button></div>`).join('') : '<p class="ac-mute">Henüz hesap yok.</p>'}
+      <h4 class="ac-h2">Hesap ekle</h4>
+      <select id="ac-ap" class="ac-in">${ac.accts.platforms.map((p) => `<option value="${esc(p)}">${esc(PL[p] || p)}</option>`).join('')}</select>
+      <input id="ac-ah" class="ac-in" maxlength="60" placeholder="Kullanıcı adı (@olmadan da olur)">
+      <input id="ac-au" class="ac-in" maxlength="200" placeholder="Profil linki (isteğe bağlı)">
+      <div class="ac-skills">${ac.accts.perms.map((p) => `<label><span>${esc(PM[p] || p)}</span><input type="checkbox" data-ac-aperm="${esc(p)}"></label>`).join('')}</div>
+      <button class="mini-btn is-primary" type="button" data-ac-acct-add>Hesabı ekle</button>`;
+  }
+
   function meHtml() {
     if (!ac.me || !ac.list) return '<p class="ac-mute">Yükleniyor…</p>';
     const p = ac.me.profile || {};
@@ -133,7 +148,7 @@ export function installAcademy(h) {
 
   function view() {
     ensure();
-    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'kars' ? compareHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : ac.tab === 'perf' ? perfHtml() : meHtml();
+    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'kars' ? compareHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : ac.tab === 'perf' ? perfHtml() : ac.tab === 'hesap' ? acctHtml() : meHtml();
     return `${pgHead('Ajanlar', 'Ajan eğitimi, sürümler, öğrenme, performans ve kişisel profilin.')}
       <div class="ac-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${ac.tab === k}" data-ac-tab="${k}">${l}</button>`).join('')}</div>
       <div class="ac-body">${body}</div>`;
@@ -166,6 +181,11 @@ export function installAcademy(h) {
         await api('/api/academy?a=exam-create', { method: 'POST', body: { agent: val('#ac-xa') } });
         toast('Sınav açıldı. Postacı ajana verecek.'); reset('exams'); h.renderView(); return;
       }
+      if (t.hasAttribute('data-ac-acct-add')) {
+        await api('/api/academy?a=acct-add', { method: 'POST', body: { platform: val('#ac-ap'), handle: val('#ac-ah'), url: val('#ac-au'), perms: [...document.querySelectorAll('input[data-ac-aperm]:checked')].map((x) => x.dataset.acAperm) } });
+        toast('Hesap eklendi.'); reset('accts'); h.renderView(); return;
+      }
+      if (t.dataset.acAcctRm) { await api('/api/academy?a=acct-remove', { method: 'POST', body: { id: t.dataset.acAcctRm } }); reset('accts'); h.renderView(); return; }
       if (t.hasAttribute('data-ac-profile')) {
         await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), tags: val('#ac-pt'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq') } });
         toast('Profil kaydedildi.'); reset('me'); h.renderView(); return;

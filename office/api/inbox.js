@@ -3,6 +3,7 @@ import { runFor } from '../lib/models.js';
 import { trainingFor, musicSkipped } from '../lib/training.js';
 import { loadJson } from './_store.js';
 import { emptyAcademy, composePrompt } from '../lib/academy.js';
+const emptyAcc = () => ({ list: [] });
 
 // Small view for agents and the postman: only what is open, so a check costs a
 // few tokens instead of the whole office. {"open":0} means: nothing to do.
@@ -20,7 +21,7 @@ export default async function handler(req, res) {
       // Academy: master + expert + craft playbook + approved learnings (+ the person via ?user=).
       try {
         const ac = await loadJson('academy', emptyAcademy);
-        return send(res, 200, { agent, training: composePrompt(ac, agent, req.query.user ? String(req.query.user) : null) });
+        return send(res, 200, { agent, training: composePrompt(ac, agent, req.query.user ? String(req.query.user) : null, req.query.user ? (await loadJson('accounts', emptyAcc)).list.filter((x) => x.owner === String(req.query.user)) : null) });
       } catch { return send(res, 200, { agent, training: trainingFor(agent) }); }
     }
     const { db } = await loadDb();
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
       return send(res, 200, { open: pc.length, tasks: pc });
     }
     const tasks = db.inbox.filter((m) => OPEN.has(m.status)).map((m) => ({
-      id: m.id, status: m.status, agent: m.agent, owner: m.owner || undefined, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
+      id: m.id, status: m.status, agent: m.agent, critique: m.critique || undefined, owner: m.owner || undefined, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
       steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
       attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
       revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,

@@ -252,6 +252,16 @@ const OPS = {
     if (who === 'agent') {
       // A short answer shown at the top of a finished task.
       if (d.result) m.result = clip(d.result, 400);
+      // Pre-project critique and blind-spot audit, written before the work starts.
+      if (d.critique) m.critique = clip(d.critique, 800);
+      // Hand a part of the job to another agent (it becomes a step; the founder sees who passed it on).
+      if (d.delegate && d.delegate.to && AGENT_BY_ID[d.delegate.to] && d.delegate.to !== 'kurucu') {
+        m.steps = m.steps || [{ agent: m.agent, status: 'yapiliyor' }];
+        if (!m.steps.some((x) => x.agent === d.delegate.to && x.status !== 'tamam')) {
+          m.steps.push({ agent: d.delegate.to, status: 'bekliyor', note: clip(`${agentId(d.from || m.agent)} devretti: ${d.delegate.note || ''}`, 300), at });
+          touchAgent(db, d.delegate.to, 'working', `Devir: ${String(d.delegate.note || m.text).slice(0, 70)}`, at);
+        }
+      }
       // Stuck: say why (needs a login, a file, a decision). The founder sees it on the task.
       if (d.blocked) { m.blocked = clip(d.blocked, 300); m.status = 'takildi'; }
       else if (d.status && d.status !== 'takildi') m.blocked = undefined;
