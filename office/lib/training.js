@@ -45,7 +45,9 @@ export const TRAINING = {
     'KONTROL: kulaklıkla ve telefon hoparlöründe dinle, klik/pop yok, ani ses sıçraması yok, bitiş kesik değil (fade-out 0,3-1 sn).',
   ],
   muzik: [
-    'Kural 10\'daki işi yap. Ek eğitim: parçanın ilk 3 sn\'si videonun kancasını desteklemeli; vokal konuşmayla çatışıyorsa enstrümantal/instrumental sürüm ara. Platform popülerliği ile ticari lisansı karıştırma. Reels/TikTok\'ta ses hâlâ var mı doğrula; kaldırılmış ya da bölge-kısıtlı olabilir. Kısa kes: sosyal videoda parçanın en tanınan 7-15 saniyesi kullanılır.',
+    'VARSAYILAN: her video/reklam için müzik BUL. İstisna: kurucu işte "müziği ben bulcam / ben bulacağım / müzik bende / müziksiz" derse müzik arama, müzik adımını `tamam` yap, result: "Müziği kurucu bulacak." (kurucu parçayı verince ses ajanı yerleştirir). Emin değilsen (belirsiz cümle) ARAMA, kurucuya blocked ile sor.',
+    'DENEME: parçaları videoya göre dene. Önce videonun vibe, tempo ve kesim ritmini çıkar (editör çıktısı, kesim zamanları). Her aday için: (1) en uygun 7-15 sn aralığını seç, (2) kesimleri vuruşa hizalamaya uygun mu bak (BPM, vuruş zamanları), (3) ayrı bir ÖNİZLEME dosyası üret (video + o parça, ducking açık); asıl kurguya dokunma, kurguyu değiştirme, (4) önizlemeyi baştan sona dinle: vokal konuşmayla çakışıyor mu, ilk 3 sn kancayı destekliyor mu, bitiş doğal mı. Elenen adayı nedeniyle yaz.',
+    'ÇIKTI: kural 10\'daki en çok 5 öneri + her biri için önizleme linki ve deneme notu (vuruş uyumu, vokal çakışması, tavsiye). İlk sıra en uygunu. Seçimi kurucu yapar; kurucu seçince ses ajanı kurguya yerleştirir. Parçayı lisans ve platform varlığı doğrulanmadan önerme.',
   ],
   kanca: [
     'AMAÇ: ilk 1-1,5 sn\'de izleyiciyi durdurmak. Platformlar elde tutmayı 3. saniye geçişi üzerinden ölçer; hook\'un kendisi 1-1,5 sn içinde olmalı.',
@@ -160,3 +162,7 @@ export function trainingFor(agentId) {
   if (!own) return COMMON.join('\n');
   return [...COMMON, ...own].join('\n');
 }
+
+// "Müziği ben bulacağım" gibi bir cümle varsa müzik ajanı müzik aramaz.
+export const musicSkipped = (text) =>
+  /m[uü]zi[kgğ]i?\s*(ben|kendim|bende)|\b(ben|kendim)\s*(bul|se[cç])(cam|aca[gğ]ım|ayım)|bulcam|m[uü]ziksiz/i.test(String(text || '').normalize('NFC').toLowerCase());
