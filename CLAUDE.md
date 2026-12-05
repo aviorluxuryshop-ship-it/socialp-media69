@@ -40,3 +40,6 @@ Gerçek hesaplar var (kurucu, yönetici, ekip üyesi, görüntüleyici). Kurucu 
 Yayın: Vercel, GitHub `main` dalına bağlı (Root Directory `office`). Deploy'u kurucu yapar; Vercel API ile deploy etme (günlük 100 sınırı). Değişikliği dalda hazırla, istenince PR'ı `main`'e birleştir, deploy kendiliğinden başlar.
 
 Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bulut)" 08:07-23:07 saatte bir, bilgisayardan bağımsız, her turda yeni bulut oturumu: `/api/inbox` okur, iş yoksa hemen biter, varsa işleri sırayla yapar; yapamadığını `blocked` ile işaretler. Bilgisayardaki eski postacı kapalı.
+
+## Marka: Socialp Media Web Design
+Ofis ajanları ve her iş bu markaya yapılır; başka marka/müşteri adına değil (müşteri işi açıkça belirtilmedikçe). Kurulus 2021, Bakırköy / İstanbul, web tasarım + sosyal medya ajansı. Site: socialpmedia.com. Instagram: @socialp.media (https://www.instagram.com/socialp.media/). TikTok: kurucu henüz vermedi; ilk iş/rapor öncesi `blocked` ile iste, uydurma. Marka bilgisi kaynağı: `web/src/content/site.ts`. İçerik, video, rapor ve reklam önce bu hesapların tarzına/verisine göre yapılır.
