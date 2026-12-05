@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Socialp Media Web Design Office: private virtual office with agents, reports and inbox.",
   "dependencies": {
-    "@vercel/blob": "2.9.0"
+    "@vercel/blob": "2.9.0",
+    "web-push": "^3.6.7"
   },
   "engines": {
     "node": ">=20"

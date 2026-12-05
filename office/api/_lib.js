@@ -2,12 +2,13 @@
 // agents in other chats) and the office database, a single private JSON blob.
 import crypto from 'node:crypto';
 import { get, head, put } from '@vercel/blob';
+import { loadUsers, founderExists, sectionsFor } from './_users.js';
 
 const DB_PATH = 'office/db.json';
 const COOKIE = 'office_session';
 const SESSION_HOURS = 12;
 
-export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200, chat: 400 };
+export const LIMITS = { activity: 500, reports: 200, inbox: 300, projects: 200, chat: 400, ai: 300, events: 400, errors: 200, notifications: 200, approvals: 200 };
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
@@ -80,20 +81,80 @@ function readCookie(req) {
   return '';
 }
 
-// Returns 'founder' (browser session cookie) or 'agent' (anything else).
-export async function whoIs(req) {
-  const c = readCookie(req);
-  const [exp, sig] = c.split('.');
-  if (exp && sig && Number(exp) > Date.now()) {
-    try {
-      if (safeEqual(sig, sign(exp))) return 'founder';
-    } catch {
-      return null;
-    }
+// Who is calling. Order: agent key (Bearer), account cookie, the old open-office
+// cookie (only while no founder account exists), then anonymous. Anonymous callers
+// are treated as agents until OFFICE_ENFORCE=1 closes the API.
+export const enforced = () => process.env.OFFICE_ENFORCE === '1';
+const USER_COOKIE = 'office_user';
+const USER_DAYS = 30;
+const userSig = (id, exp) => crypto.createHmac('sha256', secret()).update(`user:${id}:${exp}`).digest('base64url');
+
+export function authCookie(id) {
+  const exp = Date.now() + USER_DAYS * 864e5;
+  return `${USER_COOKIE}=${id}.${exp}.${userSig(id, exp)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${USER_DAYS * 86400}`;
+}
+export const clearAuthCookie = () => `${USER_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+function readNamed(req, name) {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
   }
-  // No password any more (the founder's choice): anyone without a founder cookie
-  // is treated as an agent, so Claude chats on any machine can write directly.
-  return 'agent';
+  return '';
+}
+
+export async function getAuth(req) {
+  const bearer = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
+  if (bearer) {
+    const keys = [process.env.OFFICE_API_KEY, process.env.OFFICE_AGENT_TOKEN].filter(Boolean);
+    try { if (keys.some((k) => safeEqual(bearer[1].trim(), k))) return { who: 'agent' }; } catch { /* fall through */ }
+  }
+  const { data } = await loadUsers();
+  const [id, exp, sig] = readNamed(req, USER_COOKIE).split('.');
+  if (id && exp && sig && Number(exp) > Date.now()) {
+    try {
+      if (safeEqual(sig, userSig(id, exp))) {
+        const user = data.users.find((u) => u.id === id);
+        if (user && !user.disabled) return { who: user.role === 'founder' ? 'founder' : 'user', user };
+      }
+    } catch { /* bad cookie */ }
+  }
+  if (!founderExists(data)) {
+    const [e2, s2] = readCookie(req).split('.');
+    try { if (e2 && s2 && Number(e2) > Date.now() && safeEqual(s2, sign(e2))) return { who: 'founder', user: null, legacy: true }; } catch { /* ignore */ }
+  }
+  return enforced() ? { who: null } : { who: 'agent', anon: true };
+}
+
+export async function whoIs(req) {
+  return (await getAuth(req)).who;
+}
+
+// The office data a given caller may see. Agents and the founder get everything;
+// other accounts only the sections the founder opened for them.
+export function viewFor(db, auth) {
+  const own = auth.user ? auth.user.id : 'founder';
+  const reads = { [own]: (db.reads || {})[own] || {} };
+  if (auth.who === 'agent') return { ...db, reads: {} };
+  if (auth.who === 'founder') return { ...db, reads };
+  const u = auth.user;
+  const sec = new Set(sectionsFor(u));
+  const mine = (n) => (n.to === 'team' || n.to === u.id || (n.to === 'admin' && u.role === 'admin'));
+  const strip = (list) => (list || []).map(({ session, ...rest }) => rest);
+  const out = {
+    ...db,
+    reads,
+    chat: [], ai: [], decisions: [], approvals: [],
+    errors: u.role === 'admin' ? db.errors || [] : [],
+    inbox: sec.has('inbox') ? strip(db.inbox) : [],
+    reports: sec.has('reports') ? strip(db.reports) : [],
+    metrics: sec.has('reports') || sec.has('brief') ? db.metrics : {},
+    projects: sec.has('projects') ? strip(db.projects) : [],
+    events: sec.has('calendar') ? db.events || [] : [],
+    activity: strip(db.activity),
+    notifications: (db.notifications || []).filter(mine),
+  };
+  return out;
 }
 
 export function send(res, status, body) {
@@ -125,6 +186,13 @@ export function emptyDb() {
     chat: [],
     projects: [],
     metrics: {},
+    ai: [],
+    decisions: [],
+    approvals: [],
+    events: [],
+    errors: [],
+    notifications: [],
+    reads: {},
   };
 }
 

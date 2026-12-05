@@ -1,4 +1,4 @@
-import { whoIs, loadDb, send } from './_lib.js';
+import { getAuth, loadDb, send } from './_lib.js';
 import { runFor } from '../lib/models.js';
 
 // Small view for agents and the postman: only what is open, so a check costs a
@@ -9,7 +9,7 @@ const OPEN = new Set(['yeni', 'iletildi', 'yapiliyor']);
 const cut = (t, n) => String(t || '').slice(0, n);
 
 export default async function handler(req, res) {
-  if (!(await whoIs(req))) return send(res, 401, { error: 'Giriş gerekli.' });
+  if (!(await getAuth(req)).who) return send(res, 401, { error: 'Giriş gerekli.' });
   try {
     const { db } = await loadDb();
     // ?pc=1: jobs the cloud postman could not do and marked as needing the computer.
@@ -31,7 +31,19 @@ export default async function handler(req, res) {
     }));
     const chat = (db.chat || []).filter((c) => c.from === 'kurucu' && !c.answered && !c.auto && !c.task)
       .map((c) => ({ id: c.id, to: c.to || undefined, text: cut(c.text, 500) }));
-    return send(res, 200, { open: tasks.length, tasks, chat });
+    // Socialp AI: unanswered founder lines, with the recent thread and the decisions kept so far.
+    const aiAll = db.ai || [];
+    const aiPending = aiAll.filter((c) => c.from === 'kurucu' && !c.answered).map((c) => ({ id: c.id, text: cut(c.text, 1500) }));
+    const ai = aiPending.length ? {
+      pending: aiPending,
+      thread: aiAll.slice(-12).map((c) => ({ from: c.from, text: cut(c.text, 400) })),
+      decisions: (db.decisions || []).slice(0, 20).map((d) => cut(d.text, 300)),
+    } : undefined;
+    // Approvals the founder decided that an agent has not acted on yet.
+    const approvals = (db.approvals || []).filter((a) => a.status !== 'bekliyor' && !a.handledAt).map((a) => ({
+      id: a.id, agent: a.agent, title: a.title, detail: cut(a.detail, 400), status: a.status, note: a.decisionNote || undefined, task: a.task || undefined,
+    }));
+    return send(res, 200, { open: tasks.length + aiPending.length + approvals.length, tasks, chat, ai, approvals: approvals.length ? approvals : undefined });
   } catch (err) {
     return send(res, 500, { error: 'Veri okunamadı.' });
   }

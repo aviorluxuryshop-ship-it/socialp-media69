@@ -1,5 +1,5 @@
 import { get, put } from '@vercel/blob';
-import { whoIs, send, readBody, newId, clip } from './_lib.js';
+import { getAuth, send, readBody, newId, clip } from './_lib.js';
 
 // Deliverables (videos, images, files) made on the founder's computer or in other
 // chats. A function body is capped near 4.5 MB, so files arrive in 4 MB parts:
@@ -37,7 +37,7 @@ async function rawBody(req) {
 const BLOB_OPTS = { access: 'private', allowOverwrite: true, addRandomSuffix: false };
 
 export default async function handler(req, res) {
-  if (!(await whoIs(req))) return send(res, 401, { error: 'Giriş gerekli.' });
+  if (!(await getAuth(req)).who) return send(res, 401, { error: 'Giriş gerekli.' });
   const url = new URL(req.url, 'http://x');
 
   if (req.method === 'POST') {
