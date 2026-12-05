@@ -408,6 +408,7 @@ export function installViews(h) {
         <div class="give-row">
           <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle"><input type="file" multiple data-attach-input="cmd" class="sr-only">${I.clip}<span>Dosya ekle</span></label>
           <label class="give-sel"><span class="sr-only">Ajan</span><select id="give-agent"><option value="">Otomatik seç</option>${opts}</select></label>
+          <label class="give-sel"><input type="checkbox" id="give-share"> <span>Ekiple paylaş</span></label>
           <button class="pg-btn pg-btn-primary give-send" type="submit">Gönder</button>
         </div>
         <div class="suggest">${SUGGEST.map(([t, l]) => `<button type="button" class="chip-s" data-give-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>

@@ -521,6 +521,7 @@ export function installUi(h) {
       try {
         if (t.dataset.viewGo) { go(t.dataset.viewGo); return; }
         if (t.hasAttribute('data-open-menu')) { e.stopPropagation(); drawMenu(); $('#me-menu').dataset.from = 'top'; setPop('menu'); return; }
+        if (t.dataset.jobShare) { await W('inbox.share', { id: t.dataset.jobShare, vis: t.dataset.vis }); toast(t.dataset.vis === 'ekip' ? 'Ekiple paylaşıldı. Üyeler görür ve düzenleme ister.' : 'İş özel yapıldı.'); await h.refresh({ quiet: true }); return; }
         if (t.dataset.itab) { state.itab = t.dataset.itab; state.openTask = null; h.renderView(); return; }
         if (t.dataset.apprDo) {
           t.disabled = true;
@@ -567,7 +568,7 @@ export function installUi(h) {
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true;
         const files = await h.takeAttach('cmd');
-        const msg = await h.sendNote(text, { agent: $('#give-agent').value || undefined, attachments: files });
+        const msg = await h.sendNote(text, { agent: $('#give-agent').value || undefined, attachments: files, vis: $('#give-share') && $('#give-share').checked ? 'ekip' : 'ozel' });
         btn.disabled = false;
         if (msg) { state.view = msg.chat ? 'ai' : 'inbox'; state.itab = 'aktif'; state.openTask = null; h.store.set('office.inboxSeen', String(Date.now())); h.renderView(); } else i.focus();
       }

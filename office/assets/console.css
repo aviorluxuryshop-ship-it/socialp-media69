@@ -1074,3 +1074,4 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .ac-tbl table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .ac-tbl th, .ac-tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ac-tbl th { color: var(--mute); font-weight: 600; }
+.tc-ch small { display: block; font-weight: 400; opacity: 0.65; font-size: 11.5px; margin-top: 3px; }

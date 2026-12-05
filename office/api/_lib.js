@@ -132,11 +132,15 @@ export async function whoIs(req) {
 
 // The office data a given caller may see. Agents and the founder get everything;
 // other accounts only the sections the founder opened for them.
+// A private job (vis "ozel") is seen only by its owner, the founder's included. Jobs from before
+// this rule have no vis and stay visible to everyone, as they were.
+export const jobVisible = (m, me) => !(m.vis === 'ozel' && m.owner && m.owner !== me);
+
 export function viewFor(db, auth) {
   const own = auth.user ? auth.user.id : 'founder';
   const reads = { [own]: (db.reads || {})[own] || {} };
   if (auth.who === 'agent') return { ...db, reads: {} };
-  if (auth.who === 'founder') return { ...db, reads };
+  if (auth.who === 'founder') return { ...db, reads, inbox: (db.inbox || []).filter((m) => m.owner === 'founder' || jobVisible(m, own)) };
   const u = auth.user;
   const sec = new Set(sectionsFor(u));
   const mine = (n) => (n.to === 'team' || n.to === u.id || (n.to === 'admin' && u.role === 'admin'));
@@ -146,7 +150,7 @@ export function viewFor(db, auth) {
     reads,
     chat: [], ai: [], decisions: [], approvals: [],
     errors: u.role === 'admin' ? db.errors || [] : [],
-    inbox: sec.has('inbox') ? strip(db.inbox) : [],
+    inbox: sec.has('inbox') ? strip((db.inbox || []).filter((m) => jobVisible(m, u.id))) : [],
     reports: sec.has('reports') ? strip(db.reports) : [],
     metrics: sec.has('reports') || sec.has('brief') ? db.metrics : {},
     projects: sec.has('projects') ? strip(db.projects) : [],

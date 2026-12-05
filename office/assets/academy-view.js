@@ -112,6 +112,7 @@ export function installAcademy(h) {
     return `<p class="ac-mute">Bu bilgiler yalnızca sana aittir. Ajanlar seninle çalışırken kullanır, başkası göremez.</p>
       <h4 class="ac-h2">Çalışma profilim</h4>
       <input id="ac-pn" class="ac-in" maxlength="40" placeholder="Adın" value="${esc(p.name || '')}">
+      <input id="ac-pt" class="ac-in" maxlength="200" placeholder="Etiketlerin, virgülle (web uzmanı, prompt uzmanı…)" value="${esc((p.tags || []).join(', '))}">
       <input id="ac-ps" class="ac-in" maxlength="300" placeholder="İletişim tarzın (kısa, net, detaylı, samimi…)" value="${esc(p.style || '')}">
       <input id="ac-pw" class="ac-in" maxlength="300" placeholder="Çalışma tercihin (önce plan, hızlı taslak…)" value="${esc(p.work || '')}">
       <input id="ac-pq" class="ac-in" maxlength="300" placeholder="Kalite beklentin (premium, sade, cesur…)" value="${esc(p.quality || '')}">
@@ -166,7 +167,7 @@ export function installAcademy(h) {
         toast('Sınav açıldı. Postacı ajana verecek.'); reset('exams'); h.renderView(); return;
       }
       if (t.hasAttribute('data-ac-profile')) {
-        await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq') } });
+        await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), tags: val('#ac-pt'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq') } });
         toast('Profil kaydedildi.'); reset('me'); h.renderView(); return;
       }
       if (t.hasAttribute('data-ac-rate')) {

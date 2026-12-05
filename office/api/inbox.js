@@ -34,7 +34,7 @@ export default async function handler(req, res) {
       return send(res, 200, { open: pc.length, tasks: pc });
     }
     const tasks = db.inbox.filter((m) => OPEN.has(m.status)).map((m) => ({
-      id: m.id, status: m.status, agent: m.agent, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
+      id: m.id, status: m.status, agent: m.agent, owner: m.owner || undefined, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
       steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
       attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
       revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,

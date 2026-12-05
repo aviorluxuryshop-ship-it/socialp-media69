@@ -13,6 +13,7 @@ const STAFF = ['founder', 'admin', 'member'];
 const PERMS = {
   'inbox.add': { roles: STAFF, section: 'give' },
   'inbox.update': { roles: STAFF, section: 'inbox' },
+  'inbox.share': { roles: STAFF, section: 'inbox' },
   'chat.add': { roles: ['founder'] },
   'founder.name': { roles: ['founder'] },
   'ai.add': { roles: ['founder'] },
@@ -24,8 +25,9 @@ const PERMS = {
   'push.subscribe': { roles: SIGNED },
   'push.unsubscribe': { roles: SIGNED },
 };
-const HUMAN_ONLY = new Set(['ai.add', 'approval.decide', 'notif.read', 'push.subscribe', 'push.unsubscribe', 'inbox.add', 'chat.add', 'founder.name']);
+const HUMAN_ONLY = new Set(['ai.add', 'approval.decide', 'notif.read', 'push.subscribe', 'push.unsubscribe', 'inbox.add', 'inbox.share', 'chat.add', 'founder.name']);
 
+const isOwner = (m, actor) => !m.owner || m.owner === actor.id || (m.owner === 'founder' && actor.role === 'founder');
 const agentId = (id) => (AGENT_BY_ID[id] ? id : 'asistan');
 const STATUSES = new Set(['idle', 'working', 'done', 'blocked']);
 const INBOX_STATUSES = new Set(['yeni', 'iletildi', 'yapiliyor', 'takildi', 'tamam', 'arsiv']);
@@ -206,6 +208,8 @@ const OPS = {
       steps,
       priority: d.priority === 'yuksek' ? 'yuksek' : undefined,
       by: ctx && ctx.actor ? ctx.actor.name : undefined,
+      owner: ctx && ctx.actor ? ctx.actor.id : 'founder',
+      vis: d.vis === 'ekip' ? 'ekip' : 'ozel',
       attachments: files,
       status: 'yeni',
       replies: [],
@@ -216,9 +220,19 @@ const OPS = {
     return item;
   },
 
+  // Private by default: only the owner (or everyone, once shared with the team) works on a job.
+  'inbox.share'(db, d, at, who, ctx) {
+    const m = db.inbox.find((x) => x.id === d.id);
+    if (!m) throw new Error('İş bulunamadı.');
+    if (ctx && ctx.actor && !isOwner(m, ctx.actor)) throw new Error('Yalnızca işin sahibi paylaşımı değiştirir.');
+    m.vis = d.vis === 'ekip' ? 'ekip' : 'ozel';
+    return { id: m.id, vis: m.vis };
+  },
+
   'inbox.update'(db, d, at, who, ctx) {
     const m = db.inbox.find((x) => x.id === d.id);
     if (!m) throw new Error('Mesaj bulunamadı.');
+    if (ctx && ctx.actor && m.vis === 'ozel' && !isOwner(m, ctx.actor)) throw new Error('Bu iş özel, ekiple paylaşılmamış.');
     const was = m.status;
     // Members may only ask for changes; admins and the founder may also close or archive.
     if (ctx && ctx.actor && ctx.actor.role === 'member') d = { id: d.id, revise: d.revise };

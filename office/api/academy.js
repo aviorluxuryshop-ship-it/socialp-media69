@@ -154,6 +154,7 @@ export default async function handler(req, res) {
       await updateJson(AC, emptyAcademy, (d) => {
         const p = d.profiles[subject] || {};
         for (const [k, n] of [['name', 40], ['style', 300], ['work', 300], ['quality', 300]]) if (body[k] !== undefined) p[k] = pick(k, n);
+        if (body.tags !== undefined) p.tags = (Array.isArray(body.tags) ? body.tags : String(body.tags).split(',')).map((x) => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 8);
         d.profiles[subject] = p;
       });
       return send(res, 200, { ok: true });

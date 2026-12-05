@@ -535,7 +535,7 @@ function viewTask(m) {
     <header class="pg-h"><div>
       <span class="st-pill st-${cls}">${TASK_STATE[m.status] || m.status}</span>
       <h2 class="task-title">${esc(m.text)}</h2>
-      <p>${esc(agentName(m.agent))}${m.project ? ` · ${esc(m.project)}` : ''} · ${esc(ago(m.at))}</p>
+      <p>${esc(agentName(m.agent))}${m.project ? ` · ${esc(m.project)}` : ''} · ${esc(ago(m.at))} · ${m.vis === 'ekip' ? 'Ekiple paylaşıldı' : m.vis === 'ozel' ? 'Özel' : 'Ekip'}${m.by && m.vis === 'ekip' ? ' · ' + esc(m.by) : ''}</p>
     </div></header>
     ${m.status === 'takildi' ? `<article class="kc attn"><header><h4><i class="dot-red"></i>İş takıldı</h4></header><p>${esc(m.blocked || 'Sebep yazılmamış.')} Aşağıdan cevap yaz ya da gerekeni ver, iş yeniden sıraya girer.</p></article>` : ''}
     ${stale(m) ? '<p class="muted pad">Postacı bu işi henüz almadı. Bulut postacısı saat başı bakar, sıradaki turda alınır.</p>' : ''}
@@ -555,6 +555,7 @@ function viewTask(m) {
     </form>
     <div class="row-actions">
       ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç</a>` : ''}
+      ${!m.owner || m.owner === (state.me ? state.me.id : 'founder') || (m.owner === 'founder' && (!state.me || state.me.role === 'founder')) ? `<button class="mini-btn" type="button" data-job-share="${esc(m.id)}" data-vis="${m.vis === 'ekip' ? 'ozel' : 'ekip'}">${m.vis === 'ekip' ? 'Ekip paylaşımını kapat (özel yap)' : 'Ekiple paylaş'}</button>` : ''}
       ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
       <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
     </div>
@@ -1083,7 +1084,7 @@ function scrollChat() {
   v.scrollTop = v.scrollHeight;
 }
 
-async function sendNote(text, { agent, ref, attachments } = {}) {
+async function sendNote(text, { agent, ref, attachments, vis } = {}) {
   const clean = String(text || '').trim();
   const files = attachments && attachments.length ? attachments : undefined;
   if (!clean && !files) return null;
@@ -1092,7 +1093,7 @@ async function sendNote(text, { agent, ref, attachments } = {}) {
     return out ? { chat: true, ...out } : null;
   }
   try {
-    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref, attachments: files } } });
+    const res = await api('/api/write', { method: 'POST', body: { op: 'inbox.add', data: { text: clean, agent, ref, attachments: files, vis } } });
     const msg = res.results[0];
     const team = msg.agents && msg.agents.length ? msg.agents : [msg.agent];
     team.forEach((a, i) => setTimeout(() => fly('kurucu', a, i === 0 && team.length > 1 ? 'Ekip işi' : `${founderName()}'dan yeni iş`), i * 450));

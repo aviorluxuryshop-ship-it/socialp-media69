@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { getAuth, send, readBody } from './_lib.js';
 import { loadUsers, pub } from './_users.js';
 import { loadJson, updateJson } from './_store.js';
+import { emptyAcademy } from '../lib/academy.js';
 
 // Team chat and calls between people (agents do not use this).
 //   GET  members | messages&ch=&after= | call&ch=
@@ -35,7 +36,8 @@ export default async function handler(req, res) {
   try {
     if (a === 'members') {
       const { data } = await loadUsers();
-      const list = data.users.filter((u) => !u.disabled).map((u) => { const p = pub(u); return { id: p.id, name: p.name, role: p.role, photo: p.photo }; });
+      const ac = await loadJson('academy', emptyAcademy);
+      const list = data.users.filter((u) => !u.disabled).map((u) => { const p = pub(u); return { id: p.id, name: p.name, role: p.role, photo: p.photo, tags: (ac.profiles[p.id] || {}).tags || [] }; });
       return send(res, 200, { me, members: list });
     }
     if (a === 'messages') {

@@ -29,7 +29,7 @@ export function installTeamChat(h) {
     if (!el) return;
     const others = tc.members.filter((u) => u.id !== tc.me);
     el.innerHTML = `<button type="button" class="tc-ch${tc.ch === 'genel' ? ' is-on' : ''}" data-tc-ch="genel"># Genel</button>` +
-      others.map((u) => { const id = dmId(tc.me, u.id); return `<button type="button" class="tc-ch${tc.ch === id ? ' is-on' : ''}" data-tc-ch="${esc(id)}">${esc(u.name)}</button>`; }).join('');
+      others.map((u) => { const id = dmId(tc.me, u.id); return `<button type="button" class="tc-ch${tc.ch === id ? ' is-on' : ''}" data-tc-ch="${esc(id)}">${esc(u.name)}${(u.tags || []).length ? `<small>${esc(u.tags.join(' · '))}</small>` : ''}</button>`; }).join('');
     const t = $('#tc-title'); if (t) t.textContent = chName();
   }
   function drawMsgs() {
