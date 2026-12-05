@@ -81,7 +81,6 @@ export function installAcademy(h) {
       <input id="ac-ps" class="ac-in" maxlength="300" placeholder="İletişim tarzın (kısa, net, detaylı, samimi…)" value="${esc(p.style || '')}">
       <input id="ac-pw" class="ac-in" maxlength="300" placeholder="Çalışma tercihin (önce plan, hızlı taslak…)" value="${esc(p.work || '')}">
       <input id="ac-pq" class="ac-in" maxlength="300" placeholder="Kalite beklentin (premium, sade, cesur…)" value="${esc(p.quality || '')}">
-      <input id="ac-pd" class="ac-in" maxlength="200" placeholder="Siteleri nereye yayınlıyorsun? (Vercel, Wix, GitHub, başka…)" value="${esc(p.deploy || '')}">
       <button class="mini-btn is-primary" type="button" data-ac-profile>Profili kaydet</button>
       <h4 class="ac-h2">Uzmanlık haritam</h4>
       <div class="ac-skills">${ac.list.skills.map((s) => `<label><span>${esc(s)}</span><select data-ac-skill="${esc(s)}"><option value="">Seçilmedi</option>${lv.map((l) => `<option${(ac.me.skills || {})[s] === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
@@ -128,7 +127,7 @@ export function installAcademy(h) {
         reset('learn'); h.renderView(); return;
       }
       if (t.hasAttribute('data-ac-profile')) {
-        await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq'), deploy: val('#ac-pd') } });
+        await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq') } });
         toast('Profil kaydedildi.'); reset('me'); h.renderView(); return;
       }
       if (t.hasAttribute('data-ac-rate')) {

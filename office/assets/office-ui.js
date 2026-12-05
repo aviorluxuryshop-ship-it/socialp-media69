@@ -1,6 +1,7 @@
 // Panel shell: sign-in, invite, profile menu, user management, notifications, search, web push.
 import { installViews } from '/assets/office-views.js';
 import { installAcademy } from '/assets/academy-view.js';
+import { installTeamChat } from '/assets/teamchat-view.js';
 
 const SEC_LABEL = { brief: 'Genel Bakış', team: 'Ekip', inbox: 'İşler', reports: 'Raporlar', projects: 'Projeler', calendar: 'Takvim', give: 'İş Ver' };
 const ROLE_LABEL = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
@@ -20,6 +21,7 @@ export function installUi(h) {
   delete h.views.can; delete h.views.isFounder; delete h.views.isAdmin; delete h.views.waiting; delete h.views.openErrors;
   delete h.views.chat; delete h.views.activity;
   h.views.academy = installAcademy(h);
+  h.views.teamchat = installTeamChat(h);
 
   state.me = null;
   let authInfo = null;
@@ -131,7 +133,7 @@ export function installUi(h) {
     $('#me-btn-m').innerHTML = `${av}<svg class="chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
     document.querySelectorAll('.tab[data-view]').forEach((t) => {
       const v = t.dataset.view;
-      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' ? true : can(v) || !me;
+      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' || v === 'teamchat' ? true : can(v) || !me;
       t.hidden = !ok;
     });
     $('#ai-card').hidden = !(isFounder() || !me);
@@ -199,7 +201,7 @@ export function installUi(h) {
   function navTo(view, ref) {
     if (document.body.dataset.page !== 'panel') h.setPage(true);
     setPop(null);
-    state.view = can(view) || view === 'ai' || view === 'academy' ? view : 'brief';
+    state.view = can(view) || view === 'ai' || view === 'academy' || view === 'teamchat' ? view : 'brief';
     state.openTask = null;
     state.openReport = null;
     if (state.view === 'inbox' && ref) {

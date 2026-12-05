@@ -1,0 +1,78 @@
+import crypto from 'node:crypto';
+import { getAuth, send, readBody } from './_lib.js';
+import { loadUsers, pub } from './_users.js';
+import { loadJson, updateJson } from './_store.js';
+
+// Team chat and calls between people (agents do not use this).
+//   GET  members | messages&ch=&after= | call&ch=
+//   POST send {ch,text} | call-start {ch,mode:audio|video}
+// Channels: "genel" (everyone) and "dm:<idA>:<idB>" (only those two).
+// Calls use Jitsi Meet (free, peer-to-peer in the browser, no server of ours, no Claude use).
+// The room name is an HMAC of the channel, so only people who can open the channel get it.
+const FILE = 'team';
+const empty = () => ({ v: 1, messages: [] });
+const MAX = 600;
+const fail = (res, code, error) => send(res, code, { error });
+const dm = (a, b) => `dm:${[a, b].sort().join(':')}`;
+
+function allowed(ch, me) {
+  if (ch === 'genel') return true;
+  const m = /^dm:([^:]+):([^:]+)$/.exec(ch);
+  return Boolean(m && (m[1] === me || m[2] === me) && dm(m[1], m[2]) === ch);
+}
+
+export default async function handler(req, res) {
+  const auth = await getAuth(req);
+  if (auth.who !== 'founder' && auth.who !== 'user') return fail(res, 401, 'Giriş gerekli.');
+  const me = auth.user ? auth.user.id : 'founder';
+  const myName = auth.user ? auth.user.name : 'Kurucu';
+  const url = new URL(req.url, 'http://x');
+  const a = url.searchParams.get('a') || '';
+  let body = {};
+  if (req.method === 'POST') {
+    try { body = await readBody(req); } catch { return fail(res, 400, 'JSON okunamadı.'); }
+  }
+  try {
+    if (a === 'members') {
+      const { data } = await loadUsers();
+      const list = data.users.filter((u) => !u.disabled).map((u) => { const p = pub(u); return { id: p.id, name: p.name, role: p.role, photo: p.photo }; });
+      return send(res, 200, { me, members: list });
+    }
+    if (a === 'messages') {
+      const ch = url.searchParams.get('ch') || 'genel';
+      if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
+      const after = url.searchParams.get('after') || '';
+      const t = await loadJson(FILE, empty);
+      let list = t.messages.filter((m) => m.ch === ch);
+      if (after) { const i = list.findIndex((m) => m.id === after); if (i >= 0) list = list.slice(i + 1); } else list = list.slice(-80);
+      return send(res, 200, { ch, messages: list });
+    }
+    if (a === 'call') {
+      const ch = url.searchParams.get('ch') || 'genel';
+      if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
+      const key = process.env.OFFICE_SECRET || '';
+      if (!key) return fail(res, 500, 'Sunucu ayarı eksik.');
+      const room = 'socialp-' + crypto.createHmac('sha256', key).update('call:' + ch).digest('hex').slice(0, 20);
+      return send(res, 200, { room, url: `https://meet.jit.si/${room}` });
+    }
+    if (req.method !== 'POST') return fail(res, 405, 'Yöntem desteklenmiyor.');
+    if (auth.user && auth.user.role === 'viewer') return fail(res, 403, 'Görüntüleyici yazamaz.');
+    if (a === 'send' || a === 'call-start') {
+      const ch = String(body.ch || 'genel');
+      if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
+      let text = String(body.text || '').trim().slice(0, 2000);
+      let call;
+      if (a === 'call-start') {
+        call = body.mode === 'video' ? 'video' : 'audio';
+        text = `${myName} ${call === 'video' ? 'görüntülü' : 'sesli'} arama başlattı.`;
+      }
+      if (!text) return fail(res, 400, 'Boş mesaj.');
+      const msg = { id: `tm_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, ch, userId: me, name: myName, text, call, at: new Date().toISOString() };
+      await updateJson(FILE, empty, (d) => { d.messages.push(msg); if (d.messages.length > MAX) d.messages.splice(0, d.messages.length - MAX); });
+      return send(res, 200, { ok: true, message: msg });
+    }
+    return fail(res, 404, 'Bilinmeyen işlem.');
+  } catch (err) {
+    return fail(res, 500, String(err && err.message || 'Hata').slice(0, 160));
+  }
+}

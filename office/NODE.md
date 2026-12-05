@@ -4,7 +4,7 @@ Her üye kendi ofisini kendi hesaplarında çalıştırır. Kurucunun hesabı ve
 
 **Zorunlu tek şey: kendi Claude hesabı.** Claude'u bağlayınca iş Claude'un içinde yapılır. Claude zaten GitHub'a bağlıysa ayrıca Git bağlamak gerekmez.
 
-**Yayın yeri üyeye kalmış.** Vercel, Wix, GitHub Pages, Netlify, kendi sunucusu ya da başka bir yer. Ajanlar üyenin profilindeki "Yayın yeri" alanına bakar ve yalnızca orayı kullanır, başka yer önermez.
+**Yayın yeri:** üyenin Claude hesabında hangi araç bağlıysa (Vercel, Wix, GitHub, Netlify…) ajan onu kullanır. Ayrıca ayar yapmak gerekmez.
 
 Ofis panelinin kendisi (Node API ve veri deposu) çalışmak için Node çalıştıran bir yer ister (Vercel, Netlify, kendi sunucu). Wix gibi sadece site yayınlayan yerlerde panel çalışmaz; panel için ayrı bir host seç. Üyenin müşteri siteleri ise istediği yerde yayınlanabilir.
 
