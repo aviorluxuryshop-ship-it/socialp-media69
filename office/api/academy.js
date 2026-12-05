@@ -34,7 +34,11 @@ export default async function handler(req, res) {
     try { body = await readBody(req); } catch { return fail(res, 400, 'JSON okunamadı.'); }
   }
   // Agents name the person they work for; everyone else is only themselves.
-  const subject = isAgent ? String(body.user || url.searchParams.get('user') || '') || null : me;
+  const subject = auth.member ? auth.member : isAgent ? String(body.user || url.searchParams.get('user') || '') || null : me;
+  if (auth.member) {
+    const ok = req.method === 'GET' ? ['list', 'prompt', 'history', 'tags', ''].includes(a) : ['learn', 'usage-add'].includes(a);
+    if (!ok) return fail(res, 403, 'Üye anahtarı bu işleme açık değil.');
+  }
 
   try {
     if (req.method === 'GET') {

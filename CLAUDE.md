@@ -10,7 +10,7 @@ Kullanıcının referans videoları esas: önce izle/analiz et (kareler, geçiş
 İşi kapsayan TÜM ilgili skill'leri baştan tara ve yükle (web: frontend-design, ui-ux-pro-max, design, ui-styling; video: hyperframes, reverse-any-video, style-sampling, media-use, watch). Atlama yok.
 
 ## Socialp Media Web Design Office
-"Ofis", "Socialp ofis" bu siteyi kasteder: https://socialp-office.vercel.app (şifre yok, kurucunun kararı). Kod `office/`, Vercel projesi `socialp-office`, ajanlar `office/lib/roster.js`, API `office/README.md`. Yazma `POST /api/write`, tam okuma `GET /api/state`, küçük okuma `GET /api/inbox`. Yetki başlığı gerekmez.
+"Ofis", "Socialp ofis" bu siteyi kasteder: https://socialp-office.vercel.app (hesapla giriş). Kod `office/`, Vercel projesi `socialp-office`, ajanlar `office/lib/roster.js`, API `office/README.md`. Yazma `POST /api/write`, tam okuma `GET /api/state`, küçük okuma `GET /api/inbox`. Ajanlar `Authorization: Bearer` başlığıyla yazar (Panel v2).
 
 LİMİT TASARRUFU (her sohbette): ofisi `/api/inbox` ile oku, `/api/state`'i yalnızca rapor için kullan. `open` 0 ise hemen dur, hiçbir şey yazma. Cevapları kısa tut, dosya içeriğini sohbete dökme. Uzun sohbette /compact, rutin işte hafif model, her iş için yeni oturum açma.
 
@@ -35,6 +35,7 @@ Kurallar:
 19. Akademi döngüsü (gerçek zamanlı değil, postacı turunda): `/api/inbox` içinde `exams` varsa: `step:"cevapla"` ise ajan olarak `task`'ı gerçek iş gibi yap, `POST /api/academy?a=exam-answer` `{id, answer}`; `step:"degerlendir"` ise `kalite` olarak `answer`'ı hata önem derecesiyle incele, `POST /api/academy?a=exam-grade` `{id, score(0-100), notes}`. Bir ajan başka ajana uzmanlık aktarırsa `POST /api/academy?a=teach` `{from,to,topic,text}`. Bir iş bitince postacı kullanımı biliyorsa `POST /api/academy?a=usage-add` `{agent, model, tokens?, costUsd?, job}`; bilmiyorsa yazma, sayı uydurma. Pazartesi haftalık raporda her ajan için "bu hafta öğrendim / hata / hedef" 1-2 cümle ve `learn` önerileri eklenir (yalnızca o hafta gerçekten çalıştıysa).
 20. Gizlilik: iş `owner` + `vis` taşır (`ozel` varsayılan, `ekip` paylaşılmış). Özel iş yalnızca sahibine görünür, kurucuya bile. `/api/inbox` ajanlara hepsini verir; işi yaparken yalnızca sahibinin profilini (`user=<owner>`) kullan, başka üyenin işini başkasına gösterme ya da özetleme. Paylaşılan işte üyeler görür ve düzenleme ister.
 21. Başlamadan önce ve devir: yeni işte alt ajan önce işi 3-5 satırda eleştirir (eksik bilgi, çelişki, risk, kör nokta) ve `inbox.update` `{id, critique}` yazar; iş yapılamayacak kadar eksikse `blocked`. Başka uzmanlık gerekiyorsa `inbox.update` `{id, delegate:{to, note}}` ile adım olarak devret. Fikri körü körüne onaylama: gerekçeli karşı çık. Sosyal hesap işleri: `/api/academy?a=prompt&agent=<ajan>&user=<owner>` talimatı sahibinin hesaplarını ve izinlerini verir; izin yoksa yapma; paylaşım/DM/yorum/reklam önce onaya (`approval.add`).
+22. Üye postacısı: her üyenin kendi Claude hesabı kendi işlerini çalıştırır (kurucunun limiti kullanılmaz). Üye panelde Ajanlar > Profilim > "Kendi Claude hesabımla çalıştır" ile `mk_...` anahtarı alır; bu anahtarla `GET /api/inbox` yalnızca o üyenin (`owner`) işlerini verir, `POST /api/write` yalnızca o işlerde `inbox.update` kabul eder, `/api/state` kapalıdır. Ofis (kurucu) postacısı üyelere ait işleri görmez ve yapmaz. Tek site, herkesin özel paneli; yalnızca Ekip (sohbet, paylaşılan işler) ortaktır. İş bitince kullanıcı altta yıldızla değerlendirir (`academy rate`); puan ajanın o kişiye göre tarzını öğrenmesinde kullanılır.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
 ## Panel v2 (hesaplar, onay, Socialp AI)
@@ -47,7 +48,7 @@ Gerçek hesaplar var (kurucu, yönetici, ekip üyesi, görüntüleyici). Kurucu 
 - Takvim: `event.add` `{title,date:YYYY-AA-GG,time?,kind:is|yayin|toplanti|tarih,agent?}`.
 - Ajan rol metni kısadır; uzun hali `brief` alanında (`office/lib/roster.js`).
 
-Yayın: Vercel, GitHub `main` dalına bağlı (Root Directory `office`). Deploy'u kurucu yapar; Vercel API ile deploy etme (günlük 100 sınırı). Değişikliği dalda hazırla, istenince PR'ı `main`'e birleştir, deploy kendiliğinden başlar.
+Yayın: Vercel, GitHub `main` dalına bağlı (Root Directory `office`). Deploy'u kurucu yapar; Vercel API ile deploy etme (günlük 100 sınırı). Değişikliği dalda hazırla, istenince `main`'e birleştir. Deploy kendiliğinden başlamayabilir: kurucu Vercel'den yapar.
 
 Zamanlanmış görevler: "Ofis günlük brifing" her gün 07:42 İstanbul (pazartesi haftalık rapor da). "Ofis postacısı (bulut)" 08:07-23:07 saatte bir, bilgisayardan bağımsız, her turda yeni bulut oturumu: `/api/inbox` okur, iş yoksa hemen biter, varsa işleri sırayla yapar; yapamadığını `blocked` ile işaretler. Bilgisayardaki eski postacı kapalı.
 

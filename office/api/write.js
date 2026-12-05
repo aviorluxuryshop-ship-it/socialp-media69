@@ -1,4 +1,4 @@
-import { getAuth, updateDb, send, readBody, newId, clip, cap, LIMITS } from './_lib.js';
+import { getAuth, loadDb, updateDb, send, readBody, newId, clip, cap, LIMITS } from './_lib.js';
 import { sectionsFor } from './_users.js';
 import { saveSub, dropSub, sendPush } from './_push.js';
 import { AGENT_BY_ID, routeTeam, greetingKind, greetingReplies } from '../lib/roster.js';
@@ -490,6 +490,15 @@ export default async function handler(req, res) {
     return send(res, 400, { error: 'JSON okunamadı.' });
   }
   const human = auth.who !== 'agent';
+  if (auth.member) {
+    // The member's postman may only update that member's own jobs.
+    for (const { op, data } of (Array.isArray(body.ops) ? body.ops.slice(0, 50) : [{ op: body.op, data: body.data }])) {
+      if (op !== 'inbox.update') return send(res, 403, { error: 'Üye anahtarı yalnızca iş günceller (inbox.update).' });
+      const { db: cur } = await loadDb();
+      const job = cur.inbox.find((x) => x.id === (data && data.id));
+      if (!job || job.owner !== auth.member) return send(res, 403, { error: 'Bu iş senin değil.' });
+    }
+  }
   const role = !human ? 'agent' : auth.who === 'founder' ? 'founder' : auth.user.role;
   const actor = human ? { id: auth.user ? auth.user.id : 'founder', name: (auth.user && auth.user.name) || 'Kurucu', role } : null;
   const sections = human ? new Set(auth.user ? sectionsFor(auth.user) : ['brief', 'team', 'inbox', 'reports', 'projects', 'calendar', 'give', 'ai']) : null;

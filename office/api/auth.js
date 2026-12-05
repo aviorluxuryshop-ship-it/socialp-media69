@@ -53,6 +53,25 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, user: pub(u) });
     }
 
+    // The member's own postman key: lets the member's Claude account work on that member's jobs only.
+    if (a === 'key-status') {
+      if (!me) return fail(res, 401, 'Giriş gerekli.');
+      const { data } = await loadUsers({ fresh: true });
+      const u = data.users.find((x) => x.id === me.id);
+      return send(res, 200, { has: Boolean(u && u.keyHash), at: (u && u.keyAt) || null });
+    }
+    if (a === 'key-create' && req.method === 'POST') {
+      if (!me || me.role === 'viewer') return fail(res, 403, 'Bu hesap anahtar alamaz.');
+      const token = 'mk_' + newToken();
+      await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) { x.keyHash = sha(token); x.keyAt = new Date().toISOString(); } });
+      return send(res, 200, { ok: true, token });
+    }
+    if (a === 'key-revoke' && req.method === 'POST') {
+      if (!me) return fail(res, 401, 'Giriş gerekli.');
+      await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) { delete x.keyHash; delete x.keyAt; } });
+      return send(res, 200, { ok: true });
+    }
+
     if (a === 'logout' && req.method === 'POST') {
       res.setHeader('Set-Cookie', clearAuthCookie());
       return send(res, 200, { ok: true });

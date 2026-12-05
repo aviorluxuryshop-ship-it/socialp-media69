@@ -1,18 +1,13 @@
-# Kendi ofisini kur (ekip üyesi)
+# Üye postacısı (kendi Claude hesabınla çalış)
 
-Her üye kendi ofisini kendi hesaplarında çalıştırır. Kurucunun hesabı ve limiti kullanılmaz.
+Tek site var (kurucunun Vercel'i). Her üyenin kendi özel paneli, işleri, hesapları ve profili vardır; yalnızca Ekip bölümü (sohbet, arama, paylaşılan işler) ortaktır. Ayrı site, ayrı Git ya da ayrı Vercel kurmak gerekmez.
 
-**Zorunlu tek şey: kendi Claude hesabı.** Claude'u bağlayınca iş Claude'un içinde yapılır. Claude zaten GitHub'a bağlıysa ayrıca Git bağlamak gerekmez.
+İşlerin kimin limitinden çalışacağı postacıya bağlıdır:
+1. Panelde Ajanlar > Profilim > "Kendi Claude hesabımla çalıştır" > Anahtar oluştur.
+2. Çıkan talimatı kendi Claude hesabında saatlik zamanlanmış görev olarak ver. Görev yalnızca senin işlerini okur (`mk_...` anahtarı) ve kendi Claude'unda çalışır.
+3. Kurucunun postacısı üye işlerine dokunmaz, kurucunun limiti harcanmaz.
 
-**Yayın yeri:** üyenin Claude hesabında hangi araç bağlıysa (Vercel, Wix, GitHub, Netlify…) ajan onu kullanır. Ayrıca ayar yapmak gerekmez.
+Anahtar yalnızca senin işlerini okur ve günceller, `/api/state`'i okuyamaz. Kaybedersen panelden yenile ya da sil.
 
-Ofis panelinin kendisi (Node API ve veri deposu) çalışmak için Node çalıştıran bir yer ister (Vercel, Netlify, kendi sunucu). Wix gibi sadece site yayınlayan yerlerde panel çalışmaz; panel için ayrı bir host seç. Üyenin müşteri siteleri ise istediği yerde yayınlanabilir.
-
-Kurulum:
-1. Depoyu (ya da kopyasını) istediğin yere al. GitHub şart değil.
-2. Paneli bir Node host'a kur: kök `office/`, ortam değişkenleri `OFFICE_SECRET`, `OFFICE_FOUNDER_EMAIL` (kendi e-postan), `OFFICE_FOUNDER_CODE`, `OFFICE_API_KEY`, `OFFICE_ENFORCE=1`; veri için Blob uyumlu depo (Vercel'de Storage > Blob).
-3. Sitede kendi hesabını kur (`/api/auth?a=setup`).
-4. Kendi Claude hesabında zamanlanmış görev ("Ofis postacısı"): saatte bir `GET <kendi-site>/api/inbox`, başlık `Authorization: Bearer <OFFICE_API_KEY>`. Kurallar: deponun `CLAUDE.md` dosyası.
-5. Instagram/TikTok işleri: kendi bilgisayarındaki Chrome + Claude eklentisi (`/api/inbox?pc=1`), kendi oturumunla.
-
-Ekiple paylaşılan sohbet ve işler ortak merkezde buluşur (sonraki aşama).
+Yayın yeri: işi yapan Claude hesabında hangi araç bağlıysa (Vercel, Wix, GitHub, Netlify…) ajan onu kullanır.
+Instagram/TikTok işleri: kendi bilgisayarındaki Chrome + Claude eklentisi, kendi oturumunla.

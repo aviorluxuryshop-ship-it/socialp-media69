@@ -521,6 +521,13 @@ export function installUi(h) {
       try {
         if (t.dataset.viewGo) { go(t.dataset.viewGo); return; }
         if (t.hasAttribute('data-open-menu')) { e.stopPropagation(); drawMenu(); $('#me-menu').dataset.from = 'top'; setPop('menu'); return; }
+        if (t.dataset.rate) {
+          const n = Number(t.dataset.rate);
+          await api('/api/academy?a=rate', { method: 'POST', body: { agent: t.dataset.agent, job: t.dataset.job, score: n } });
+          let map = {}; try { map = JSON.parse(h.store.get('office.rated') || '{}'); } catch { /* none */ }
+          map[t.dataset.job] = n; h.store.set('office.rated', JSON.stringify(map));
+          toast('Değerlendirme kaydedildi. Ajan tarzını bundan öğrenir.'); h.renderView(); return;
+        }
         if (t.dataset.jobShare) { await W('inbox.share', { id: t.dataset.jobShare, vis: t.dataset.vis }); toast(t.dataset.vis === 'ekip' ? 'Ekiple paylaşıldı. Üyeler görür ve düzenleme ister.' : 'İş özel yapıldı.'); await h.refresh({ quiet: true }); return; }
         if (t.dataset.itab) { state.itab = t.dataset.itab; state.openTask = null; h.renderView(); return; }
         if (t.dataset.apprDo) {

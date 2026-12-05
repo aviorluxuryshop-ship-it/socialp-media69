@@ -2,7 +2,7 @@
 // agents in other chats) and the office database, a single private JSON blob.
 import crypto from 'node:crypto';
 import { get, head, put } from '@vercel/blob';
-import { loadUsers, founderExists, sectionsFor } from './_users.js';
+import { loadUsers, founderExists, sectionsFor, sha as shaHex } from './_users.js';
 
 const DB_PATH = 'office/db.json';
 const COOKIE = 'office_session';
@@ -108,6 +108,14 @@ export async function getAuth(req) {
   if (bearer) {
     const keys = [process.env.OFFICE_API_KEY, process.env.OFFICE_AGENT_TOKEN].filter(Boolean);
     try { if (keys.some((k) => safeEqual(bearer[1].trim(), k))) return { who: 'agent' }; } catch { /* fall through */ }
+    // A member's own postman key (mk_...): an agent that only sees and works on that member's jobs.
+    const tok = bearer[1].trim();
+    if (/^mk_[A-Za-z0-9_-]{20,}$/.test(tok)) {
+      const { data: ud } = await loadUsers();
+      const hash = shaHex(tok);
+      const owner = ud.users.find((u) => u.keyHash && u.keyHash === hash && !u.disabled);
+      if (owner) return { who: 'agent', member: owner.id };
+    }
   }
   const { data } = await loadUsers();
   const [id, exp, sig] = readNamed(req, USER_COOKIE).split('.');

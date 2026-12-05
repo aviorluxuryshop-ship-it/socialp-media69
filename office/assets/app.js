@@ -523,6 +523,7 @@ function deliverableHtml(d) {
 
 const stale = (m) => m.status === 'yeni' && Date.now() - new Date(m.at).getTime() > 2 * 3600 * 1000;
 
+const ratedMap = () => { try { return JSON.parse(store.get('office.rated') || '{}'); } catch { return {}; } };
 function viewTask(m) {
   const session = safeUrl(m.session);
   const done = m.status === 'tamam';
@@ -560,6 +561,7 @@ function viewTask(m) {
       ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
       <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
     </div>
+    ${done ? `<div class="rate" aria-label="İşi değerlendir"><span>Değerlendir</span>${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${(ratedMap()[m.id] || 0) >= n ? ' on' : ''}" data-rate="${n}" data-job="${esc(m.id)}" data-agent="${esc(m.agent)}" aria-label="${n} yıldız">★</button>`).join('')}${ratedMap()[m.id] ? '<small>Kaydedildi</small>' : ''}</div>` : ''}
   </section>`;
 }
 

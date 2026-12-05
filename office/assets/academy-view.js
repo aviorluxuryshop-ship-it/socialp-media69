@@ -4,7 +4,7 @@ import { runFor, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 export function installAcademy(h) {
   const { state, $, esc, api, toast, pgHead, agentName, AGENTS, ago, DEPT_BY_ID } = h;
   const isFounder = () => (state.me ? state.me.role === 'founder' : true);
-  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, loading: {} });
+  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, key: null, newKey: null, loading: {} });
   const agents = () => AGENTS.filter((a) => !a.human);
 
   async function load(key, fn) {
@@ -17,6 +17,7 @@ export function installAcademy(h) {
     if (ac.tab === 'ogrenim' && isFounder() && !ac.learn) load('learn', async () => { ac.learn = (await api('/api/academy?a=learn')).items; });
     if (ac.tab === 'ben' && !ac.me) load('me', async () => { ac.me = await api('/api/academy?a=me'); });
     if (!ac.tags) load('tags', async () => { ac.tags = (await api('/api/academy?a=tags')).tags; });
+    if (ac.tab === 'ben' && !ac.key) load('key', async () => { ac.key = await api('/api/auth?a=key-status'); });
     if (ac.tab === 'hesap' && !ac.accts) load('accts', async () => { ac.accts = await api('/api/academy?a=accounts'); });
     if (ac.tab === 'sinav' && !ac.exams) load('exams', async () => { ac.exams = (await api('/api/academy?a=exams')).items; });
     if (ac.tab === 'ogrenim' && !ac.teach) load('teach', async () => { ac.teach = (await api('/api/academy?a=teach')).items; });
@@ -120,6 +121,13 @@ export function installAcademy(h) {
       <button class="mini-btn is-primary" type="button" data-ac-acct-add>Hesabı ekle</button>`;
   }
 
+  const postmanText = (key) => `Her saat başı ofisi kontrol et. Bu kuralları izle:
+1) GET ${location.origin}/api/inbox  (başlık: Authorization: Bearer ${key}). open 0 ise hemen dur.
+2) Her iş için alt ajanın talimatını al: GET ${location.origin}/api/inbox?training=<ajan>  (aynı başlık).
+3) Başlarken POST ${location.origin}/api/write {"op":"inbox.update","data":{"id":"<iş>","status":"yapiliyor"}}; bitince status tamam + result (en çok 400 karakter) + reply.
+4) Yapamadığın işte blocked yaz (BİLGİSAYAR: ile başlarsa Chrome gerekir). Sayı, hesap, parça uydurma.
+5) Önce işi 3-5 satırda eleştir (critique), sonra yap, teslim edilen dosyayı ${location.origin}/api/upload ile yükle.`;
+
   function meHtml() {
     if (!ac.me || !ac.list) return '<p class="ac-mute">Yükleniyor…</p>';
     const p = ac.me.profile || {};
@@ -140,6 +148,10 @@ export function installAcademy(h) {
       <input id="ac-rn" class="ac-in" maxlength="300" placeholder="Neden? (ajan bundan senin tarzını öğrenir)">
       <details class="ac-final"><summary>Kategori puanları (isteğe bağlı)</summary><div class="ac-skills">${(ac.list.ratingCats || []).map((k) => `<label><span>${esc(k)}</span><select data-ac-rc="${esc(k)}"><option value="">–</option>${[5, 4, 3, 2, 1].map((n) => `<option>${n}</option>`).join('')}</select></label>`).join('')}</div></details>
       <button class="mini-btn is-primary" type="button" data-ac-rate>Puanı kaydet</button>
+      <h4 class="ac-h2">Kendi Claude hesabımla çalıştır</h4>
+      <p class="ac-mute">İşlerin kurucunun limitinden değil, kendi Claude hesabından çalışır. Anahtar yalnızca senin işlerini okur ve günceller. Anahtarı bir kez gösteririz, kimseyle paylaşma.</p>
+      ${ac.newKey ? `<input class="ac-in" readonly value="${esc(ac.newKey)}" onfocus="this.select()" aria-label="Postacı anahtarı"><p class="ac-mute">Kendi Claude hesabında saatlik zamanlanmış görev aç ve şu talimatı ver:</p><pre class="ac-pre">${esc(postmanText(ac.newKey))}</pre>` : ''}
+      <button class="mini-btn is-primary" type="button" data-ac-key-new>${ac.key && ac.key.has ? 'Anahtarı yenile' : 'Anahtar oluştur'}</button>${ac.key && ac.key.has ? ' <button class="mini-btn" type="button" data-ac-key-rm>Anahtarı sil</button>' : ''}
       <h4 class="ac-h2">Ajan hafızam</h4>
       ${(ac.me.memory || []).length ? `<ul class="ac-vers">${ac.me.memory.map((m) => `<li><span>[${esc(m.cat)}] ${esc(m.text)}</span><button class="mini-btn" type="button" data-ac-mem-rm="${esc(m.id)}">Sil</button></li>`).join('')}</ul>` : '<p class="ac-mute">Henüz kayıt yok.</p>'}
       <input id="ac-mt" class="ac-in" maxlength="400" placeholder="Ajanların hatırlaması gereken bir tercih">
@@ -181,6 +193,12 @@ export function installAcademy(h) {
         await api('/api/academy?a=exam-create', { method: 'POST', body: { agent: val('#ac-xa') } });
         toast('Sınav açıldı. Postacı ajana verecek.'); reset('exams'); h.renderView(); return;
       }
+      if (t.hasAttribute('data-ac-key-new')) {
+        if (ac.key && ac.key.has && !confirm('Eski anahtar çalışmaz olacak. Yenilensin mi?')) return;
+        const r = await api('/api/auth?a=key-create', { method: 'POST', body: {} });
+        ac.newKey = r.token; reset('key'); h.renderView(); return;
+      }
+      if (t.hasAttribute('data-ac-key-rm')) { await api('/api/auth?a=key-revoke', { method: 'POST', body: {} }); ac.newKey = null; reset('key'); h.renderView(); return; }
       if (t.hasAttribute('data-ac-acct-add')) {
         await api('/api/academy?a=acct-add', { method: 'POST', body: { platform: val('#ac-ap'), handle: val('#ac-ah'), url: val('#ac-au'), perms: [...document.querySelectorAll('input[data-ac-aperm]:checked')].map((x) => x.dataset.acAperm) } });
         toast('Hesap eklendi.'); reset('accts'); h.renderView(); return;

@@ -5,6 +5,7 @@ import { getAuth, loadDb, send, viewFor } from './_lib.js';
 export default async function handler(req, res) {
   const auth = await getAuth(req);
   if (!auth.who) return send(res, 401, { error: 'Giriş gerekli.' });
+  if (auth.member) return send(res, 403, { error: 'Bu anahtar yalnızca kendi işlerini okur (/api/inbox).' });
   try {
     const { db } = await loadDb();
     const who = auth.who;

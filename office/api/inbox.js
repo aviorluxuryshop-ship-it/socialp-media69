@@ -2,6 +2,7 @@ import { getAuth, loadDb, send } from './_lib.js';
 import { runFor } from '../lib/models.js';
 import { trainingFor, musicSkipped } from '../lib/training.js';
 import { loadJson } from './_store.js';
+import { loadUsers } from './_users.js';
 import { emptyAcademy, composePrompt } from '../lib/academy.js';
 const emptyAcc = () => ({ list: [] });
 
@@ -13,28 +14,36 @@ const OPEN = new Set(['yeni', 'iletildi', 'yapiliyor']);
 const cut = (t, n) => String(t || '').slice(0, n);
 
 export default async function handler(req, res) {
-  if (!(await getAuth(req)).who) return send(res, 401, { error: 'Giriş gerekli.' });
+  const auth = await getAuth(req);
+  if (!auth.who) return send(res, 401, { error: 'Giriş gerekli.' });
+  // A member's postman sees only that member's jobs; the office postman skips member jobs
+  // (so each person's work runs on their own Claude account and limit).
+  const member = auth.member || null;
+  let founderId = '';
+  try { const { data } = await loadUsers(); const f = data.users.find((u) => u.role === 'founder'); founderId = f ? f.id : ''; } catch { /* no accounts yet */ }
+  const inScope = (m) => (member ? m.owner === member : !(m.owner && m.owner !== 'founder' && m.owner !== founderId));
   try {
     // ?training=<agent>: that agent's training text (kept out of the normal list to save tokens).
     if (req.query && req.query.training) {
       const agent = String(req.query.training);
+      const who = member || (req.query.user ? String(req.query.user) : null);
       // Academy: master + expert + craft playbook + approved learnings (+ the person via ?user=).
       try {
         const ac = await loadJson('academy', emptyAcademy);
-        return send(res, 200, { agent, training: composePrompt(ac, agent, req.query.user ? String(req.query.user) : null, req.query.user ? (await loadJson('accounts', emptyAcc)).list.filter((x) => x.owner === String(req.query.user)) : null) });
+        return send(res, 200, { agent, training: composePrompt(ac, agent, who, who ? (await loadJson('accounts', emptyAcc)).list.filter((x) => x.owner === who) : null) });
       } catch { return send(res, 200, { agent, training: trainingFor(agent) }); }
     }
     const { db } = await loadDb();
     // ?pc=1: jobs the cloud postman could not do and marked as needing the computer.
     if (req.query && req.query.pc) {
-      const pc = db.inbox.filter((m) => m.status === 'takildi' && /^BİLGİSAYAR/i.test(m.blocked || '')).map((m) => ({
+      const pc = db.inbox.filter((m) => inScope(m) && m.status === 'takildi' && /^BİLGİSAYAR/i.test(m.blocked || '')).map((m) => ({
         id: m.id, agent: m.agent, run: runFor(m.agent), text: m.text, blocked: m.blocked,
         attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
         revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,
       }));
       return send(res, 200, { open: pc.length, tasks: pc });
     }
-    const tasks = db.inbox.filter((m) => OPEN.has(m.status)).map((m) => ({
+    const tasks = db.inbox.filter((m) => inScope(m) && OPEN.has(m.status)).map((m) => ({
       id: m.id, status: m.status, agent: m.agent, critique: m.critique || undefined, owner: m.owner || undefined, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
       steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
       attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
@@ -42,10 +51,10 @@ export default async function handler(req, res) {
       lastReply: m.replies && m.replies.length ? cut(m.replies[m.replies.length - 1].text, 300) : undefined,
       session: m.session || undefined,
     }));
-    const chat = (db.chat || []).filter((c) => c.from === 'kurucu' && !c.answered && !c.auto && !c.task)
+    const chat = member ? [] : (db.chat || []).filter((c) => c.from === 'kurucu' && !c.answered && !c.auto && !c.task)
       .map((c) => ({ id: c.id, to: c.to || undefined, text: cut(c.text, 500) }));
     // Socialp AI: unanswered founder lines, with the recent thread and the decisions kept so far.
-    const aiAll = db.ai || [];
+    const aiAll = member ? [] : db.ai || [];
     const aiPending = aiAll.filter((c) => c.from === 'kurucu' && !c.answered).map((c) => ({ id: c.id, text: cut(c.text, 1500) }));
     const ai = aiPending.length ? {
       pending: aiPending,
@@ -53,12 +62,12 @@ export default async function handler(req, res) {
       decisions: (db.decisions || []).slice(0, 20).map((d) => cut(d.text, 300)),
     } : undefined;
     // Approvals the founder decided that an agent has not acted on yet.
-    const approvals = (db.approvals || []).filter((a) => a.status !== 'bekliyor' && !a.handledAt).map((a) => ({
+    const approvals = member ? [] : (db.approvals || []).filter((a) => a.status !== 'bekliyor' && !a.handledAt).map((a) => ({
       id: a.id, agent: a.agent, title: a.title, detail: cut(a.detail, 400), status: a.status, note: a.decisionNote || undefined, task: a.task || undefined,
     }));
     // Academy exams: an agent has to answer (bekliyor), then the quality agent grades (degerlendirme).
     let exams;
-    try {
+    if (!member) try {
       const ac = await loadJson('academy', emptyAcademy);
       const ex = (ac.exams || []).filter((e) => e.status === 'bekliyor' || e.status === 'degerlendirme');
       if (ex.length) exams = ex.map((e) => ({ id: e.id, agent: e.status === 'bekliyor' ? e.agent : 'kalite', examOf: e.agent, step: e.status === 'bekliyor' ? 'cevapla' : 'degerlendir', task: e.task, answer: e.status === 'degerlendirme' ? cut(e.answer, 6000) : undefined, run: runFor(e.status === 'bekliyor' ? e.agent : 'kalite') }));
