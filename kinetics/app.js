@@ -351,7 +351,7 @@ const CAT_ORDER = ['kalici-oje', 'gunluk-oje', 'base-top-coat', 'jeller', 'tirna
 const CAT_PHOTO = {
   'kalici-oje': ['m/cat-kalici.webp', 'Shield kalıcı oje şişeleri krem zemin üzerinde'],
   'gunluk-oje': ['m/cat-gunluk.webp', 'SolarGel günlük oje şişeleri beyaz zemin üzerinde'],
-  'base-top-coat': ['m/cat-base-top.webp', 'Shield MAX Base kutusu ve şişesi'],
+  'base-top-coat': ['m/cat-base-top.webp', 'Shield MAX Base kutusu ve şişesi', 'dark'],
   'jeller': ['m/cat-jeller.webp', 'Üst üste dizilmiş Jelly Gel kavanozları'],
   'tirnak-bakimi': ['m/cat-tirnak.webp', 'Grapeseed Nail Serum kutusu ve şişesi'],
   'el-ve-ayak-bakimi': ['m/cat-el-ayak.webp', 'Pedicure SPA Pro topuk kremi'],
@@ -427,7 +427,7 @@ function pageHome() {
     <div class="wrap">
       <div class="section__head"><div><h2 class="section__title" id="discover-t">Ürünleri keşfet</h2><p class="section__sub">Aradığın kategoriyi seç.</p></div></div>
       <div class="cats cats--big">${CAT_ORDER.filter(sl => C.get(sl)).map(sl => { const c = C.get(sl), ph = CAT_PHOTO[sl];
-        return `<a class="cat-tile cat-tile--photo" href="#/kategori/${sl}"><div class="cat-tile__img">${img(ph[0], ph[1], '', false, 800)}</div><div><strong>${esc(c.name)}</strong><span>${visibleIn(sl).length} ürün</span></div></a>`; }).join('')}</div>
+        return `<a class="cat-tile cat-tile--photo${ph[2] === 'dark' ? ' cat-tile--dark' : ''}" href="#/kategori/${sl}"><div class="cat-tile__img">${img(ph[0], ph[1], '', false, 800)}</div><div class="cat-tile__cap"><div><strong>${esc(c.name)}</strong><small>${visibleIn(sl).length} ürün</small></div><span class="cat-tile__arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></a>`; }).join('')}</div>
     </div>
   </section>
 
@@ -507,6 +507,7 @@ function pageCategory(slug) {
   return `${crumbs(['#/urunler', 'Ürünler'], [null, c.name])}
   <div class="wrap">
     <header class="page-head"><div><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
+    <div class="listbar">
     <div class="subcats" aria-label="Diğer kategoriler">${D.cats.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
     <div class="toolbar">
       <div class="toolbar__filters" role="group" aria-label="Filtreler">
@@ -517,6 +518,7 @@ function pageCategory(slug) {
       </div>
       <div class="select"><label for="sort" class="sr-only">Sırala</label><select id="sort">
         <option value="rec">Önerilen sıralama</option><option value="asc">Fiyat: düşükten yükseğe</option><option value="desc">Fiyat: yüksekten düşüğe</option><option value="az">İsim: A-Z</option></select></div>
+    </div>
     </div>
     <div id="list"></div>
     <div style="height:80px"></div>
@@ -548,6 +550,7 @@ function pageAll() {
   return `${crumbs([null, 'Tüm ürünler'])}
   <div class="wrap">
     <header class="page-head"><div><h1>Tüm ürünler</h1><p>Kalıcı ve günlük ojeden el ve ayak bakımına, tüm Kinetics serileri.</p></div><p class="count" id="count"></p></header>
+    <div class="listbar">
     <div class="subcats" role="group" aria-label="Kategori">
       <button class="pill" data-acat="" aria-pressed="true">Tümü <small>${vis.length}</small></button>
       ${D.cats.map(c => `<button class="pill" data-acat="${c.slug}" aria-pressed="false">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></button>`).join('')}
@@ -559,6 +562,7 @@ function pageAll() {
       </div>
       <div class="select"><label for="sort" class="sr-only">Sırala</label><select id="sort">
         <option value="rec">Önerilen sıralama</option><option value="asc">Fiyat: düşükten yükseğe</option><option value="desc">Fiyat: yüksekten düşüğe</option><option value="az">İsim: A-Z</option></select></div>
+    </div>
     </div>
     <div id="list"></div>
     <div style="height:80px"></div>
