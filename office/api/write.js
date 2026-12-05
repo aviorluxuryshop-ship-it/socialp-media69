@@ -155,7 +155,7 @@ const OPS = {
     const team = routeTeam(text);
     const named = d.agent && AGENT_BY_ID[d.agent] ? d.agent : source && source.agent ? source.agent : null;
     const routed = named || team.lead;
-    const agents = named ? [named, ...team.agents.filter((a) => a !== named && a !== 'asistan')].slice(0, 3) : team.agents;
+    const agents = named ? [named, ...team.agents.filter((a) => a !== named && a !== 'asistan')].slice(0, team.pipeline ? 5 : 3) : team.agents;
     const steps = agents.length > 1 ? agents.map((a) => ({ agent: a, status: 'bekliyor' })) : undefined;
     const item = {
       id: newId('msg'), at,

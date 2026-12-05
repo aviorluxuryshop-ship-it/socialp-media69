@@ -74,7 +74,7 @@ export const AGENTS = [
     role: 'Instagram ve TikTok verilerini okur, izlenme ve etkileşim analizi çıkarır.',
     keywords: ['instagram', 'tiktok', 'izlen', 'goruntulen', 'istatistik', 'analiz', 'takipci', 'etkilesim', 'begeni', 'erisim'] },
   { id: 'trend', dept: 'sosyal', name: 'Trend Avcısı', initials: 'TA',
-    role: 'Nişinde yükselen sesleri, formatları ve viral videoları bulur.',
+    role: 'Nişinde yükselen sesleri, formatları ve viral videoları bulur. Video işinde o videoya özel trend içerik bulur (genel liste değil).',
     keywords: ['trend', 'viral', 'akim', 'populer', 'ne tutuyor'] },
   { id: 'dm', dept: 'sosyal', name: 'DM Asistanı', initials: 'DA',
     role: 'Yorumlara ve DM\'lere cevap taslağı hazırlar.',
@@ -106,7 +106,7 @@ export const AGENTS = [
     role: 'Hizmetine ihtiyacı olan işletmeleri bulur: sitesi eski ya da yok, sosyal medyası zayıf. Aday listesi ve ilk mesaj taslağı hazırlar.',
     keywords: ['musteri bul', 'aday', 'potansiyel musteri', 'lead', 'isletme bul', 'soguk mesaj', 'outreach'] },
   { id: 'rakip', dept: 'satis', name: 'Rakip Analisti', initials: 'RK',
-    role: 'En önemli ajan: rakiplerin video, post, ürün, site ve reklamlarını izler; neyin tuttuğunu çıkarır, ekip oradan ilham alır.',
+    role: 'En önemli ajan: rakiplerin video, post, ürün, site ve reklamlarını izler; neyin tuttuğunu çıkarır. Video işinde trend bulguları üzerinden rakip videolardan yalnızca fikir alır; kopyalamaz, daha iyisini hedefler.',
     keywords: ['rakip', 'rakipler', 'rakip analizi', 'rakip video', 'rakip post', 'rakip urun', 'benchmark', 'ilham', 'kiyasla'] },
   { id: 'reklam', dept: 'satis', name: 'Reklam Uzmanı', initials: 'RE',
     role: 'Meta ve Google reklam kampanyalarını kurar ve raporlar.',
@@ -208,7 +208,7 @@ export function greetingReplies(kind, seed = Date.now()) {
 // A task that touches more than one desk gets a small team: a lead and up to
 // two helpers, each with their own step. Steps run one after another, in this
 // order, so two agents never edit the same thing at the same time.
-const ORDER = ['referans', 'trend', 'kanca', 'senaryo', 'gorsel', 'kapak', 'karusel', 'editor', 'renk', 'muzik', 'ses', 'kalite', 'caption',
+const ORDER = ['referans', 'trend', 'rakip', 'kanca', 'senaryo', 'gorsel', 'kapak', 'karusel', 'editor', 'renk', 'muzik', 'ses', 'kalite', 'caption',
   'webtasarim', 'webgelistirici', 'sitebekcisi', 'planlayici', 'dm', 'istatistik', 'reklam', 'teklif', 'musteri', 'arsivci', 'gecevardiyasi', 'asistan'];
 
 // When only one desk matches a "make something" task, these partners join it.
@@ -227,8 +227,16 @@ const CHAINS = {
 };
 const MAKE = /\b(yap|hazirla|olustur|cek|kurgula|tasarla|uret|kur|yaz|ac|yeni)\w*/;
 
+// "Video yap" is one chain, never parallel: trend finds content for THIS video,
+// the competitor analyst takes ideas from rival videos (we only borrow ideas and
+// make it better), the writer scripts, the editor cuts, then music is proposed.
+export const VIDEO_PIPELINE = ['trend', 'rakip', 'senaryo', 'editor', 'muzik'];
+const VIDEO = /\b(video|reel|reels|tiktok|short|shorts|klip)\w*/;
+const NARROW = /(muzik|muzig|sarki|ses efekt|whoosh|rakip analiz|trend (bul|ara|analiz)|renk|kapak|caption|altyazi)/;
+
 export function routeTeam(text) {
   const t = fold(text);
+  if (VIDEO.test(t) && MAKE.test(t) && !NARROW.test(t)) return { lead: VIDEO_PIPELINE[0], agents: [...VIDEO_PIPELINE], pipeline: true };
   const scored = [];
   for (const a of AGENTS) {
     if (a.human || a.id === 'asistan') continue;
