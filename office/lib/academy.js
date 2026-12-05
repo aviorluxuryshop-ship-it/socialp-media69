@@ -68,6 +68,7 @@ export function personBlock(ac, userId, agent) {
   if (p.style) lines.push(`İletişim tarzı: ${p.style}`);
   if (p.work) lines.push(`Çalışma tercihi: ${p.work}`);
   if (p.quality) lines.push(`Kalite beklentisi: ${p.quality}`);
+  if (p.deploy) lines.push(`Yayın yeri (bu kişinin tercihi, başka yer önerme): ${p.deploy}`);
   if (liked.length) lines.push('Beğendikleri (puanından): ' + liked.join(' | '));
   if (rejected.length) lines.push('Reddettikleri (puanından): ' + rejected.join(' | '));
   if (mem.length) lines.push('Hafıza: ' + mem.map((m) => `[${m.cat}] ${m.text}`).join(' | '));

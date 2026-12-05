@@ -122,7 +122,7 @@ export default async function handler(req, res) {
       const pick = (k, n) => String(body[k] === undefined ? '' : body[k]).trim().slice(0, n);
       await updateJson(AC, emptyAcademy, (d) => {
         const p = d.profiles[subject] || {};
-        for (const [k, n] of [['name', 40], ['style', 300], ['work', 300], ['quality', 300]]) if (body[k] !== undefined) p[k] = pick(k, n);
+        for (const [k, n] of [['name', 40], ['style', 300], ['work', 300], ['quality', 300], ['deploy', 200]]) if (body[k] !== undefined) p[k] = pick(k, n);
         d.profiles[subject] = p;
       });
       return send(res, 200, { ok: true });

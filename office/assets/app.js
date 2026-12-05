@@ -766,7 +766,7 @@ function viewProjects() {
 }
 
 const VIEWS = { team: viewTeam, brief: viewBrief, reports: viewReports, inbox: viewInbox, chat: viewChat, activity: viewActivity, projects: viewProjects };
-const NAV_TITLE = { team: 'Ekip', brief: 'Brifing', reports: 'Raporlar', inbox: 'İşler', chat: 'Mesajlar', activity: 'Akış', projects: 'Projeler', academy: 'Akademi' };
+const NAV_TITLE = { team: 'Ekip', brief: 'Brifing', reports: 'Raporlar', inbox: 'İşler', chat: 'Mesajlar', activity: 'Akış', projects: 'Projeler', academy: 'Ajanlar' };
 
 const SKELETON = '<section class="pg"><div class="sk sk-h"></div><div class="sk sk-p"></div><div class="sk sk-c"></div><div class="sk sk-c"></div></section>';
 let lastViewHtml = '';
