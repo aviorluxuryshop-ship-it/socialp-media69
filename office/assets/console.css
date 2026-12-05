@@ -1066,3 +1066,11 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .tc-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .tc-form .ac-in { margin: 0; }
 @media (max-width: 720px) { .tc { grid-template-columns: 1fr; } .tc-chs { flex-direction: row; overflow-x: auto; } .tc-call iframe { height: 300px; } }
+.ac-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ac-tags span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--mute); }
+.ac-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; vertical-align: middle; }
+.ac-spark i { display: block; width: 4px; background: var(--ink); border-radius: 2px; opacity: 0.7; }
+.ac-tbl { overflow-x: auto; }
+.ac-tbl table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.ac-tbl th, .ac-tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ac-tbl th { color: var(--mute); font-weight: 600; }

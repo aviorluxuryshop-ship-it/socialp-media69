@@ -3,11 +3,15 @@
 import { MASTER } from './academy/master.js';
 import { EXPERTS } from './academy/experts.js';
 import { trainingFor, COMMON } from './training.js';
+import { EXAM_TASKS } from './academy/exams.js';
 
 export const emptyAcademy = () => ({
   v: 1, master: { versions: [], current: 0 }, agents: {}, learn: [],
   ratings: [], profiles: {}, memory: {}, skills: {},
+  exams: [], usage: [], teach: [],
 });
+
+export const RATING_CATS = ['Uzmanlık kalitesi', 'Teknik doğruluk', 'Görev tamamlama', 'Problem çözme', 'İletişim kalitesi', 'Ekip çalışması', 'Geri bildirime uyum', 'Gelişim hızı', 'Hata oranı', 'Teslimat güvenilirliği'];
 
 export const LEVELS = ['kötü', 'orta', 'iyi', 'çok iyi'];
 export const SKILLS = ['Web tasarımı', 'Web geliştirme', 'Görsel üretimi', 'Video üretimi', 'Kurgu', 'Senaryo ve metin', 'Sosyal medya yönetimi', 'Reklam', 'SEO', 'Marka ve strateji', 'Müşteri iletişimi', 'Veri ve raporlama'];
@@ -105,11 +109,17 @@ export function addLearn(ac, { agent, category, text, by, source }) {
   return item;
 }
 
-export function addRating(ac, { userId, agent, job, score, note, tags }) {
+function cleanCats(c) {
+  const out = {};
+  if (c && typeof c === 'object') for (const k of RATING_CATS) { const n = Math.round(Number(c[k])); if (n >= 1 && n <= 5) out[k] = n; }
+  return out;
+}
+
+export function addRating(ac, { userId, agent, job, score, note, tags, cats }) {
   const s = Math.round(Number(score));
   if (!(s >= 1 && s <= 5)) throw new Error('Puan 1 ile 5 arasında olmalı.');
   if (!EXPERTS[agent]) throw new Error('Bilinmeyen ajan.');
-  const r = { id: `rt_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`, userId, agent, job: clip(job, 60) || null, score: s, note: clip(note, 300), tags: Array.isArray(tags) ? tags.slice(0, 6).map((x) => clip(x, 30)) : [], at: new Date().toISOString() };
+  const r = { id: `rt_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`, userId, agent, job: clip(job, 60) || null, score: s, note: clip(note, 300), tags: Array.isArray(tags) ? tags.slice(0, 6).map((x) => clip(x, 30)) : [], cats: cleanCats(cats), at: new Date().toISOString() };
   ac.ratings.push(r);
   if (ac.ratings.length > 3000) ac.ratings.splice(0, ac.ratings.length - 3000);
   return r;
@@ -133,9 +143,77 @@ export function perfCards(ac, db, agentIds, viewerId) {
       qcChecked: qc.length, qcPassRate: qc.length >= 3 ? Math.round((qcPass / qc.length) * 100) : null,
       note: enough ? '' : 'Yeterli değerlendirme yok (en az 3 puan gerekir).',
       trend: enough ? rs.slice(-10).map((r) => r.score) : [],
+      cats: Object.fromEntries(RATING_CATS.map((k) => { const v = rs.filter((r) => r.cats && r.cats[k]).map((r) => r.cats[k]); return [k, v.length >= 3 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null]; })),
+      exam: lastExam(ac, id),
+      usage: usageOf(ac, id),
     };
   }
   return out;
 }
 
 export const COMMON_RULES = COMMON;
+
+// ---- exams: monthly practical test, graded by the quality agent (or the founder) ----
+export function lastExam(ac, agent) {
+  const done = (ac.exams || []).filter((e) => e.agent === agent && e.status === 'tamam');
+  const e = done[done.length - 1];
+  return e ? { id: e.id, score: e.score, at: e.gradedAt } : null;
+}
+
+export function createExam(ac, agent, by) {
+  if (!EXAM_TASKS[agent]) throw new Error('Bu ajan için sınav yok.');
+  if ((ac.exams || []).some((e) => e.agent === agent && e.status !== 'tamam' && e.status !== 'iptal')) throw new Error('Bu ajanın açık bir sınavı var.');
+  const e = { id: `ex_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`, agent, task: EXAM_TASKS[agent], status: 'bekliyor', by, at: new Date().toISOString() };
+  ac.exams.push(e);
+  if (ac.exams.length > 200) ac.exams.splice(0, ac.exams.length - 200);
+  return e;
+}
+
+export function answerExam(ac, id, answer) {
+  const e = ac.exams.find((x) => x.id === id);
+  if (!e || e.status !== 'bekliyor') throw new Error('Sınav cevap beklemiyor.');
+  const t = clip(answer, 12000);
+  if (t.length < 40) throw new Error('Cevap çok kısa.');
+  e.answer = t; e.status = 'degerlendirme'; e.answeredAt = new Date().toISOString();
+  return e;
+}
+
+export function gradeExam(ac, id, { score, notes, by }) {
+  const e = ac.exams.find((x) => x.id === id);
+  if (!e || e.status !== 'degerlendirme') throw new Error('Sınav değerlendirme beklemiyor.');
+  const n = Math.round(Number(score));
+  if (!(n >= 0 && n <= 100)) throw new Error('Puan 0 ile 100 arasında olmalı.');
+  e.score = n; e.notes = clip(notes, 1500); e.gradedBy = by; e.gradedAt = new Date().toISOString(); e.status = 'tamam';
+  return e;
+}
+
+// ---- usage log (the postman reports what a job cost; no report = no number) ----
+export function addUsage(ac, { agent, model, tokens, costUsd, job }) {
+  if (!EXPERTS[agent]) throw new Error('Bilinmeyen ajan.');
+  const t = Number(tokens); const c = Number(costUsd);
+  if (!(t > 0) && !(c > 0)) throw new Error('Token ya da maliyet gerekli.');
+  ac.usage.push({ agent, model: clip(model, 30), tokens: t > 0 ? Math.round(t) : null, costUsd: c > 0 ? Math.round(c * 10000) / 10000 : null, job: clip(job, 60) || null, at: new Date().toISOString() });
+  if (ac.usage.length > 4000) ac.usage.splice(0, ac.usage.length - 4000);
+}
+export function usageOf(ac, agent) {
+  const u = (ac.usage || []).filter((x) => x.agent === agent);
+  if (!u.length) return null;
+  return { n: u.length, tokens: u.reduce((a, x) => a + (x.tokens || 0), 0), costUsd: Math.round(u.reduce((a, x) => a + (x.costUsd || 0), 0) * 100) / 100 };
+}
+
+// ---- agent-to-agent teaching, kept as a record ----
+export function addTeach(ac, { from, to, topic, text }) {
+  if (!EXPERTS[from] || !EXPERTS[to] || from === to) throw new Error('Ajanlar geçersiz.');
+  const t = clip(text, 1500);
+  if (t.length < 20) throw new Error('Eğitim metni çok kısa.');
+  const item = { id: `th_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`, from, to, topic: clip(topic, 80), text: t, at: new Date().toISOString() };
+  ac.teach.push(item);
+  if (ac.teach.length > 400) ac.teach.splice(0, ac.teach.length - 400);
+  return item;
+}
+
+// What an agent is good at: the UZMANLIK line of its prompt, split into tags.
+export function expertiseTags(agent) {
+  const m = /UZMANLIK:\s*([^\n]+)/i.exec(baseText(agent));
+  return m ? m[1].replace(/\.$/, '').split(/[,;]/).map((x) => x.trim()).filter(Boolean) : [];
+}

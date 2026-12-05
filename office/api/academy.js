@@ -1,13 +1,13 @@
 import { getAuth, loadDb, send, readBody } from './_lib.js';
 import { loadJson, updateJson } from './_store.js';
 import {
-  emptyAcademy, currentOf, historyOf, saveVersion, rollback, composePrompt, addLearn, addRating, perfCards, personBlock,
+  emptyAcademy, RATING_CATS, expertiseTags, createExam, answerExam, gradeExam, addUsage, addTeach, currentOf, historyOf, saveVersion, rollback, composePrompt, addLearn, addRating, perfCards, personBlock,
   LEVELS, SKILLS, LEARN_CATS,
 } from '../lib/academy.js';
 import { AGENTS } from '../lib/roster.js';
 
 // Agent Academy: prompts (versioned), learning proposals, ratings, memory, skills, performance.
-//   GET  list | prompt&agent[&user] | history&target | perf | me | learn
+//   GET  exams | teach | list | prompt&agent[&user] | history&target | perf | me | learn
 //   POST save | rollback | learn | learn-decide | rate | skill | profile | memory-add | memory-remove
 // Prompts: only the founder edits. Ratings, memory, profile and skills belong to one person
 // and are never returned to anyone else; agents read only the person they work for.
@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       const ac = await loadJson(AC, emptyAcademy);
       if (a === 'list' || a === '') {
         return send(res, 200, {
-          levels: LEVELS, skills: SKILLS, learnCats: LEARN_CATS,
+          levels: LEVELS, skills: SKILLS, ratingCats: RATING_CATS, learnCats: LEARN_CATS,
           master: { v: currentOf(ac, 'master').v, custom: currentOf(ac, 'master').custom },
           agents: ids.map((id) => { const c = currentOf(ac, id); return { id, v: c.v, custom: c.custom, at: c.at || null }; }),
         });
@@ -65,6 +65,11 @@ export default async function handler(req, res) {
           ratings: ac.ratings.filter((r) => r.userId === subject).slice(-50), block: personBlock(ac, subject, null),
         });
       }
+      if (a === 'exams') {
+        return send(res, 200, { items: ac.exams.slice(-60).reverse().map((e) => ({ ...e, answer: isFounder || isAgent ? e.answer : undefined })) });
+      }
+      if (a === 'teach') return send(res, 200, { items: ac.teach.slice(-60).reverse() });
+      if (a === 'tags') return send(res, 200, { tags: Object.fromEntries(ids.map((i) => [i, expertiseTags(i)])) });
       if (a === 'learn') {
         if (!isFounder && !isAgent) return fail(res, 403, 'Yalnızca kurucu görür.');
         return send(res, 200, { items: ac.learn.slice(-100).reverse() });
@@ -106,7 +111,33 @@ export default async function handler(req, res) {
 
     if (a === 'rate') {
       if (!subject) return fail(res, 400, 'Kişi yok.');
-      const out = await updateJson(AC, emptyAcademy, (d) => addRating(d, { userId: subject, agent: String(body.agent || ''), job: body.job, score: body.score, note: body.note, tags: body.tags }));
+      const out = await updateJson(AC, emptyAcademy, (d) => addRating(d, { userId: subject, agent: String(body.agent || ''), job: body.job, score: body.score, note: body.note, tags: body.tags, cats: body.cats }));
+      return send(res, 200, { ok: true, id: out.result.id });
+    }
+
+    if (a === 'exam-create') {
+      if (!isFounder) return fail(res, 403, 'Sınavı yalnızca kurucu açar.');
+      const out = await updateJson(AC, emptyAcademy, (d) => createExam(d, String(body.agent || ''), 'founder'));
+      return send(res, 200, { ok: true, exam: out.result });
+    }
+    if (a === 'exam-answer') {
+      if (!isAgent) return fail(res, 403, 'Cevabı ajan yazar.');
+      await updateJson(AC, emptyAcademy, (d) => answerExam(d, String(body.id || ''), body.answer));
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'exam-grade') {
+      if (!isAgent && !isFounder) return fail(res, 403, 'Değerlendirme kalite ajanı ya da kurucu içindir.');
+      const out = await updateJson(AC, emptyAcademy, (d) => gradeExam(d, String(body.id || ''), { score: body.score, notes: body.notes, by: isFounder ? 'founder' : 'kalite' }));
+      return send(res, 200, { ok: true, exam: out.result });
+    }
+    if (a === 'usage-add') {
+      if (!isAgent) return fail(res, 403, 'Kullanımı postacı yazar.');
+      await updateJson(AC, emptyAcademy, (d) => addUsage(d, body));
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'teach') {
+      if (!isAgent) return fail(res, 403, 'Ajanlar arası eğitimi ajan kaydeder.');
+      const out = await updateJson(AC, emptyAcademy, (d) => addTeach(d, body));
       return send(res, 200, { ok: true, id: out.result.id });
     }
 

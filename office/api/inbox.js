@@ -55,7 +55,14 @@ export default async function handler(req, res) {
     const approvals = (db.approvals || []).filter((a) => a.status !== 'bekliyor' && !a.handledAt).map((a) => ({
       id: a.id, agent: a.agent, title: a.title, detail: cut(a.detail, 400), status: a.status, note: a.decisionNote || undefined, task: a.task || undefined,
     }));
-    return send(res, 200, { open: tasks.length + aiPending.length + approvals.length, tasks, chat, ai, approvals: approvals.length ? approvals : undefined });
+    // Academy exams: an agent has to answer (bekliyor), then the quality agent grades (degerlendirme).
+    let exams;
+    try {
+      const ac = await loadJson('academy', emptyAcademy);
+      const ex = (ac.exams || []).filter((e) => e.status === 'bekliyor' || e.status === 'degerlendirme');
+      if (ex.length) exams = ex.map((e) => ({ id: e.id, agent: e.status === 'bekliyor' ? e.agent : 'kalite', examOf: e.agent, step: e.status === 'bekliyor' ? 'cevapla' : 'degerlendir', task: e.task, answer: e.status === 'degerlendirme' ? cut(e.answer, 6000) : undefined, run: runFor(e.status === 'bekliyor' ? e.agent : 'kalite') }));
+    } catch { /* academy not readable: skip exams */ }
+    return send(res, 200, { open: tasks.length + aiPending.length + approvals.length + (exams ? exams.length : 0), exams, tasks, chat, ai, approvals: approvals.length ? approvals : undefined });
   } catch (err) {
     return send(res, 500, { error: 'Veri okunamadı.' });
   }
