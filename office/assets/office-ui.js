@@ -14,7 +14,7 @@ const NOTIF_ICON = { gorev: 'Görev', onay: 'Onay', hata: 'Hata', kalite: 'Kalit
 
 export function installUi(h) {
   const { state, $, esc, api, toast, ago } = h;
-  const views = installViews({ ...h, get attach() { return h.attach; }, attachChips: h.attachChips });
+  const views = installViews({ ...h, get attach() { return h.attach; }, attachChips: h.attachChips, userAv: (u) => userAv(u) });
   Object.assign(h.views, views);
   delete h.views.can; delete h.views.isFounder; delete h.views.isAdmin; delete h.views.waiting; delete h.views.openErrors;
   delete h.views.chat; delete h.views.activity;
@@ -127,7 +127,7 @@ export function installUi(h) {
     $('#me-role').textContent = me ? me.roleLabel || ROLE_LABEL[me.role] : 'Kurucu';
     const av = userAv(me || { name: nm });
     $('#me-av').innerHTML = av;
-    $('#me-btn-m').innerHTML = av;
+    $('#me-btn-m').innerHTML = `${av}<svg class="chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
     document.querySelectorAll('.tab[data-view]').forEach((t) => {
       const v = t.dataset.view;
       const ok = v === 'ai' ? isFounder() || !me : can(v) || !me;
@@ -159,7 +159,7 @@ export function installUi(h) {
     $('#bell-btn').setAttribute('aria-label', n ? `Bildirimler, ${n} okunmamış` : 'Bildirimler');
     const aiPending = isFounder() && (state.db.ai || []).some((c) => c.from === 'kurucu' && !c.answered);
     $('#ai-dot').hidden = !aiPending;
-    $('#ai-card-sub').textContent = aiPending ? 'Düşünüyor…' : 'Düşünme ortağın';
+    $('#ai-card-sub').textContent = aiPending ? 'Düşünüyor…' : 'Ofisinle konuş, fikirlerini paylaş.';
     if (!$('#notif-pop').hidden) drawNotif();
   }
 
@@ -431,13 +431,20 @@ export function installUi(h) {
   function leavePage() { h.setPage(false); h.setPanel(false); const b = $('#panel-btn'); if (b) b.focus(); }
   const go = (v) => { state.view = v; state.openTask = null; state.openReport = null; setPop(null); h.renderView(); const el = $('#view'); if (el) el.scrollTop = 0; };
 
+  async function logout() {
+    try { await api('/api/auth?a=logout', { method: 'POST', body: {} }); await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may be gone */ }
+    location.reload();
+  }
+
   function bindShell() {
     $('#bell-btn').addEventListener('click', (e) => { e.stopPropagation(); if (!$('#notif-pop').hidden) { setPop(null); return; } drawNotif(); setPop('notif'); });
-    const openMenu = (e) => { e.stopPropagation(); if (!$('#me-menu').hidden) { setPop(null); return; } drawMenu(); setPop('menu'); };
-    $('#me-btn').addEventListener('click', openMenu);
-    $('#me-btn-m').addEventListener('click', openMenu);
+    const openMenu = (top) => (e) => { e.stopPropagation(); if (!$('#me-menu').hidden) { setPop(null); return; } drawMenu(); $('#me-menu').dataset.from = top ? 'top' : 'side'; setPop('menu'); };
+    $('#me-btn').addEventListener('click', openMenu(false));
+    $('#me-btn-m').addEventListener('click', openMenu(true));
+    $('#foot-settings').addEventListener('click', openProfile);
+    $('#foot-out').addEventListener('click', logout);
+    $('#ai-card').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('ai'); } });
     $('#search-btn').addEventListener('click', openSearch);
-    $('#search-btn-m').addEventListener('click', openSearch);
     $('#ai-card').addEventListener('click', () => go('ai'));
     $('#more-scrim').addEventListener('click', () => setPop(null));
     document.addEventListener('keydown', (e) => {
@@ -457,10 +464,7 @@ export function installUi(h) {
       else if (a === 'users') await openUsers(false);
       else if (a === 'push') await pushToggle();
       else if (a === 'office') leavePage();
-      else if (a === 'logout') {
-        try { await api('/api/auth?a=logout', { method: 'POST', body: {} }); await api('/api/login', { method: 'DELETE' }); } catch { /* cookie may be gone */ }
-        location.reload();
-      }
+      else if (a === 'logout') logout();
     });
     $('#notif-pop').addEventListener('click', async (e) => {
       const n = e.target.closest('[data-notif]');
@@ -512,6 +516,8 @@ export function installUi(h) {
       const t = e.target.closest('button');
       if (!t) return;
       try {
+        if (t.dataset.viewGo) { go(t.dataset.viewGo); return; }
+        if (t.hasAttribute('data-open-menu')) { e.stopPropagation(); drawMenu(); $('#me-menu').dataset.from = 'top'; setPop('menu'); return; }
         if (t.dataset.itab) { state.itab = t.dataset.itab; state.openTask = null; h.renderView(); return; }
         if (t.dataset.apprDo) {
           t.disabled = true;
@@ -533,6 +539,7 @@ export function installUi(h) {
         if (t.dataset.giveText) { const i = $('#give-input'); i.value = t.dataset.giveText; i.focus(); }
       } catch (err) { toast(err.message); if (t) t.disabled = false; }
     });
+    view.addEventListener('change', (e) => { if (e.target.id === 'perf-range') { state.perfWeeks = Number(e.target.value); h.renderView(); } });
     view.addEventListener('submit', async (e) => {
       if (e.target.matches('[data-ai-form]')) {
         e.preventDefault();

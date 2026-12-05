@@ -42,24 +42,63 @@ export function installViews(h) {
     return `<svg class="linec" viewBox="0 0 ${w} ${hh}" role="img" aria-label="Günlük tamamlanan iş sayısı">${grid}<path class="lc-area" d="${d}L${x(vals.length - 1).toFixed(1)} ${y(0).toFixed(1)}L${x(0).toFixed(1)} ${y(0).toFixed(1)}Z"/><path class="lc-line" d="${d}"/>${dots}${labels}</svg>`;
   }
 
-  const DEPT_TONE = ['#111113', '#5b6cff', '#e2874a', '#2fa05f', '#b04fd8', '#d4232b', '#18a0b8', '#8b8b92'];
-  function donut(parts) {
+  // ---------------------------------------------------------------- Genel Bakış
+  const IC = {
+    users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.6a3 3 0 010 5.8M18 14c2 .7 3 2.4 3 5"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    warn: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',
+    server: '<rect x="4" y="4" width="16" height="6.5" rx="2"/><rect x="4" y="13.5" width="16" height="6.5" rx="2"/><path d="M8 7.2h.01M8 16.7h.01"/>',
+    db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+    bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>',
+  };
+  const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+
+  function tile(ic, label, value, sub, delta, vals, tone, go, warn) {
+    return `<button class="tile2${warn ? ' is-warn' : ''}" type="button" data-go="${go}"><span class="t2-ic">${icon(ic)}</span>
+      <span class="t2-b"><span class="t2-l">${esc(label)}</span><span class="t2-r"><b data-count="${value}">${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${delta ? `<i class="t2-d">${esc(delta)}</i>` : ''}</span></span>${spark(vals, tone)}</button>`;
+  }
+
+  // Smooth line with a soft area, percent axis, bubble on the last point.
+  function smoothPath(pts) {
+    if (pts.length < 3) return pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const p0 = pts[i - 1] || pts[i]; const p1 = pts[i]; const p2 = pts[i + 1]; const p3 = pts[i + 2] || p2;
+      d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  function pctChart(points) {
+    const w = 640; const hh = 230; const pl = 40; const pr = 14; const pt = 30; const pb = 28;
+    const x = (i) => pl + (i / Math.max(1, points.length - 1)) * (w - pl - pr);
+    const y = (v) => pt + (1 - v / 100) * (hh - pt - pb);
+    const pts = points.map((p, i) => [x(i), y(p.v)]);
+    const d = smoothPath(pts);
+    const grid = [0, 25, 50, 75, 100].map((v) => `<line x1="${pl}" x2="${w - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="lc-g"/><text x="${pl - 10}" y="${(y(v) + 4).toFixed(1)}" class="lc-t" text-anchor="end">${v}%</text>`).join('');
+    const labels = points.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${hh - 6}" class="lc-t" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${esc(p.label)}</text>`).join('');
+    const dots = pts.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === pts.length - 1 ? 5 : 3.6}" class="lc-d is-solid"><title>${esc(points[i].label)}: %${Math.round(points[i].v)}</title></circle>`).join('');
+    const last = pts[pts.length - 1];
+    const bub = `<g class="lc-bub" transform="translate(${(last[0] - 30).toFixed(1)} ${(last[1] - 30).toFixed(1)})"><rect width="60" height="22" rx="8"/><text x="30" y="15" text-anchor="middle">%${Math.round(points[points.length - 1].v)}</text></g>`;
+    return `<svg class="linec" viewBox="0 0 ${w} ${hh}" role="img" aria-label="Başarı oranı"><defs><linearGradient id="pgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#111113" stop-opacity="0.13"/><stop offset="1" stop-color="#111113" stop-opacity="0.01"/></linearGradient></defs>${grid}<path class="lc-area2" d="${d}L${last[0].toFixed(1)} ${y(0).toFixed(1)}L${pts[0][0].toFixed(1)} ${y(0).toFixed(1)}Z"/><path class="lc-line" d="${d}"/>${dots}${bub}${labels}</svg>`;
+  }
+
+  const DEPT_TONE = ['#111113', '#ff5a5f', '#a6a6ab', '#ffb3b6', '#6b6b72', '#d9d9dc', '#ff8a8e'];
+  function donut(parts, centerPct) {
     const total = sum(parts.map((p) => p.n));
     if (!total) return '';
     const r = 52; const c = 2 * Math.PI * r; let off = 0;
+    const gap = parts.length > 1 ? 3 : 0;
     const arcs = parts.map((p, i) => {
-      const len = (p.n / total) * c;
-      const el = `<circle cx="70" cy="70" r="${r}" class="dn-a" style="stroke:${DEPT_TONE[i % DEPT_TONE.length]};stroke-dasharray:${len.toFixed(1)} ${(c - len).toFixed(1)};stroke-dashoffset:${(-off).toFixed(1)}"><title>${esc(p.name)}: ${p.n}</title></circle>`;
-      off += len;
+      const len = Math.max(1, (p.n / total) * c - gap);
+      const el = `<circle cx="70" cy="70" r="${r}" class="dn-a" style="stroke:${DEPT_TONE[i % DEPT_TONE.length]};stroke-dasharray:${len.toFixed(1)} ${(c - len).toFixed(1)};stroke-dashoffset:${(-off).toFixed(1)}"><title>${esc(p.name)}: %${p.pct}</title></circle>`;
+      off += (p.n / total) * c;
       return el;
     }).join('');
-    return `<div class="dn"><svg viewBox="0 0 140 140" role="img" aria-label="Departman dağılımı"><circle cx="70" cy="70" r="${r}" class="dn-bg"/>${arcs}<text x="70" y="68" text-anchor="middle" class="dn-n">${total}</text><text x="70" y="86" text-anchor="middle" class="dn-s">teslim</text></svg>
-      <ul class="dn-l">${parts.map((p, i) => `<li><i style="background:${DEPT_TONE[i % DEPT_TONE.length]}"></i><span>${esc(p.name)}</span><b>${p.n}</b></li>`).join('')}</ul></div>`;
-  }
-
-  // ---------------------------------------------------------------- Genel Bakış
-  function tile(label, value, vals, tone, go, warn) {
-    return `<button class="tile${warn ? ' is-warn' : ''}" type="button" data-go="${go}"><span class="tile-l">${esc(label)}</span><b class="tile-v" data-count="${value}">${value}</b>${spark(vals, tone)}</button>`;
+    return `<div class="dn"><svg viewBox="0 0 140 140" role="img" aria-label="Departman performansı"><circle cx="70" cy="70" r="${r}" class="dn-bg"/>${arcs}<g class="dn-c"><text x="70" y="70" text-anchor="middle" class="dn-n">%${centerPct}</text><text x="70" y="86" text-anchor="middle" class="dn-s">Toplam</text></g></svg>
+      <ul class="dn-l">${parts.map((p, i) => `<li><i style="background:${DEPT_TONE[i % DEPT_TONE.length]}"></i><span>${esc(p.name)}</span><b>${p.pct}%</b></li>`).join('')}</ul></div>`;
   }
 
   function approvalCard(a, compact = false) {
@@ -77,7 +116,6 @@ export function installViews(h) {
     const db = state.db;
     const { h: hour } = istanbulNow();
     const greet = hour < 5 ? 'İyi geceler' : hour < 12 ? 'Günaydın' : hour < 18 ? 'İyi günler' : hour < 22 ? 'İyi akşamlar' : 'İyi geceler';
-    const date = new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     const days = lastDays(14);
     const week = days.slice(-7);
     const inbox = db.inbox.filter((m) => m.status !== 'arsiv');
@@ -89,38 +127,59 @@ export function installViews(h) {
     const st = h.agentStatuses();
     const team = AGENTS.filter((a) => !a.human);
     const working = team.filter((a) => st[a.id] === 'working');
-    const doneSeries = series(days, doneItems, doneAtOf);
-    const todayDone = doneSeries[doneSeries.length - 1];
+    const doneWeek = doneItems.filter((m) => { const t = doneAtOf(m); return t && Date.now() - new Date(t).getTime() < 7 * DAY; }).length;
+    const bad = isAdmin() ? errs.length : stuck.length;
+    const statusTxt = bad ? `${bad} ${isAdmin() ? 'açık hata' : 'takılan iş'} var.` : working.length ? `${working.length} ajan şu anda çalışıyor.` : 'Tüm ajanlar hazır, bekleyen sorun yok.';
+
     const tiles = [
-      tile('Çalışan ajan', working.length, series(week, db.activity, (a) => a.at), '#2fa05f', 'team'),
-      tile('Açık iş', open.length, series(week, inbox, (m) => m.at), '#111113', 'inbox'),
-      tile('Bugün biten', todayDone, doneSeries.slice(-7), '#5b6cff', 'inbox'),
-      isFounder() ? tile('Onay bekleyen', apprs.length, series(week, db.approvals || [], (a) => a.at), '#e2874a', 'inbox', apprs.length) : '',
-      isAdmin() ? tile('Hata', errs.length, series(week, db.errors || [], (e) => e.at), '#d4232b', 'inbox', errs.length) : '',
+      tile('users', 'Aktif Ajanlar', working.length, `/ ${team.length}`, '', series(week, db.activity, (a) => a.at), '#2fa05f', 'team'),
+      tile('check', 'Devam Eden İşler', open.length, '', '', series(week, inbox, (m) => m.at), '#8b8b92', 'inbox'),
+      tile('flag', 'Tamamlanan İşler', doneItems.length, '', doneWeek ? `+${doneWeek} bu hafta` : '', series(week, doneItems, doneAtOf), '#2fa05f', 'inbox'),
+      isFounder()
+        ? tile('clock', 'Onay Bekleyen', apprs.length, '', '', series(week, db.approvals || [], (a) => a.at), '#ff5a5f', 'inbox', apprs.length)
+        : tile('warn', 'Takılan İş', stuck.length, '', '', series(week, stuck, (m) => m.blockedAt), '#ff5a5f', 'inbox', stuck.length),
     ].join('');
 
-    // Department split: finished work from the activity feed in the last 30 days, by the agent's department.
-    const byDept = {};
-    for (const a of db.activity) {
-      if (Date.now() - new Date(a.at).getTime() > 30 * DAY) continue;
-      const ag = AGENT_BY_ID[a.agent];
-      if (!ag || ag.human) continue;
-      byDept[ag.dept] = (byDept[ag.dept] || 0) + 1;
+    // Success rate: finished tasks vs tasks that got stuck, per week. Only weeks with work count.
+    const weeks = Math.min(12, Math.max(4, Number(state.perfWeeks) || 6));
+    const blockedOf = (m) => m.blockedAt;
+    const inRange = (t, a, b) => { const x = t ? new Date(t).getTime() : 0; return x > a && x <= b; };
+    const buckets = Array.from({ length: weeks }, (_, i) => { const end = Date.now() - (weeks - 1 - i) * 7 * DAY; return { end, start: end - 7 * DAY }; });
+    let okAll = 0; let badAll = 0;
+    const points = [];
+    for (const b of buckets) {
+      const ok = doneItems.filter((m) => inRange(doneAtOf(m), b.start, b.end)).length;
+      const bd = inbox.filter((m) => inRange(blockedOf(m), b.start, b.end)).length;
+      okAll += ok; badAll += bd;
+      if (ok + bd) points.push({ v: (ok / (ok + bd)) * 100, label: dayShort(dayStr(b.end)) });
     }
-    const deptParts = Object.entries(byDept).map(([id, n]) => ({ name: (DEPT_BY_ID[id] || {}).name || id, n })).sort((a, b) => b.n - a.n).slice(0, 7);
+    const rateAll = okAll + badAll ? Math.round((okAll / (okAll + badAll)) * 1000) / 10 : null;
 
+    // Department performance (30 days): finished vs stuck by the lead agent's department.
+    const dep = {};
+    for (const m of inbox) {
+      const ag = AGENT_BY_ID[m.agent];
+      if (!ag || ag.human) continue;
+      const d = (dep[ag.dept] = dep[ag.dept] || { ok: 0, bad: 0 });
+      if (inRange(doneAtOf(m), Date.now() - 30 * DAY, Date.now() + 1)) d.ok += 1;
+      if (inRange(blockedOf(m), Date.now() - 30 * DAY, Date.now() + 1)) d.bad += 1;
+    }
+    const deptParts = Object.entries(dep).filter(([, v]) => v.ok + v.bad).map(([id, v]) => ({ name: (DEPT_BY_ID[id] || {}).name || id, n: v.ok + v.bad, pct: Math.round((v.ok / (v.ok + v.bad)) * 1000) / 10 })).sort((a, b) => b.n - a.n).slice(0, 6);
+    const deptTotal = sum(deptParts.map((p) => p.n));
+    const deptPct = deptTotal ? Math.round((sum(Object.values(dep).map((v) => v.ok)) / deptTotal) * 1000) / 10 : 0;
+
+    const feed = db.activity.slice(0, 5);
     const woke = db.postmanWokeAt;
-    const sys = [
-      ['Veritabanı', 'Bağlı', 'ok'],
-      ['Ajanlar', `${working.length} çalışıyor, ${team.length - working.length} hazır`, working.length ? 'ok' : 'idle'],
-      ['Postacı', woke ? `Son uyandırma ${ago(woke)}` : 'Henüz uyandırılmadı', woke ? 'ok' : 'idle'],
-      ['Son kayıt', db.updatedAt ? ago(db.updatedAt) : 'Yok', 'ok'],
-      ...(isAdmin() ? [['Açık hata', errs.length ? `${errs.length} açık` : 'Yok', errs.length ? 'bad' : 'ok']] : []),
-    ].map(([k, v, c]) => `<li><i class="sd sd-${c}"></i><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('');
+    const actDays = series(week, db.activity, (a) => a.at);
+    const sysCards = [
+      ['server', 'Sunucu', 'Online', 'ok', ''],
+      ['db', 'Veritabanı', 'Online', 'ok', ''],
+      ['bolt', 'Ajanlar', working.length ? `${working.length} çalışıyor` : 'Hazır', 'ok', spark(actDays, '#2fa05f')],
+      ['globe', 'Postacı', woke ? `Son uyanış ${ago(woke)}` : 'Beklemede', woke ? 'ok' : 'idle', ''],
+    ].map(([ic, k, v, c, sp]) => `<div class="sys2"><span class="s2-ic">${icon(ic)}</span><div><span class="s2-k">${k}</span><span class="s2-v"><i class="sd sd-${c}"></i>${esc(v)}</span></div>${sp}</div>`).join('');
 
-    const feed = db.activity.slice(0, 8);
     const attn = [
-      ...apprs.slice(0, 3).map(approvalCard),
+      ...apprs.slice(0, 3).map((a) => approvalCard(a)),
       ...stuck.slice(0, 3).map((m) => `<article class="kc attn"><header><h4><i class="dot-red"></i>Takılan iş</h4><span class="muted">${esc(agentName(m.agent))}</span></header><ul class="plain"><li data-task="${esc(m.id)}" class="attn-row task is-link" role="button" tabindex="0"><div><b>${esc(m.text)}</b><span>${esc(m.blocked || 'Sebep yazılmamış.')}</span></div>${I.chev}</li></ul></article>`),
     ].join('');
 
@@ -132,20 +191,30 @@ export function installViews(h) {
         <footer>${esc(m.period || '')} · ${esc(ago(m.at))} güncellendi</footer></article>`;
     }).join('');
 
-    return `<section class="pg">
-      ${pgHead(`${greet}, ${esc((state.me && state.me.name) || 'Kurucu')}`, esc(date))}
-      <div class="tiles">${tiles}</div>
+    const me = state.me;
+    return `<section class="pg dash">
+      <header class="pg-h dash-h"><div><h2>${greet}, ${esc((me && me.name) || 'Kurucu')}</h2><p class="stat-line"><i class="sd ${bad ? 'sd-bad' : 'sd-ok'}"></i>${esc(statusTxt)}</p></div></header>
+      <div class="tiles2">${tiles}</div>
       ${attn ? `<div class="attn-grid">${attn}</div>` : ''}
-      <div class="grid-2 g-charts">
-        <article class="kc"><header class="kc-h"><h4>Tamamlanan işler</h4><span class="muted">Son 14 gün · ${sum(doneSeries)} iş</span></header>${sum(doneSeries) ? lineChart(days, doneSeries) : '<p class="muted pad">Henüz biten iş yok. Bir iş tamamlanınca çizgi burada oluşur.</p>'}</article>
-        <article class="kc"><header class="kc-h"><h4>Departman dağılımı</h4><span class="muted">Son 30 gün</span></header>${deptParts.length ? donut(deptParts) : '<p class="muted pad">Henüz teslim kaydı yok.</p>'}</article>
+      <div class="d-row d-perf">
+        <article class="kc perf"><header class="kc-h"><h4>Performans Özeti</h4>
+          <label class="sel-w"><span class="sr-only">Aralık</span><select id="perf-range">${[4, 6, 12].map((n) => `<option value="${n}"${n === weeks ? ' selected' : ''}>Son ${n} Hafta</option>`).join('')}</select></label></header>
+          ${rateAll === null ? '<p class="muted pad">Bu aralıkta biten ya da takılan iş yok. İş tamamlandıkça başarı oranı burada çizilir.</p>' : `<div class="perf-n"><b>%${String(rateAll).replace('.', ',')}</b></div><p class="perf-s">Genel başarı oranı: ${okAll} tamamlanan, ${badAll} takılan</p>${points.length > 1 ? pctChart(points) : '<p class="muted pad">Çizgi için en az iki haftada iş gerekir.</p>'}`}
+        </article>
+        <article class="kc dept"><header class="kc-h"><h4>Departman Performansı</h4><button class="link-btn" type="button" data-go="team">Tümünü Gör ${I.chev}</button></header>
+          ${deptParts.length ? donut(deptParts, String(deptPct).replace('.', ',')) : '<p class="muted pad">Son 30 günde departman verisi yok.</p>'}</article>
       </div>
-      <div class="grid-2 g-side">
-        <article class="kc"><header class="kc-h"><h4>Son aktivite</h4>${feed.length > 6 ? '' : ''}</header>
-          ${feed.length ? `<ul class="timeline is-flat">${feed.map((it) => h.timelineItem(it, true)).join('')}</ul>` : '<p class="muted pad">Bir iş bittiğinde burada görünür.</p>'}</article>
-        <article class="kc"><header class="kc-h"><h4>Sistem durumu</h4></header><ul class="sysl">${sys}</ul></article>
+      <div class="d-row d-act">
+        <article class="kc act"><header class="kc-h"><h4>Son Aktiviteler</h4>${db.activity.length > 5 ? `<button class="link-btn" type="button" data-go="inbox" data-itab="gecmis">Tümünü Gör ${I.chev}</button>` : ''}</header>
+          ${feed.length ? `<ul class="actl">${feed.map((it) => `<li><span class="a-ic">${icon('check')}</span><div><b>${esc(it.title)}</b><small>${esc(ago(it.at))}${it.project ? ` · ${esc(it.project)}` : ''}</small></div>${avatar(it.agent)}</li>`).join('')}</ul>` : '<p class="muted pad">Bir iş bittiğinde burada görünür.</p>'}</article>
+        <article class="kc sysc"><header class="kc-h"><h4>Sistem Durumu</h4><span class="pill-ok${bad ? ' is-bad' : ''}"><i class="sd sd-${bad ? 'bad' : 'ok'}"></i>${bad ? `${bad} sorun var` : 'Tüm Sistemler Çalışıyor'}</span></header>
+          <div class="sys2-g">${sysCards}</div></article>
       </div>
       ${metricCards ? `${secHead('Platformlar')}<div class="grid-2">${metricCards}</div>` : ''}
+      <div class="m-foot">
+        <button class="ai-card ai-card-m" type="button" data-view-go="ai"><span class="ai-card-ic">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>'}</span><span class="ai-card-t"><b>Socialp AI</b><small>Ofisinle konuş, fikirlerini paylaş.</small></span>${I.chev}</button>
+        <button class="me-row" type="button" data-open-menu><span class="me-row-av">${h.userAv ? h.userAv(me) : ''}</span><span class="me-t"><b>${esc((me && me.name) || 'Kurucu')}</b><small>${esc((me && me.roleLabel) || 'Kurucu')}</small></span>${I.chev}</button>
+      </div>
     </section>`;
   }
 
