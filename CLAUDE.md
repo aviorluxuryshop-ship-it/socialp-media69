@@ -30,6 +30,7 @@ Kurallar:
 14. Marka işi: işte bir marka/müşteri adı varsa önce `rakip` adımı o markanın Instagram/TikTok/sitesini analiz edip MARKA PROFİLİ çıkarır (video tarzı, müzik, sayfa görsel dili, ton, fırsat; ayrıntı `training.js` `rakip`). Sonraki ajanlar profile uyar ve aynı tarzda, aynı akışta, daha iyisini yapar. Hiçbir teslimde yapay zekâ izi görünmez, çıktıda "AI" yazılmaz (ortak kural `COMMON`).
 15. Tasarım (görsel, kapak, karusel, reklam, site): marka profili ve gerçek varlıklar (marka logosu, markanın paleti, gerçek fotoğraf, lisans kaydı) olmadan tasarlanmaz; düz vektör/AI görünümlü çıktı reddedilir; `kalite` kapısı bunu denetler (`training.js` `gorsel`: TASARIM PROTOKOLÜ). Tasarımda kalite, limit tasarrufundan önce gelir.
 16. Instagram/TikTok erişimi (marka, hesap, gönderi, video analizi): önce kurucudan bilgisayardan vermesini iste (`blocked` "BİLGİSAYAR: ..."). Bilgisayarda Claude + Chrome eklentisi `/api/inbox?pc=1` işlerini alır ve kurucunun oturumuyla hesapları gezer. vidIQ yalnızca kurucu "vidIQ ile bak" derse ve `vidiq_balance` kredi gösteriyorsa (şu an 3 kredi, 19 Aralık'ta yenilenir). Giriş/CAPTCHA/2FA'yı atlatma, kurucudan iste.
+17. Kaynak depodur: eğitim (`office/lib/training.js`) ve model/çaba ayarı (`office/lib/models.js`) depodaki `main` dosyalarından okunur. Canlı `/api/inbox?training=` ve `run` alanı deploy gecikirse eski olabilir; ikisi ayrışırsa depo geçerlidir. Alt ajana eğitimi bu dosyadan ver.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 
 ## Panel v2 (hesaplar, onay, Socialp AI)
