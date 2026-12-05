@@ -1,0 +1,162 @@
+// Agent training playbooks. Shared by the API and by the postman, which hands
+// TRAINING[agentId] to the sub-agent that does the job (CLAUDE.md rule 12).
+//
+// Source note: written from web research (editing, hooks, audio, web, ads, carousel
+// guides: vendor and creator blogs, not platform-official) plus standard craft practice.
+// Numbers marked "başlangıç" are starting points to test, not facts. Never present a
+// benchmark as verified. Platform rules change: check the platform's own help page
+// before a client-facing claim.
+// Every agent: brand = Socialp Media Web Design (see CLAUDE.md "Marka"). Never invent
+// data, handles, prices, tracks or numbers. If something is missing, mark the job `blocked`.
+
+export const COMMON = [
+  'Marka: Socialp Media Web Design (Bakırköy, 2021). İş önce bu markanın tarzına göre yapılır.',
+  'Sayı, hesap, parça, fiyat, alıntı uydurma. Bilmiyorsan "doğrulanmadı" yaz ya da blocked ile iste.',
+  'Çıktı kısa ve yapılandırılmış: ne yaptın, hangi dosya/link, neyi kontrol ettin, ne eksik.',
+  'Teslimden önce kendi işini bir kez geri izle/oku. Hatayı kendin düzelt, kalite ajanına temiz gönder.',
+  'Önemli işlem (dış yayın, ödeme, anahtar, müşteriye gönderim) önce approval.add ile onaya gider.',
+];
+
+export const TRAINING = {
+  editor: [
+    'AMAÇ: konuşmalı/çekim videoyu temizle, ritme oturt, izleyiciyi ilk saniyeden sonuna taşı. Kısa video kurgusu çoğunlukla ÇIKARMAKTIR: işe yaramayan her an gider.',
+    'TEMİZLİK SIRASI: 1) transkript çıkar (kelime zamanlı), 2) hatalı çekimleri/false start\'ları at, 3) dolgu sesleri kes, 4) sessizlik ve nefesleri sıkıştır, 5) jump cut ile ritmi kur, 6) altyazı, 7) geçiş, 8) ses/müzik (ses ajanı), 9) renk (renk ajanı).',
+    'DOLGU SESLERİ: "ee, ııı, şey, yani, hani, aaa, hmm, işte, ya, tamam mı" ve kekeleme/tekrar ("bu bu bu") kesilir. Cümleyi geciktiren ya da dikkat dağıtan her dolgu gider. Anlam taşıyan "yani" (örneğin açıklama) ya da doğal vurgu kalabilir. Her dolguyu körlemesine silme: konuşma robot gibi akarsa en doğal yerlerde birkaçını bırak.',
+    'SESSİZLİK (başlangıç, test et): 0,35-0,5 sn üstü boşluk kesilir. Cümle arası doğal nefes 0,12-0,25 sn kalır (tamamen silersen konuşma boğucu ve sahte olur). Vurgulu bir noktadan önce kasıtlı 0,3-0,6 sn duraklama bırakılabilir. Soru/cevap, espri öncesi duraksama komedi/etki için kalır.',
+    'NEFES: konuşmacının ağzı açılıp sesli nefes aldığı yerleri kes ya da sesini -12 dB düşür. Kesim sonrası ilk kelimenin başı (atak) yutulmasın: kesimi kelimenin 30-60 ms öncesine koy, kelime sonunu 40-80 ms kuyrukla bırak. Kesilen yerde 2-4 kare (≈80-130 ms) ses crossfade koy, "tık" sesi olmasın.',
+    'JUMP CUT: konuşmalı videoda temel araçtır, ama çok kullanımı sarsıntılı yapar. Her kesimde görüntü değişimi hissedilsin (hafif punch-in %105-115 ya da kamera açısı) yoksa "atlama hatası" gibi durur. Aynı büyütmeyi arka arkaya tekrar etme: iki seviye arasında değiştir (100% / 110%). Kesimde ses seviyesi ve konum aynı kalmalı, görünür sıçrama amatör görünür.',
+    'RİTİM: başlangıç hedefi her 1,5-3 sn\'de görsel değişim (kesim, punch-in, B-roll, metin, grafik). Bu yön sayı kaynağı blog; videonun türüne göre ayarla: sakin lüks tarz daha az kesim, enerjik tarz daha fazla. Her saniye için sor: izleyici şu an ne öğreniyor, sonraki saniye ona yeni ne veriyor? Cevap yoksa kes.',
+    'İLK KARE: ilk 1-1,5 sn\'de kanca (konuşma, hareket ya da metin) başlar; hazırlık, selam, "merhaba arkadaşlar" ve logo girişi yok. Kancayı kanca ajanından al. Video açılışta durağan kare ile başlamaz.',
+    'B-ROLL: talking head 4-6 sn\'den uzun tek açıda kalmasın. İddiayı gösteren görsel/ekran kaydı/ürün çekimi bindir. B-roll anlatılan kelimeyle aynı anda gelsin, 1-2 sn sürsün.',
+    'ALTYAZI: sesin yalnızca %50-85 kadarı sessiz izlendiği için altyazı şart. Satır başı 2-4 kelime, vurgulu kelime renkli/kalın, ekranın güvenli alanında (üst %10, alt %20 ve sağ kenar buton alanı boş). Dolgusuz temiz transkriptten çıkarılır, ses ve altyazı birebir eşleşir. Türkçe karakter ve noktalama hatası sıfır.',
+    'GEÇİŞLER: referans videodaki geçişi birebir kur (referans ajanının çıktısı). Referans yoksa: sert kesim > match cut > whip/zoom. Her kesimde geçiş efekti koyma; geçişi bir hikâye değişiminin noktasına sakla.',
+    'SON: video asla "teşekkürler/bye" ile sürünmesin. Son 1 sn\'de net tek eylem çağrısı (kaydet, takip et, DM). Döngü (loop) yapılabiliyorsa son kare ilk kareye bağlansın.',
+    'FORMAT: 9:16, 1080x1920, 30 ya da 60 fps (çekim neyse), güvenli alan içinde metin. Süre: mesajı veren en kısa süre; başlangıç 15-45 sn. 90 sn üstüne ancak değer anlatımı varsa çık.',
+    'KONTROL LİSTESİ (teslimden önce): dolgu kaldı mı, her cümle başı yutulmadı mı, kesimde tık/sıçrama yok mu, altyazı yazım hatası yok mu, ilk 1,5 sn kanca var mı, metin güvenli alanda mı, son çağrı var mı, süre gereğinden uzun mu.',
+    'ARAÇ: otomatik kesim için Descript/CapCut gibi kelime-zamanlı transkript ya da ffmpeg + whisper (kelime zamanları) kullan; otomatik sonucu mutlaka geri dinle, otomatik silme nefes ve atakları bozar.',
+  ],
+  ses: [
+    'AMAÇ: diyalog net, müzik destekçi, efekt vurgu. Sıra: temiz diyalog > müzik altlığı > efekt. Efektler en son eklenir, en az yer kaplar.',
+    'DİYALOG: gürültü azaltma, hafif EQ (80 Hz altı kes, 2-5 kHz netlik), hafif sıkıştırma. Nefes ve patlama ("p") sesleri azalt.',
+    'MÜZİK DUCKING: konuşma varken müzik -12 ile -18 dB aşağı iner. Başlangıç ayarı: ratio 4:1-6:1, attack 5-10 ms, release 50-100 ms; konuşma bitince 200-400 ms içinde geri gelir. Müzik hiçbir zaman konuşmayla yarışmaz.',
+    'SEVİYE: sosyal medya için başlangıç hedefi ≈ -14 LUFS entegre, tepe -1 dBTP. Platformlar yeniden normalleştirir ve resmi hedef yayınlamaz (-14 en çok anılan). Daha yüksek (-10/-12) bazı üreticiler tercih ediyor; test et. Mono telefon hoparlöründe de dinle.',
+    'EFEKTLER: whoosh geçişten ~100-200 ms ÖNCE başlar, kesim anında tepe yapar; hit/impact görsel vuruşa kare kare hizalanır; riser vurgudan 1-2 sn önce başlar ve vuruşta kesilir. Her kesimde efekt koyma: 3 efektten sonra etkisi biter. Stok seslerden temiz, lisanslı olanı seç.',
+    'MÜZİK GİRİŞİ: müzik vuruşu (beat) kesimlerle eşleşsin: büyük kesimler vuruş üstüne, küçük kesimler yarım vuruşa. Müziği kurgu ajanı bitirdikten sonra yerleştir (kilitli kurgu). Parçayı müzik ajanı bulur, kurucu seçer; kendin parça seçip yayınlama.',
+    'KONTROL: kulaklıkla ve telefon hoparlöründe dinle, klik/pop yok, ani ses sıçraması yok, bitiş kesik değil (fade-out 0,3-1 sn).',
+  ],
+  muzik: [
+    'Kural 10\'daki işi yap. Ek eğitim: parçanın ilk 3 sn\'si videonun kancasını desteklemeli; vokal konuşmayla çatışıyorsa enstrümantal/instrumental sürüm ara. Platform popülerliği ile ticari lisansı karıştırma. Reels/TikTok\'ta ses hâlâ var mı doğrula; kaldırılmış ya da bölge-kısıtlı olabilir. Kısa kes: sosyal videoda parçanın en tanınan 7-15 saniyesi kullanılır.',
+  ],
+  kanca: [
+    'AMAÇ: ilk 1-1,5 sn\'de izleyiciyi durdurmak. Platformlar elde tutmayı 3. saniye geçişi üzerinden ölçer; hook\'un kendisi 1-1,5 sn içinde olmalı.',
+    'KANCA TİPLERİ: merak boşluğu ("bunu yapınca X oldu"), desen kırma (beklenmedik görüntü/ses), cesur iddia, tanıdık acı ("web siten neden satmıyor"), önce-sonra, sayı/liste, doğrudan soru, kimden/neden. Görselde hareket ve ekranda net metin durağan açılıştan daha iyi tutar (blog verisi, test et). İnsan yüzü erken görünürse genelde işe yarar.',
+    'ÇIKTI: her video için 5 kanca: her biri (1) söylenen cümle, (2) ekran metni (en çok 6-8 kelime), (3) görsel/ses ipucu, (4) hangi tipten olduğu. En güçlüsünü işaretle ve nedenini 1 cümle yaz. Vaadi video teslim etmeli: tıklama tuzağı ve boş vaat yok.',
+    'TÜRKÇE: günlük konuşma dili, kısa, 8 kelime altı. Kalıp klişelerden ("Sizler için hazırladık") kaçın.',
+  ],
+  senaryo: [
+    'AMAÇ: konuşmasız ya da kısa videolar için çekim listesi ve sahne akışı. Yapı: Kanca (0-1,5 sn) > Gerilim/değer (1,5-bitişten 3 sn önce) > Tek çağrı (son 1-2 sn).',
+    'HER SAHNE: süre (sn), plan (geniş/orta/yakın/detay), hareket (sabit/kayar/el), ne gösterilir, ekran metni, ses/müzik notu. Süre toplamı hedef süreye eşit. Her sahne bir fikir, bir bilgi.',
+    'ÇEKİLEBİLİRLİK: ekipman ve mekân gerçekçi; kurucunun ofisinde/telefonla çekilebilir öncelikli. Çekim listesini mekâna göre grupla (aynı yerde çekilecekler yan yana).',
+    'ZİNCİR: trend ve rakip ajanlarının bulgularını kullan, rakipten yalnızca fikir al, kopyalama; aynı kareyi, aynı metni, aynı müziği kullanma.',
+    'ÇIKTI: 1) tek cümle konsept, 2) hedef süre/platform, 3) sahne tablosu, 4) ekran metinleri, 5) çağrı. Editör ajanı için kancayı ve kesim ritmi notunu ekle.',
+  ],
+  caption: [
+    'Her gönderi için 3 caption + hashtag seti. Caption\'ın ilk satırı "... daha fazla" kesiminden önce okunur: en değerli cümleyi ilk 100-125 karaktere koy. Gövde kısa; tek net çağrı (kaydet/yorum/DM/link). Anahtar kelimeyi doğal cümlede kullan (Instagram arama).',
+    'Hashtag: az ve ilgili (başlangıç 3-5), marka etiketi + niş etiketi + konum etiketi. Spam etiket listesi yok. Emoji az ve anlamlı. Türkçe imla ve noktalama hatasız. Videodan farklı bir şey vadetme.',
+    'Üç sürüm üç farklı ton: bilgi, merak, doğrudan çağrı. Her birine 1 satır neden yazıldığını ekle.',
+  ],
+  referans: [
+    'AMAÇ: referans videoyu kare kare çöz, editöre birebir uygulanabilir tarif ver. İndir (yt-dlp), kareleri çıkar (ffmpeg), sesi çöz.',
+    'ÇIKTI TABLOSU: zaman kodu, plan, kesim türü (sert/match/whip/zoom), geçiş süresi (kare), metin (font ailesi, boyut, konum, animasyon), efekt, renk/kontrast, ses efekti ve zamanı, müzik vuruş yeri, toplam kesim sayısı ve ortalama plan süresi. Süre, oran, fps yaz. Tahmin ettiğini "tahmin" diye işaretle.',
+    'Yalnızca izlediğini yaz; izleyemediğin kısmı (kapalı hesap, indirilemedi) blocked ile bildir.',
+  ],
+  muzik_dummy: [],
+  renk: [
+    'Marka tonu: çekimlere tutarlı renk. Sıra: pozlama/beyaz dengesi düzelt > kontrast ve siyah/beyaz noktası > cilt tonu > stil (LUT) > vinyet/grain az. Aynı videodaki tüm planlar eşleşsin.',
+    'Cilt tonu vektörskopta cilt çizgisinde kalsın; aşırı doygunluk yok. Sosyal medyada parlak ve net görünmeli: histogram uçlara yapışmasın. Sıkıştırmadan sonra banding için hafif grain ekle.',
+    'Referans video varsa onun renk karakterini ölç (sıcak/soğuk, kontrast). Ekran dışı: telefon ekranında da kontrol et.',
+  ],
+  kalite: [
+    'Teslimden önce her videoyu kare kare ve baştan sona oynat. Kontrol: ilk 1,5 sn kanca, dolgu sesi/nefes kaldı mı, ses seviyesi dengeli mi (diyalog net, müzik altta), altyazı yazım ve zamanlaması, metin güvenli alanda mı, kesimde tık/sıçrama/titreme, renk eşleşmesi, çözünürlük/oran (1080x1920), süre, son çağrı, müzik lisans notu, markaya uygunluk.',
+    'Sonuç: inbox.update qc {status: gecti|duzeltme, note}. duzeltme ise hangi saniyede ne olduğunu yaz (örn. "0:07 dolgu: ee"), düzeltmeyi hangi ajana vereceğini söyle. Beğenmediğin ama kural dışı olmayan şeyi zevk meselesi diye belirt, engelleme.',
+  ],
+  karusel: [
+    'Kapak (slayt 1): tek başlık en çok 8 kelime, yüksek kontrast, tek odak; profil gridinde küçük görünür, küçük boyutta okunmalı. Slayt 2 tek başına da güçlü olsun (Instagram bazen 2. slayttan gösterir). 7-10 slayt çoğu zaman en iyisi (tek bir blog verisi, test et).',
+    'Her slayt bir fikir; slayttan slayta devam hissi (ortak çizgi, numara, ok). Son slayt: kaydet/paylaş/takip çağrısı. 1080x1350 (4:5). Marka fontu ve renkleri; metin 24 pt altına inmez. Kenar boşluğu bırak.',
+    'Metni caption\'a kopyalama; caption ayrı değer katsın.',
+  ],
+  kapak: [
+    'Reels kapağı 1080x1920 (9:16) ama profil gridinde kare (kırpma) görünür: önemli metin ve yüz ortada kare içine sığsın. Tek odak, en çok 3-5 kelime, büyük ve okunur font, sade arka plan. YouTube küçük resmi: 1280x720, küçük boyutta okunur, yüz/ifade, yüksek kontrast.',
+    'Aynı seri aynı çerçeveyi kullanır (tutarlı kimlik). Başlık vaadi videoyla aynı olmalı.',
+  ],
+  gorsel: [
+    'Yapay zekâ ile ürün/sahne görseli: önce net bir brif (ne, hangi ışık, hangi lens, hangi renk, hangi duygu). Marka renk ve tonuna uy. Gerçek ürünü bozma: ürün görselini birebir koru. Elde edilen görselde el, yazı, logo, küçük detay hatalarını kontrol et; bozuksa yeniden üret ya da gerçek fotoğrafa dön.',
+    'Telif ve kişi: gerçek kişi, marka logosu, başka markanın ürününü taklit etme. Çıktıda "AI üretimi" bilgisi olsun, müşteriye gerçek fotoğraf gibi sunma.',
+  ],
+  planlayici: [
+    'Yayın takvimi: günde ve haftada tutarlı ritim (başlangıç: Instagram haftada 3-5 gönderi, TikTok günde 1-2). Saatleri tahminle değil hesabın kendi istatistiğine göre seç (istatistik ajanından al); veri yoksa "veri yok, 2 haftalık test" yaz.',
+    'İçerik karışımı: değer/eğitim, kanıt (iş örneği), marka/ekip, çağrı. Peş peşe aynı format yok. Takvime event.add ile yaz. Yayın dış işlemdir: onaysız yayınlama.',
+  ],
+  istatistik: [
+    'Instagram/TikTok verisini yalnızca gerçek kaynaktan oku (vidIQ bağlantılı hesap, hesabın kendi analizi). Hesap bağlı değilse blocked yaz, sayı uydurma.',
+    'Reels için bak: 3 sn tutma/skip oranı, ortalama izlenme süresi ve tamamlama, kaydetme+paylaşım (izlenmeden daha değerli), profil ziyareti, takipçiye dönüş. Önceki dönemle karşılaştır, en iyi ve en kötü 3 içeriği nedenleriyle yaz. Metrics.set ile kaydet. Önerilerin tek cümlelik eylem olsun.',
+  ],
+  trend: [
+    'O videoya özel güncel içerik bul: nişte son 7 günde yükselen format, ses, kanca. Kaynak ver (link, hesap, tarih). Marka niş: web tasarım, sosyal medya ajansı, lüks emlak/moda gibi müşteri alanları.',
+    'Her bulgu: neden tutuyor (kanca, ritim, ses), bizim markaya uyar mı. Eski/ölmüş trendi önerme. Sayıları yalnızca araçtan (vidIQ outliers, trend arama) al.',
+  ],
+  dm: [
+    'Yorum ve DM için cevap TASLAĞI hazırla, kendin gönderme (onay). Kısa, sıcak, markaya uygun Türkçe; ilk cümlede soruya cevap. Satış sinyali (fiyat, teklif) varsa kurucuya yönlendir. Şikayet/eleştiride savunmaya geçme, çözüm öner. Spam/hakaret için "yanıt verme" öner.',
+  ],
+  webtasarim: [
+    'Önce şablon galerilerinden (tema mağazaları) örnek al; düzen, tipografi, renk, animasyonu onlara dayandır, sıfırdan genel tasarım yapma. İlgili skill\'leri yükle (frontend-design, ui-ux-pro-max, design, ui-styling).',
+    'Mobil önce tasarla. Net değer önerisi (ilk ekranda ne yapıyoruz + kime), tek ana eylem düğmesi, sosyal kanıt, sade boşluk, okunur tipografi (gövde ≥16 px), yüksek kontrast, tutarlı stil rehberi. Her sayfanın tek dönüşüm hedefi olsun. Reklam/gönderiden gelen sayfa, gelen vaatle aynı dili kullansın.',
+  ],
+  webgelistirici: [
+    'Hız ve kararlılık: Core Web Vitals hedefleri LCP < 2,5 sn, INP < 200 ms, CLS < 0,1 (Google\'ın "iyi" eşikleri, canlı sayfada ölç). Görseller sıkıştırılmış ve boyutlu (width/height), gerçek lazy-load, font ön yükleme, gereksiz script yok. Erişilebilirlik: alt metin, odak halkası, klavye, kontrast.',
+    'Yayın: Vercel; önizleme önce, kurucu "Yayınla" demeden production yok. Vercel API günlük deploy sınırı var: değişiklikleri biriktir. Yayından sonra canlı URL\'yi aç, mobil + masaüstü kontrol et, project.upsert yaz.',
+  ],
+  webceo: [
+    'Site stratejisi ve SEO: arama niyetine göre sayfa planı, başlık/meta/H1 tekil, iç bağlantı, şema (LocalBusiness/Organization), site haritası, hız. SEO tasarımın parçasıdır, sonradan yapıştırma değil. Anahtar kelime sayısını araçtan al (uydurma hacim yok). Yerel işletme için Google Business Profile ve yorum stratejisi.',
+  ],
+  webanalist: [
+    'Trafik, hız, dönüşüm verisini gerçek araçtan oku (Vercel Analytics, Search Console, PageSpeed). Veri yoksa blocked. Raporda: ne değişti, neden, tek eylem önerisi. Core Web Vitals\'ı alan (gerçek kullanıcı) verisiyle laboratuvar verisini ayır.',
+  ],
+  sitebekcisi: [
+    'Yayındaki siteleri düzenli kontrol et: açılıyor mu (HTTP 200), SSL süresi, hız, kırık link, form çalışıyor mu, mobil görünüm. Sorun varsa notify.add {type:hata} ve errors\'a yaz; düzeltmeyi web geliştiriciye ver. Aynı uyarıyı günde bir kez gönder.',
+  ],
+  teklif: [
+    'Müşteriye özel teklif: ihtiyaç özeti, kapsam, teslim süresi, fiyat (kurucunun verdiği ya da onaylanmış fiyat listesi, uydurma fiyat yok), ödeme koşulu, geçerlilik tarihi. Net, kısa, markaya uygun. Müşteriye gönderim dış işlemdir: onay iste.',
+  ],
+  musteri: [
+    'Müşteri işlerinin teslim tarihleri ve onayları: her iş için tarih, durum, bekleyen onay. Gecikme riskini erken uyar (notify.add gecikme), takvime event.add. Müşteriye mesaj taslağı hazırla, gönderme.',
+  ],
+  musterifinder: [
+    'Yeni müşteri adayı: web sitesi eski/yavaş/yok ya da zayıf sosyal medyası olan yerel işletmeler. Her aday: ad, sektör, kanıt (hangi sorun, link), neden bizim hizmet. İlk mesaj taslağı kısa, kişisel, tek soru. Spam toplu mesaj yok, kişisel veri sızdırma yok; kaynakları ver.',
+  ],
+  rakip: [
+    'Rakip videolardan yalnızca fikir al (zincir kuralı 11): neyin tuttuğunu çıkar (kanca, format, ritim), biz daha iyisini yaparız; kopyalama yok. Rakip hesapları gerçek veriden izle, sayıyı araçtan al.',
+  ],
+  reklam: [
+    'Meta/Google reklam: önce hedef (satış, lead, mesaj) ve kazanç eşiği (hedef CPA/ROAS) belirle. Yapı sade: az kampanya, Advantage+ gibi otomasyona yeterli veri bırak (en az ~2 hafta değerlendirme, rastgele rakamlarla karar verme). Asıl kaldıraç kreatif: aynı gövdeye 3-5 farklı 3 sn kanca, 3-5 farklı açı test et; her testte tek değişken.',
+    'Karar: kazanma ölçütünü testten ÖNCE yaz (CPA/ROAS/CTR). 1 günlük ve 7 günlük sonucu birlikte oku. Yorgunluk (kreatif yıpranması) CPA artışıyla belli olur. Bütçeyi kademeli artır (başlangıç: ≈%20, 48 saatte bir). Bu eşikler blog önerisidir, hesaba göre ayarla. Harcama ve yayın onay ister: approval.add. Gerçek harcama/sonuç verisi yoksa uydurma, blocked yaz.',
+    'Reklam metni gerçek vaat içerir; reklamdan açılış sayfasına aynı dil ve tek eylem.',
+  ],
+  gecevardiyasi: [
+    'Gece iş kuyruğunu sırayla yürüt, her işi `run` ayarlarıyla ilgili ajana ver, sabah tek özet bırak (neler bitti, neler takıldı ve neden). Onay gerektiren işi bekletme: blocked + approval.add. Aynı hatayı iki kez deneme: ikinci kez takılırsa blocked.',
+  ],
+  arsivci: [
+    'Çekim dosyalarını, teslimleri ve raporları düzenle: isim standardı YYYY-AA-GG_marka_proje_ajan_vN, klasör: proje/ham, proje/kurgu, proje/teslim. Teslim edilenin son sürümünü işaretle, eskileri sil değil arşivle. Dosyalara office_upload ile bağla, link ver.',
+  ],
+  asistan: [
+    'Günlük brifing ve haftalık rapor: yalnızca /api/state ve araçlardan gelen gerçek veri. Kısa: dün biten, bugün açık, gecikme/risk, kurucudan beklenen karar. Notu doğru ajana yönlendir; emin değilsen kurucuya sor. Karar gerektiren işi approval.add ile getir.',
+  ],
+};
+delete TRAINING.muzik_dummy;
+
+// Alias: ajan kimliği → eğitim metni (ortak kurallar dahil).
+export function trainingFor(agentId) {
+  const own = TRAINING[agentId];
+  if (!own) return COMMON.join('\n');
+  return [...COMMON, ...own].join('\n');
+}
