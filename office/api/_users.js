@@ -30,7 +30,7 @@ export async function loadUsers({ fresh = false, forWrite = false } = {}) {
     try {
       etag = (await head(PATH)).etag || null;
     } catch (err) {
-      if (!/not.?found|404/i.test(String(err && (err.name + err.message)))) throw err;
+      if (!/not.?found|does not exist|404/i.test(String(err && (err.name + ' ' + err.message)))) throw err;
       return { data: empty(), etag: null };
     }
   }

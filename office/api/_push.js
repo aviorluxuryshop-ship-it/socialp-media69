@@ -9,7 +9,7 @@ const opts = { access: 'private', allowOverwrite: true, addRandomSuffix: false, 
 async function load(forWrite) {
   let etag = null;
   if (forWrite) {
-    try { etag = (await head(PATH)).etag || null; } catch (e) { if (!/not.?found|404/i.test(String(e && (e.name + e.message)))) throw e; return { data: { subs: [] }, etag: null }; }
+    try { etag = (await head(PATH)).etag || null; } catch (e) { if (!/not.?found|does not exist|404/i.test(String(e && (e.name + ' ' + e.message)))) throw e; return { data: { subs: [] }, etag: null }; }
   }
   try {
     const r = await get(PATH, { access: 'private', useCache: false });

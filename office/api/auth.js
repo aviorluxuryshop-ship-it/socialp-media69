@@ -11,6 +11,7 @@ const fail = (res, code, error) => send(res, code, { error });
 const LOCK_AFTER = 6;
 const LOCK_MS = 10 * 60e3;
 const code = () => String(process.env.OFFICE_FOUNDER_CODE || '');
+const founderEmail = () => normEmail(process.env.OFFICE_FOUNDER_EMAIL || 'aviorluxuryshop@gmail.com');
 
 function tidyFails(list) {
   const cut = Date.now() - LOCK_MS;
@@ -33,7 +34,7 @@ export default async function handler(req, res) {
       const { data } = await loadUsers({ fresh: true });
       return send(res, 200, {
         signedIn: Boolean(auth.who), who: auth.who, user: me ? pub(me) : null,
-        founderExists: founderExists(data), enforce: enforced(), setupReady: Boolean(code()),
+        founderExists: founderExists(data), enforce: enforced(), setupReady: true,
       });
     }
 
@@ -61,12 +62,12 @@ export default async function handler(req, res) {
     if (a === 'setup' && req.method === 'POST') {
       const { data } = await loadUsers({ fresh: true });
       if (founderExists(data)) return fail(res, 409, 'Kurucu hesabı zaten var.');
-      if (!code()) return fail(res, 503, 'Kurulum kodu tanımlı değil.');
       if (tidyFails(data.setupFails).length >= LOCK_AFTER) return fail(res, 429, 'Çok fazla deneme. 10 dakika sonra tekrar dene.');
       const email = normEmail(body.email);
-      if (String(body.code || '') !== code()) {
+      // Founder = the owner's e-mail. Anyone else needs the setup code.
+      if (email !== founderEmail() && !(code() && String(body.code || '') === code())) {
         await updateUsers((d) => { d.setupFails = [...tidyFails(d.setupFails), Date.now()]; });
-        return fail(res, 401, 'Kurulum kodu yanlış.');
+        return fail(res, 403, 'Kurucu hesabı yalnızca kurucunun e-postasıyla açılır.');
       }
       if (!validEmail(email)) return fail(res, 400, 'Geçerli bir e-posta yaz.');
       if (String(body.password || '').length < 8) return fail(res, 400, 'Şifre en az 8 karakter olmalı.');

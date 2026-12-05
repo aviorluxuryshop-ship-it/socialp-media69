@@ -54,7 +54,7 @@ export function installUi(h) {
     if (kind === 'login') {
       f.innerHTML = `${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre', 'password', 'autocomplete="current-password" required')}${err}<button class="btn btn-primary btn-go" type="submit">Giriş yap</button>`;
     } else if (kind === 'setup') {
-      f.innerHTML = `<p class="af-note">İlk kurulum: kurucu hesabını oluştur. Kurulum kodu yalnızca sende.</p>${field('af-code', 'Kurulum kodu', 'password', 'autocomplete="off" required')}${field('af-name', 'Adın', 'text', 'autocomplete="name"')}${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
+      f.innerHTML = `<p class="af-note">İlk kurulum: kurucu e-postanla hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name"')}${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
     } else if (kind === 'invite') {
       f.innerHTML = `<p class="af-note">Davet edildin${extra.role ? `: <b>${esc(ROLE_LABEL[extra.role] || '')}</b>` : ''}. Kendi hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name" required')}${field('af-email', 'E-posta', 'email', `autocomplete="username" required value="${esc(extra.email || '')}"${extra.email ? ' readonly' : ''}`)}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
     }
@@ -71,7 +71,7 @@ export function installUi(h) {
     try {
       let out;
       if (kind === 'login') out = await api('/api/auth?a=login', { method: 'POST', body: { email: v('af-email'), password: $('#af-pass').value } });
-      else if (kind === 'setup') out = await api('/api/auth?a=setup', { method: 'POST', body: { code: $('#af-code').value, name: v('af-name'), email: v('af-email'), password: $('#af-pass').value } });
+      else if (kind === 'setup') out = await api('/api/auth?a=setup', { method: 'POST', body: { name: v('af-name'), email: v('af-email'), password: $('#af-pass').value } });
       else out = await api('/api/auth?a=accept', { method: 'POST', body: { token: state.inviteToken, name: v('af-name'), email: v('af-email'), password: $('#af-pass').value } });
       if (state.inviteToken) { history.replaceState(null, '', '/'); state.inviteToken = null; }
       state.me = out.user;
