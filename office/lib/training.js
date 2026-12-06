@@ -9,6 +9,8 @@
 // Every agent: brand = Socialp Media Web Design (see CLAUDE.md "Marka"). Never invent
 // data, handles, prices, tracks or numbers. If something is missing, mark the job `blocked`.
 
+import { skillRule } from './skills.js';
+
 export const COMMON = [
   'ÖNİZLEME KURALI: Hiçbir iş (site, video, görsel, reklam, paylaşım) hemen yayına girmez. Önce önizleme verilir (önizleme bağlantısı, taslak ya da ek dosya), sahibi onaylamadan canlıya alınmaz ya da paylaşılmaz. `inbox.update` `blocked` ile "önizleme hazır, onay bekliyor" yaz; onay gelince yayınla.',
   'Marka: Socialp Media Web Design (Bakırköy, 2021). İş önce bu markanın tarzına göre yapılır.',
@@ -179,9 +181,9 @@ delete TRAINING.muzik_dummy;
 
 // Alias: ajan kimliği → eğitim metni (ortak kurallar dahil).
 export function trainingFor(agentId) {
-  const own = TRAINING[agentId];
-  if (!own) return COMMON.join('\n');
-  return [...COMMON, ...own].join('\n');
+  const own = TRAINING[agentId] || [];
+  const sk = skillRule(agentId);
+  return [...COMMON, ...own, ...(sk ? [sk] : [])].join('\n');
 }
 
 // "Müziği ben bulacağım" gibi bir cümle varsa müzik ajanı müzik aramaz.
