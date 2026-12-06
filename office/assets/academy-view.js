@@ -28,6 +28,7 @@ export function installAcademy(h) {
     }
     if (tab === 'perf' && !ac.growth) load('growth', async () => { ac.growth = (await api('/api/academy?a=growth')).cards; });
     if ((tab === 'perf' || ac.open) && !ac.perf) load('perf', async () => { ac.perf = await api('/api/academy?a=perf'); });
+    if (tab === 'ajanlar' && !ac.open && isFounder() && !ac.tal) load('tal', async () => { ac.tal = (await api('/api/academy?a=mem&scope=kurum')).items.filter((x) => x.kind === 'talimat' && x.status === 'aktif'); });
     if (ac.open && !ac.detail) load('detail', async () => {
       const t = ac.open;
       const [p, hi] = await Promise.all([t === 'master' ? null : api('/api/academy?a=prompt&agent=' + encodeURIComponent(t)), api('/api/academy?a=history&target=' + encodeURIComponent(t))]);
@@ -55,8 +56,8 @@ export function installAcademy(h) {
 
   function talHtml(t) {
     const list = ac.tal || [];
-    return `<section class="ac-card"><h4 class="ac-h2">Zihne yaz: talimat</h4>
-      <p class="ac-mute">${t === 'master' ? 'Tüm ajanlar bunu her işte görür.' : esc(agentName(t)) + ' bunu her işte görür.'} Kayıt hemen geçerli olur, prompt'un en üstüne girer.</p>
+    return `<section class="ac-card"><h4 class="ac-h2">${t === 'master' ? 'Tüm ajanlara talimat yaz' : 'Zihne yaz: talimat'}</h4>
+      <p class="ac-mute">${t === 'master' ? 'Tüm ajanlara yazılır: 29 ajanın hepsi bunu her işte görür.' : esc(agentName(t)) + ' bunu her işte görür.'} Kayıt hemen geçerli olur, prompt'un en üstüne girer.</p>
       <textarea id="ac-tal" class="ac-ta" rows="3" maxlength="1500" placeholder="Örn: Hep Apple tarzı sade tasarla, neon kullanma."></textarea>
       <button class="mini-btn is-primary" type="button" data-ac-tal-add>Talimatı ekle</button>
       ${list.length ? `<ul class="ac-vers">${list.map((x) => `<li><span>${esc(x.text)}</span><button class="mini-btn" type="button" data-ac-tal-del="${esc(x.id)}">Sil</button></li>`).join('')}</ul>` : '<p class="ac-mute">Henüz talimat yok.</p>'}</section>`;
@@ -91,7 +92,7 @@ export function installAcademy(h) {
     if (!ac.list) return '<p class="ac-mute">Yükleniyor…</p>';
     if (ac.open) return detailHtml();
     const byId = Object.fromEntries(ac.list.agents.map((a) => [a.id, a]));
-    return `<button class="ac-row" type="button" data-ac-open="master"><span><b>Ortak master prompt</b><small>Tüm ajanlara eklenir</small></span><em>${ac.list.master.custom ? 'v' + ac.list.master.v : 'yerleşik'}</em></button>
+    return `${isFounder() ? talHtml('master') : ''}<button class="ac-row" type="button" data-ac-open="master"><span><b>Ortak master prompt</b><small>Tüm ajanlara eklenir</small></span><em>${ac.list.master.custom ? 'v' + ac.list.master.v : 'yerleşik'}</em></button>
       ${agents().map((a) => { const c = byId[a.id] || {}; return `<button class="ac-row" type="button" data-ac-open="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(a.role)}</small></span><em>${c.custom ? 'v' + c.v : 'yerleşik'}</em></button>`; }).join('')}`;
   }
 
@@ -233,9 +234,9 @@ export function installAcademy(h) {
     try {
       if (t.dataset.acPtab) { ac.ptab = t.dataset.acPtab; h.renderView(); return; }
       if (t.dataset.acOb) { h.onboard.open(t.dataset.acOb); return; }
-      if (t.dataset.acTab) { ac.tab = t.dataset.acTab; ac.open = null; reset('detail', 'hist'); h.renderView(); return; }
-      if (t.dataset.acOpen) { ac.open = t.dataset.acOpen; reset('detail', 'hist'); h.renderView(); return; }
-      if (t.hasAttribute('data-ac-back')) { ac.open = null; reset('detail', 'hist'); h.renderView(); return; }
+      if (t.dataset.acTab) { ac.tab = t.dataset.acTab; ac.open = null; reset('detail', 'hist', 'tal'); h.renderView(); return; }
+      if (t.dataset.acOpen) { ac.open = t.dataset.acOpen; reset('detail', 'hist', 'tal'); h.renderView(); return; }
+      if (t.hasAttribute('data-ac-back')) { ac.open = null; reset('detail', 'hist', 'tal'); h.renderView(); return; }
       if (t.hasAttribute('data-ac-tal-add')) {
         const tx = val('#ac-tal').trim();
         if (tx.length < 8) { toast('Talimat çok kısa.'); return; }
