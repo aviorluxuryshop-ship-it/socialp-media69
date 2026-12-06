@@ -46,7 +46,7 @@ export function canRead(m, { viewer, agent, owner, founder }) {
 export function memAdd(ac, { scope, agent, owner, text, source, tags, by, founder, kind }) {
   brainInit(ac);
   if (!MEM_SCOPES[scope]) throw new Error('Hafıza kategorisi geçersiz.');
-  const t = clip(text, 500);
+  const t = clip(text, kind === 'talimat' ? 1500 : 500);
   if (t.length < 8) throw new Error('Hafıza metni çok kısa.');
   const dup = ac.mem.find((m) => m.status !== 'silindi' && m.scope === scope && (m.agent || '') === (agent || '') && (m.owner || '') === (owner || '') && norm(m.text) === norm(t));
   if (dup) { dup.seen = (dup.seen || 1) + 1; dup.lastAt = now(); return { item: dup, duplicate: true }; }
@@ -239,9 +239,11 @@ export function trendBlock(ac, agent) {
 // ---- Prompta girecek hafıza bloğu (yetki süzgeçli, kısa) ----
 export function memoryBlock(ac, agent, owner) {
   const ctx = { agent, owner, viewer: owner };
-  const pick = (scope, n) => (ac.mem || []).filter((m) => m.scope === scope && canRead(m, ctx) && (scope !== 'geri' || (m.owner === owner && m.agent === agent))).slice(-n);
+  const pick = (scope, n) => (ac.mem || []).filter((m) => m.scope === scope && m.kind !== 'talimat' && canRead(m, ctx) && (scope !== 'geri' || (m.owner === owner && m.agent === agent))).slice(-n);
   const parts = [];
   const line = (m) => `- ${m.text}`;
+  const tal = (ac.mem || []).filter((m) => m.kind === 'talimat' && m.status === 'aktif' && (m.scope === 'kurum' || (m.scope === 'meslek' && m.agent === agent))).slice(-25);
+  if (tal.length) parts.push(`KURUCUNUN TALİMATI (kesin uy; diğer her şeyin önünde):\n${tal.map(line).join('\n')}`);
   for (const [scope, n, title] of [['kurum', 8, 'KURUM HAFIZASI'], ['marka', 10, 'MARKA HAFIZASI (kurucu onaylı standart; değiştirme)'], ['ekip', 8, 'ORTAK EKİP HAFIZASI'], ['meslek', 10, 'MESLEK HAFIZAN (doğrulanmış)']]) {
     const l = pick(scope, n); if (l.length) parts.push(`${title}\n${l.map(line).join('\n')}`);
   }

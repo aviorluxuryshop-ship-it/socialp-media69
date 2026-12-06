@@ -158,12 +158,14 @@ export default async function handler(req, res) {
 
 
     if (a === 'mem-add') {
-      const scope = String(body.scope || '');
+      const tal = isFounder && body.kind === 'talimat';
+      if (body.kind === 'talimat' && !isFounder) return fail(res, 403, 'Talimat yalnızca kurucudan.');
+      const scope = tal ? (ids.includes(body.agent) ? 'meslek' : 'kurum') : String(body.scope || '');
       if (auth.member && !['kullanici', 'gorev'].includes(scope)) return fail(res, 403, 'Üye anahtarı yalnızca kullanıcı ve görev hafızası yazar.');
       const priv = scope === 'kullanici' || scope === 'gorev' || scope === 'geri';
       const out = await updateJson(AC, emptyAcademy, (d) => memAdd(brainInit(d), {
         scope, agent: ids.includes(body.agent) ? body.agent : undefined, owner: priv ? (subject || undefined) : undefined,
-        text: body.text, source: body.source, tags: body.tags, by: isAgent ? 'agent' : (me || 'user'), founder: isFounder,
+        text: body.text, source: body.source, tags: body.tags, kind: tal ? 'talimat' : undefined, by: isAgent ? 'agent' : (me || 'user'), founder: isFounder,
       }));
       const r = out.result;
       if (r.pending) await updateDb((db) => {

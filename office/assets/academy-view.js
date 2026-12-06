@@ -4,7 +4,7 @@ import { runFor, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 export function installAcademy(h) {
   const { state, $, esc, api, toast, pgHead, agentName, AGENTS, ago, DEPT_BY_ID } = h;
   const isFounder = () => (state.me ? state.me.role === 'founder' : true);
-  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, mem: null, memq: '', memscope: '', trend: null, growth: null, audit: null, ptab: 'ben', loading: {} });
+  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, tal: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, mem: null, memq: '', memscope: '', trend: null, growth: null, audit: null, ptab: 'ben', loading: {} });
   const agents = () => AGENTS.filter((a) => !a.human);
 
   async function load(key, fn) {
@@ -32,6 +32,7 @@ export function installAcademy(h) {
       const t = ac.open;
       const [p, hi] = await Promise.all([t === 'master' ? null : api('/api/academy?a=prompt&agent=' + encodeURIComponent(t)), api('/api/academy?a=history&target=' + encodeURIComponent(t))]);
       ac.detail = p || { agent: 'master' }; ac.hist = hi;
+      ac.tal = (await api('/api/academy?a=mem&scope=' + (t === 'master' ? 'kurum' : 'meslek') + (t === 'master' ? '' : '&for=' + encodeURIComponent(t)))).items.filter((x) => x.kind === 'talimat' && x.status === 'aktif');
       if (t === 'master') ac.detail.expert = (await api('/api/academy?a=prompt&agent=' + agents()[0].id)).master_text;
     });
   };
@@ -52,6 +53,15 @@ export function installAcademy(h) {
       ${c ? `<p><small>${c.avg !== null ? `Puan ${c.avg}/5 (${c.ratings})` : 'Puan: yeterli veri yok'} · ${c.jobs} iş, ${c.done} tamam${c.exam ? ` · son sınav ${c.exam.score}/100` : ' · sınav yok'}${c.usage ? ` · ${c.usage.tokens} token${c.usage.costUsd ? ', $' + c.usage.costUsd : ''}` : ''}</small> ${spark(c.trend)}</p>` : ''}</div>`;
   }
 
+  function talHtml(t) {
+    const list = ac.tal || [];
+    return `<section class="ac-card"><h4 class="ac-h2">Zihne yaz: talimat</h4>
+      <p class="ac-mute">${t === 'master' ? 'Tüm ajanlar bunu her işte görür.' : esc(agentName(t)) + ' bunu her işte görür.'} Kayıt hemen geçerli olur, prompt'un en üstüne girer.</p>
+      <textarea id="ac-tal" class="ac-ta" rows="3" maxlength="1500" placeholder="Örn: Hep Apple tarzı sade tasarla, neon kullanma."></textarea>
+      <button class="mini-btn is-primary" type="button" data-ac-tal-add>Talimatı ekle</button>
+      ${list.length ? `<ul class="ac-vers">${list.map((x) => `<li><span>${esc(x.text)}</span><button class="mini-btn" type="button" data-ac-tal-del="${esc(x.id)}">Sil</button></li>`).join('')}</ul>` : '<p class="ac-mute">Henüz talimat yok.</p>'}</section>`;
+  }
+
   function detailHtml() {
     const t = ac.open;
     const name = t === 'master' ? 'Ortak prompt (tüm ajanlar)' : agentName(t);
@@ -65,6 +75,7 @@ export function installAcademy(h) {
       <button class="link-btn" type="button" data-ac-back>← Tüm ajanlar</button>
       <h3 class="ac-h">${esc(name)}</h3>
       ${t !== 'master' ? profileHtml(t) : ''}
+      ${editable ? talHtml(t) : ''}
       ${t !== 'master' ? `<details class="ac-final"><summary>Ajanın kullandığı gerçek nihai talimat (ortak + uzmanlık + eğitim + onaylı öğrenme)</summary><pre class="ac-pre">${esc(d.prompt || '')}</pre></details>` : ''}
       ${editable ? `<label class="ac-l" for="ac-text">${t === 'master' ? 'Ortak prompt' : 'Uzmanlık promptu'}</label>
         <textarea id="ac-text" class="ac-ta" rows="14" maxlength="20000">${esc(text || '')}</textarea>
@@ -225,6 +236,16 @@ export function installAcademy(h) {
       if (t.dataset.acTab) { ac.tab = t.dataset.acTab; ac.open = null; reset('detail', 'hist'); h.renderView(); return; }
       if (t.dataset.acOpen) { ac.open = t.dataset.acOpen; reset('detail', 'hist'); h.renderView(); return; }
       if (t.hasAttribute('data-ac-back')) { ac.open = null; reset('detail', 'hist'); h.renderView(); return; }
+      if (t.hasAttribute('data-ac-tal-add')) {
+        const tx = val('#ac-tal').trim();
+        if (tx.length < 8) { toast('Talimat çok kısa.'); return; }
+        await api('/api/academy?a=mem-add', { method: 'POST', body: { kind: 'talimat', agent: ac.open === 'master' ? undefined : ac.open, text: tx, source: 'kurucu' } });
+        toast('Talimat eklendi.'); reset('tal', 'detail', 'hist', 'mem'); h.renderView(); return;
+      }
+      if (t.dataset.acTalDel) {
+        await api('/api/academy?a=mem-remove', { method: 'POST', body: { id: t.dataset.acTalDel } });
+        toast('Silindi.'); reset('tal', 'detail', 'hist', 'mem'); h.renderView(); return;
+      }
       if (t.hasAttribute('data-ac-save')) {
         t.disabled = true;
         const out = await api('/api/academy?a=save', { method: 'POST', body: { target: ac.open, text: val('#ac-text'), note: val('#ac-note') } });
