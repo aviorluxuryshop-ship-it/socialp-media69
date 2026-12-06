@@ -1065,7 +1065,7 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .tc-m.is-call { border: 1px dashed var(--mute); background: transparent; color: var(--ink); }
 .tc-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .tc-form .ac-in { margin: 0; }
-@media (max-width: 720px) { .tc { grid-template-columns: 1fr; } .tc-chs { flex-direction: row; overflow-x: auto; } .tc-call iframe { height: 300px; } }
+@media (max-width: 720px) { .tc { grid-template-columns: 1fr; } .tc-chs { flex-direction: row; overflow-x: auto; } .tc-ch { flex: none; white-space: nowrap; } .tc-call iframe { height: 300px; } }
 .ac-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .ac-tags span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--mute); }
 .ac-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; vertical-align: middle; }
@@ -1094,3 +1094,12 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .ob-btn.is-primary small { color: rgba(255, 255, 255, 0.7); }
 .ob-in { width: 100%; box-sizing: border-box; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 12px; padding: 11px 13px; font: 14px/1.4 var(--pg-font); }
 .give-setup { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(168, 71, 63, 0.1); color: #a8473f; font-size: 14px; }
+
+/* Ekip: ortak işler */
+.tc-shared{margin-top:20px}
+.tc-sh{font-size:16px;font-weight:700;margin:0 0 10px}
+.tc-jobs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tc-job{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:4px;cursor:pointer;font:inherit;color:inherit;min-height:44px}
+.tc-job b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.tc-job small{color:var(--mute);font-size:12px}
+.tc-job:hover{border-color:rgba(17,17,19,.2)}

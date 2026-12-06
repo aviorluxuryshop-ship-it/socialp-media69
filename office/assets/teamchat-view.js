@@ -1,4 +1,4 @@
-// Team chat: general channel + direct messages, voice and video calls (Jitsi in an iframe).
+// Ekip: people (founder + members), chat, voice/video calls and shared jobs. General channel + direct messages, voice and video calls (Jitsi in an iframe).
 export function installTeamChat(h) {
   const { state, $, esc, api, toast, pgHead, ago } = h;
   const tc = (state.tc = state.tc || { ch: 'genel', msgs: [], members: [], me: null, timer: null, call: null, loaded: false });
@@ -8,6 +8,7 @@ export function installTeamChat(h) {
     const m = tc.members.find((u) => u.id === other);
     return m ? m.name : 'Mesaj';
   };
+  const ROLE = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
   const dmId = (a, b) => `dm:${[a, b].sort().join(':')}`;
 
   async function loadMembers() {
@@ -27,9 +28,10 @@ export function installTeamChat(h) {
   function drawChannels() {
     const el = $('#tc-chs');
     if (!el) return;
-    const others = tc.members.filter((u) => u.id !== tc.me);
-    el.innerHTML = `<button type="button" class="tc-ch${tc.ch === 'genel' ? ' is-on' : ''}" data-tc-ch="genel"># Genel</button>` +
-      others.map((u) => { const id = dmId(tc.me, u.id); return `<button type="button" class="tc-ch${tc.ch === id ? ' is-on' : ''}" data-tc-ch="${esc(id)}">${esc(u.name)}${(u.tags || []).length ? `<small>${esc(u.tags.join(' · '))}</small>` : ''}</button>`; }).join('');
+    const order = { founder: 0, admin: 1, member: 2, viewer: 3 };
+    const others = tc.members.filter((u) => u.id !== tc.me).sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9));
+    el.innerHTML = `<button type="button" class="tc-ch${tc.ch === 'genel' ? ' is-on' : ''}" data-tc-ch="genel"># Genel<small>Herkes</small></button>` +
+      others.map((u) => { const id = dmId(tc.me, u.id); const sub = [ROLE[u.role] || '', ...(u.tags || [])].filter(Boolean).join(' · '); return `<button type="button" class="tc-ch${tc.ch === id ? ' is-on' : ''}" data-tc-ch="${esc(id)}">${esc(u.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`; }).join('');
     const t = $('#tc-title'); if (t) t.textContent = chName();
   }
   function drawMsgs() {
@@ -59,7 +61,7 @@ export function installTeamChat(h) {
   function start() {
     stop();
     tc.timer = setInterval(() => {
-      if (state.view !== 'teamchat') { stop(); return; }
+      if (state.view !== 'team') { stop(); return; }
       if (document.hidden) return;
       loadMsgs(false).catch(() => {});
     }, 4000);
@@ -76,9 +78,15 @@ export function installTeamChat(h) {
     } catch (err) { toast(err.message); }
   }
 
+  const ST = { yeni: 'Yeni', yapiliyor: 'Yapılıyor', tamam: 'Yapıldı', takildi: 'Takıldı' };
+  function shared() {
+    const list = ((state.db && state.db.inbox) || []).filter((m) => m.vis === 'ekip' && m.status !== 'arsiv').slice(0, 12);
+    if (!list.length) return '<p class="ac-mute">Henüz ortak iş yok. Bir işi açıp "Ekiple paylaş" de, burada görünür.</p>';
+    return `<ul class="tc-jobs">${list.map((m) => `<li><button type="button" class="tc-job" data-goto-task="${esc(m.id)}"><b>${esc(String(m.text || '').slice(0, 90))}</b><small>${esc(m.by || 'Ekip')} · ${esc(ST[m.status] || m.status)} · ${esc(ago(m.at))}</small></button></li>`).join('')}</ul>`;
+  }
   function view() {
     queueMicrotask(hydrate);
-    return `${pgHead('Ekip Sohbeti', 'Ekip üyeleriyle anlık yazış, sesli ve görüntülü ara.')}
+    return `${pgHead('Ekip', 'Kurucu ve üyeler: sohbet, sesli ve görüntülü arama, ortak işler.')}
       <div id="tc-root" class="tc">
         <aside id="tc-chs" class="tc-chs"></aside>
         <section class="tc-main">
@@ -87,12 +95,13 @@ export function installTeamChat(h) {
           <div id="tc-list" class="tc-list" aria-live="polite"></div>
           <form id="tc-form" class="tc-form" autocomplete="off"><input id="tc-in" class="ac-in" maxlength="2000" placeholder="Mesaj yaz" aria-label="Mesaj"><button class="mini-btn is-primary" type="submit">Gönder</button></form>
         </section>
-      </div>`;
+      </div>
+      <section class="tc-shared"><h3 class="tc-sh">Ortak işler</h3>${shared()}</section>`;
   }
 
   const v = $('#view');
   v.addEventListener('click', async (e) => {
-    if (state.view !== 'teamchat') return;
+    if (state.view !== 'team') return;
     const t = e.target.closest('button');
     if (!t) return;
     try {

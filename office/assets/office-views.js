@@ -132,7 +132,7 @@ export function installViews(h) {
     const statusTxt = bad ? `${bad} ${isAdmin() ? 'açık hata' : 'takılan iş'} var.` : working.length ? `${working.length} ajan şu anda çalışıyor.` : 'Tüm ajanlar hazır, bekleyen sorun yok.';
 
     const tiles = [
-      tile('users', 'Aktif Ajanlar', working.length, `/ ${team.length}`, '', series(week, db.activity, (a) => a.at), '#2fa05f', 'team'),
+      tile('users', 'Aktif Ajanlar', working.length, `/ ${team.length}`, '', series(week, db.activity, (a) => a.at), '#2fa05f', 'academy'),
       tile('check', 'Devam Eden İşler', open.length, '', '', series(week, inbox, (m) => m.at), '#8b8b92', 'inbox'),
       tile('flag', 'Tamamlanan İşler', doneItems.length, '', doneWeek ? `+${doneWeek} bu hafta` : '', series(week, doneItems, doneAtOf), '#2fa05f', 'inbox'),
       isFounder()

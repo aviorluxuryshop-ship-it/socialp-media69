@@ -27,7 +27,7 @@ export function installUi(h) {
   const acad = installAcademy(h);
   h.views.academy = acad.agents;
   h.views.profile = acad.profile;
-  h.views.teamchat = installTeamChat(h);
+  h.views.team = installTeamChat(h);
 
   state.me = null;
   let authInfo = null;
@@ -146,7 +146,7 @@ export function installUi(h) {
     $('#me-btn-m').innerHTML = `${av}<svg class="chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
     document.querySelectorAll('.tab[data-view]').forEach((t) => {
       const v = t.dataset.view;
-      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' || v === 'teamchat' || v === 'profile' ? true : v === 'give' && PHONE && me && me.role !== 'founder' ? false : can(v) || !me;
+      const ok = v === 'ai' ? isFounder() || !me : v === 'academy' || v === 'team' || v === 'profile' ? true : v === 'give' && PHONE && me && me.role !== 'founder' ? false : can(v) || !me;
       t.hidden = !ok;
     });
     $('#ai-card').hidden = !(isFounder() || !me);
@@ -214,7 +214,7 @@ export function installUi(h) {
   function navTo(view, ref) {
     if (document.body.dataset.page !== 'panel') h.setPage(true);
     setPop(null);
-    state.view = can(view) || view === 'ai' || view === 'academy' || view === 'teamchat' || view === 'profile' ? view : 'brief';
+    state.view = can(view) || view === 'ai' || view === 'academy' || view === 'team' || view === 'profile' ? view : 'brief';
     state.openTask = null;
     state.openReport = null;
     if (state.view === 'inbox' && ref) {
