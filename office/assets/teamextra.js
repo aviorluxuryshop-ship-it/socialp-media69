@@ -3,7 +3,7 @@ const EMOJI = ['😀','😂','😍','🙏','👍','👏','🔥','🎉','❤️',
 const QUICK = ['👍', '❤️', '😂', '🔥', '👏', '🙏'];
 
 export function installTeamExtra(h, tc) {
-  const { esc, api, toast, $ } = h;
+  const { esc, api, toast, $, ago } = h;
 
   async function uploadFile(file) {
     if (file.size > 100 * 1024 * 1024) throw new Error('Dosya en fazla 100 MB olabilir.');
@@ -38,7 +38,7 @@ export function installTeamExtra(h, tc) {
   }
 
   // ---- composer
-  const composer = () => `<button class="mini-btn tc-ic" type="button" data-tc-emoji aria-label="Emoji" title="Emoji">😊</button><button class="mini-btn tc-ic" type="button" data-tc-attach aria-label="Fotoğraf, video veya dosya ekle" title="Fotoğraf / video / dosya">📎</button><button class="mini-btn tc-ic" type="button" data-tc-mic aria-label="Sesli mesaj kaydet" title="Sesli mesaj">🎤</button><input id="tc-file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip" hidden>`;
+  const composer = () => `<button class="mini-btn tc-ic" type="button" data-tc-emoji aria-label="Emoji" title="Emoji">😊</button><button class="mini-btn tc-ic" type="button" data-tc-at aria-label="Birini etiketle" title="@ etiketle">@</button><button class="mini-btn tc-ic" type="button" data-tc-attach aria-label="Fotoğraf, video veya dosya ekle" title="Fotoğraf / video / dosya">📎</button><button class="mini-btn tc-ic" type="button" data-tc-mic aria-label="Sesli mesaj kaydet" title="Sesli mesaj">🎤</button><input id="tc-file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.zip" hidden>`;
 
   let rec = null;
   async function micToggle(btn) {
@@ -72,11 +72,32 @@ export function installTeamExtra(h, tc) {
     anchor.parentNode.appendChild(d);
   }
 
+  const mention = (text) => {
+    let t = esc(text);
+    (tc.members || []).forEach((u) => { const n = esc(u.name); t = t.split('@' + n).join(`<b class="tc-men">@${n}</b>`); });
+    return t;
+  };
+  function atPop() {
+    const old = $('#tc-emo'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'tc-emo'; d.className = 'tc-emo tc-at';
+    d.innerHTML = (tc.members || []).filter((u) => u.id !== tc.me).map((u) => `<button type="button" data-at="${esc(u.name)}">@${esc(u.name)}</button>`).join('') || '<small>Kimse yok</small>';
+    $('#tc-form').appendChild(d);
+  }
+  const historyHtml = () => '<section class="tc-hist"><h3 class="tc-sh">Arama geçmişi</h3><ul id="tc-hlist" class="tc-hl"><li class="ac-mute">Yükleniyor…</li></ul></section>';
+  async function historyLoad() {
+    try {
+      const r = await api('/api/team?a=calls');
+      const el = $('#tc-hlist'); if (!el) return;
+      const chName = (ch) => { if (ch === 'genel') return 'Genel'; const o = ch.split(':').slice(1).find((x) => x !== tc.me); const m = (tc.members || []).find((u) => u.id === o); return m ? m.name : 'Mesaj'; };
+      el.innerHTML = r.calls.length ? r.calls.map((c) => `<li><span>${c.mode === 'video' ? '🎥' : '📞'} <b>${esc(c.name)}</b> · ${esc(chName(c.ch))} · ${esc(ago(c.at))}</span><button class="mini-btn" type="button" data-tc-hist="${esc(c.ch)}" data-mode="${c.mode}">Katıl</button></li>`).join('') : '<li class="ac-mute">Henüz arama yok.</li>';
+    } catch { /* ignore */ }
+  }
+
   // ---- whiteboard
   const bd = { strokes: [], total: 0, epoch: 0, color: '#111111', w: 3, timer: null, cur: null, queue: [] };
   function boardHtml() {
     const cols = ['#111111', '#e5383b', '#2b9348', '#1d4ed8', '#f59e0b', '#9333ea', '#ffffff'];
-    return `<section class="tc-board"><div class="tc-bh"><h3 class="tc-sh">Ortak beyaz tahta</h3><span class="tc-bt">${cols.map((c) => `<button type="button" class="tc-col${c === bd.color ? ' is-on' : ''}" style="background:${c}" data-bd-col="${c}" aria-label="Renk ${c}"></button>`).join('')}<select id="bd-w" aria-label="Kalınlık"><option value="2">İnce</option><option value="4" selected>Orta</option><option value="10">Kalın</option></select><button class="mini-btn" type="button" data-bd-clear>Temizle</button></span></div><canvas id="bd-cv" class="tc-cv" width="1200" height="640"></canvas><p class="ac-mute">Herkes aynı anda çizer. Beyaz renk silgi gibi çalışır.</p></section>`;
+    return `<section class="tc-board"><div class="tc-bh"><h3 class="tc-sh">Ortak beyaz tahta</h3><span class="tc-bt">${cols.map((c) => `<button type="button" class="tc-col${c === bd.color ? ' is-on' : ''}" style="background:${c}" data-bd-col="${c}" aria-label="Renk ${c}"></button>`).join('')}<select id="bd-w" aria-label="Kalınlık"><option value="2">İnce</option><option value="4" selected>Orta</option><option value="10">Kalın</option></select><button class="mini-btn" type="button" data-bd-img>Resim ekle</button><button class="mini-btn" type="button" data-bd-save>PNG kaydet</button><input id="bd-file" type="file" accept="image/*" hidden><button class="mini-btn" type="button" data-bd-clear>Temizle</button></span></div><canvas id="bd-cv" class="tc-cv" width="1200" height="640"></canvas><p class="ac-mute">Herkes aynı anda çizer. Beyaz renk silgi gibi çalışır.</p></section>`;
   }
   function drawStroke(ctx, k) {
     const W = ctx.canvas.width; const H = ctx.canvas.height;
@@ -86,16 +107,40 @@ export function installTeamExtra(h, tc) {
     if (k.p.length === 1) ctx.lineTo(k.p[0][0] * W + 0.1, k.p[0][1] * H);
     ctx.stroke();
   }
+  const imgs = new Map();
+  function getImg(id) {
+    let im = imgs.get(id);
+    if (!im) { im = new Image(); im.onload = () => redraw(); im.src = `/api/file?id=${encodeURIComponent(id)}`; imgs.set(id, im); }
+    return im;
+  }
+  function drawAny(ctx, k) {
+    if (!k.img) { drawStroke(ctx, k); return; }
+    const im = getImg(k.img);
+    if (im.complete && im.naturalWidth) ctx.drawImage(im, k.x * ctx.canvas.width, k.y * ctx.canvas.height, k.w * ctx.canvas.width, k.h * ctx.canvas.height);
+  }
   function redraw() {
     const cv = $('#bd-cv'); if (!cv) return;
     const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-    bd.strokes.forEach((k) => drawStroke(ctx, k));
+    bd.strokes.forEach((k) => drawAny(ctx, k));
+  }
+  async function boardImage(file) {
+    const f = await uploadFile(file);
+    const im = new Image();
+    await new Promise((ok) => { im.onload = ok; im.onerror = ok; im.src = URL.createObjectURL(file); });
+    const cv = $('#bd-cv'); const ar = (im.naturalWidth || 1) / (im.naturalHeight || 1) / (cv.width / cv.height);
+    let w = 0.4; let hh = w / ar; if (hh > 0.7) { hh = 0.7; w = hh * ar; }
+    await api('/api/team?a=board-add', { method: 'POST', body: { strokes: [{ img: f.id, x: 0.05, y: 0.05, w, h: hh }] } });
+    await syncAfterOwn();
+  }
+  function boardSave() {
+    const cv = $('#bd-cv'); if (!cv) return;
+    cv.toBlob((b) => { if (!b) { toast('Kaydedilemedi.'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `beyaz-tahta-${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
   }
   async function boardPull() {
     const cv = $('#bd-cv'); if (!cv) return;
     const r = await api(`/api/team?a=board&from=${bd.strokes.length}`);
     if (r.epoch !== bd.epoch) { bd.epoch = r.epoch; bd.strokes = []; const all = await api('/api/team?a=board&from=0'); bd.strokes = all.strokes; redraw(); return; }
-    if (r.strokes.length) { const ctx = cv.getContext('2d'); r.strokes.forEach((k) => { bd.strokes.push(k); drawStroke(ctx, k); }); }
+    if (r.strokes.length) { const ctx = cv.getContext('2d'); r.strokes.forEach((k) => { bd.strokes.push(k); drawAny(ctx, k); }); }
   }
   async function boardFlush() {
     if (!bd.queue.length) return;
@@ -120,6 +165,11 @@ export function installTeamExtra(h, tc) {
   async function syncAfterOwn() { bd.strokes = []; const all = await api('/api/team?a=board&from=0'); bd.epoch = all.epoch; bd.strokes = all.strokes; redraw(); }
 
   async function click(t) {
+    if (t.hasAttribute('data-tc-at')) { atPop(); return true; }
+    if (t.dataset.at) { const i = $('#tc-in'); i.value += '@' + t.dataset.at + ' '; i.focus(); const p = $('#tc-emo'); if (p) p.remove(); return true; }
+    if (t.dataset.tcHist) { tc.join(t.dataset.tcHist, t.dataset.mode); return true; }
+    if (t.hasAttribute('data-bd-img')) { $('#bd-file').click(); return true; }
+    if (t.hasAttribute('data-bd-save')) { boardSave(); return true; }
     if (t.hasAttribute('data-tc-emoji')) { emojiPop(); return true; }
     if (t.dataset.emo) { const i = $('#tc-in'); i.value += t.dataset.emo; i.focus(); return true; }
     if (t.hasAttribute('data-tc-attach')) { $('#tc-file').click(); return true; }
@@ -131,9 +181,10 @@ export function installTeamExtra(h, tc) {
     return false;
   }
   function onChange(e) {
+    if (e.target.id === 'bd-file') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) boardImage(f).catch((er) => toast(er.message)); return; }
     if (e.target.id !== 'tc-file') return;
     const f = e.target.files && e.target.files[0]; e.target.value = '';
     if (f) sendFile(f, '').then(() => tc.reload()).catch((er) => toast(er.message));
   }
-  return { fileHtml, reactsHtml, composer, boardHtml, boardInit, click, onChange, syncAfterOwn };
+  return { mention, historyHtml, historyLoad, fileHtml, reactsHtml, composer, boardHtml, boardInit, click, onChange, syncAfterOwn };
 }

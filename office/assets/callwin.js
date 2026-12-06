@@ -41,7 +41,7 @@ export function installCallWin(h) {
     root = document.createElement('div');
     root.id = 'callwin';
     root.className = 'cw';
-    root.innerHTML = `<div class="cw-win" role="dialog" aria-label="Arama"><div class="cw-bar"><b class="cw-t"></b><span>${CAN_SHARE ? '<button type="button" data-cw="share" title="Ekran paylaş" aria-label="Ekran paylaş">🖥</button>' : ''}<button type="button" data-cw="min" title="Arka plana al" aria-label="Arka plana al">–</button><button type="button" data-cw="size" title="Büyüt / küçült" aria-label="Büyüt veya küçült">⛶</button><button type="button" data-cw="end" class="cw-end" title="Aramayı bitir" aria-label="Aramayı bitir">✕</button></span></div><div class="cw-host"></div><i class="cw-rs" aria-hidden="true"></i></div><button type="button" class="cw-bub" aria-label="Aramaya dön"></button>`;
+    root.innerHTML = `<div class="cw-win" role="dialog" aria-label="Arama"><div class="cw-bar"><b class="cw-t"></b><span>${CAN_SHARE ? '<button type="button" data-cw="share" title="Ekran paylaş" aria-label="Ekran paylaş">🖥</button>' : ''}<button type="button" data-cw="ppl" title="Katılımcılar" aria-label="Katılımcılar">👥 <i class="cw-n">1</i></button><button type="button" data-cw="min" title="Arka plana al" aria-label="Arka plana al">–</button><button type="button" data-cw="size" title="Büyüt / küçült" aria-label="Büyüt veya küçült">⛶</button><button type="button" data-cw="end" class="cw-end" title="Aramayı bitir" aria-label="Aramayı bitir">✕</button></span></div><div class="cw-host"></div><i class="cw-rs" aria-hidden="true"></i></div><button type="button" class="cw-bub" aria-label="Aramaya dön"></button>`;
     document.body.appendChild(root);
     const win = root.querySelector('.cw-win');
     let o;
@@ -61,10 +61,19 @@ export function installCallWin(h) {
       if (k === 'end') close();
       else if (k === 'min') minimise();
       else if (k === 'size') { mode = mode === 'small' ? 'large' : mode === 'large' ? 'full' : 'small'; if (mode === 'small') geo.w = 0; fit(); }
+      else if (k === 'ppl') people();
       else if (k === 'share') { if (jitsi) jitsi.executeCommand('toggleShareScreen'); }
     });
     addEventListener('resize', () => root && fit());
   }
+  function people() {
+    const old = root.querySelector('.cw-ppl'); if (old) { old.remove(); return; }
+    const list = jitsi ? jitsi.getParticipantsInfo() : [];
+    const d = document.createElement('div'); d.className = 'cw-ppl';
+    d.innerHTML = `<b>Aramada (${list.length + 1})</b><ul><li>Sen</li>${list.map((p) => `<li>${esc(p.displayName || 'Katılımcı')}</li>`).join('')}</ul>`;
+    root.querySelector('.cw-win').appendChild(d);
+  }
+  function count() { const n = root && root.querySelector('.cw-n'); if (n && jitsi) n.textContent = String(jitsi.getParticipantsInfo().length + 1); }
   let prev = 'small';
   function minimise() { prev = mode === 'min' ? prev : mode; mode = 'min'; fit(); }
   function restore() { mode = prev === 'min' ? 'small' : prev; fit(); }
@@ -85,6 +94,7 @@ export function installCallWin(h) {
       host.innerHTML = '';
       if (ok) {
         jitsi = new window.JitsiMeetExternalAPI('meet.jit.si', { roomName: c.url.split('/').pop(), parentNode: host, width: '100%', height: '100%', configOverwrite: { prejoinPageEnabled: false, startWithVideoMuted: c.mode === 'audio', disableDeepLinking: true }, interfaceConfigOverwrite: { MOBILE_APP_PROMO: false } });
+        ['participantJoined', 'participantLeft'].forEach((ev) => jitsi.addEventListener(ev, () => setTimeout(count, 300)));
       } else {
         host.innerHTML = `<iframe title="Arama" allow="camera; microphone; display-capture; autoplay; fullscreen" src="${esc(c.url + '#config.prejoinPageEnabled=false&config.startWithVideoMuted=' + (c.mode === 'audio'))}"></iframe>`;
       }

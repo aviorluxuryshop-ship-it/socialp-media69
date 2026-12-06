@@ -50,7 +50,13 @@ export default async function handler(req, res) {
       const t = await loadJson(FILE, empty);
       let list = t.messages.filter((m) => m.ch === ch);
       if (after) { const i = list.findIndex((m) => m.id === after); if (i >= 0) list = list.slice(i + 1); } else list = list.slice(-80);
-      return send(res, 200, { ch, messages: list });
+      const now = Date.now();
+      const typing = Object.entries((t.typing && t.typing[ch]) || {}).filter(([id, at]) => id !== me && now - at < 6000).map(([id]) => id);
+      return send(res, 200, { ch, messages: list, seen: (t.seen && t.seen[ch]) || {}, typing });
+    }
+    if (a === 'calls') {
+      const t = await loadJson(FILE, empty);
+      return send(res, 200, { calls: t.messages.filter((m) => m.call && allowed(m.ch, me)).slice(-25).reverse().map((m) => ({ id: m.id, ch: m.ch, mode: m.call, name: m.name, at: m.at })) });
     }
     if (a === 'board') {
       const t = await loadJson(FILE, empty);
@@ -79,8 +85,17 @@ export default async function handler(req, res) {
     }
     if (req.method !== 'POST') return fail(res, 405, 'Yöntem desteklenmiyor.');
     if (auth.user && auth.user.role === 'viewer') return fail(res, 403, 'Görüntüleyici yazamaz.');
+    if (a === 'seen' || a === 'typing') {
+      const ch = String(body.ch || 'genel');
+      if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
+      await updateJson(FILE, empty, (d) => {
+        if (a === 'seen') { d.seen = d.seen || {}; d.seen[ch] = d.seen[ch] || {}; d.seen[ch][me] = String(body.id || '').slice(0, 40); }
+        else { d.typing = d.typing || {}; d.typing[ch] = d.typing[ch] || {}; d.typing[ch][me] = Date.now(); }
+      });
+      return send(res, 200, { ok: true });
+    }
     if (a === 'board-add') {
-      const add = (Array.isArray(body.strokes) ? body.strokes : []).slice(0, 20).map((k) => ({ c: String(k.c || '#111').slice(0, 9), w: Math.min(40, Math.max(1, Number(k.w) || 3)), p: (Array.isArray(k.p) ? k.p : []).slice(0, 600).map((q) => [Math.round(Math.min(1, Math.max(0, Number(q[0]) || 0)) * 10000) / 10000, Math.round(Math.min(1, Math.max(0, Number(q[1]) || 0)) * 10000) / 10000]), by: me })).filter((k) => k.p.length);
+      const add = (Array.isArray(body.strokes) ? body.strokes : []).slice(0, 20).map((k) => (k && /^file_[a-z0-9]+$/.test(String(k.img || '')) ? { img: k.img, x: Math.min(1, Math.max(0, Number(k.x) || 0)), y: Math.min(1, Math.max(0, Number(k.y) || 0)), w: Math.min(1, Math.max(0.02, Number(k.w) || 0.3)), h: Math.min(1, Math.max(0.02, Number(k.h) || 0.3)), by: me } : { c: String(k.c || '#111').slice(0, 9), w: Math.min(40, Math.max(1, Number(k.w) || 3)), p: (Array.isArray(k.p) ? k.p : []).slice(0, 600).map((q) => [Math.round(Math.min(1, Math.max(0, Number(q[0]) || 0)) * 10000) / 10000, Math.round(Math.min(1, Math.max(0, Number(q[1]) || 0)) * 10000) / 10000]), by: me })).filter((k) => k.img || k.p.length);
       await updateJson(FILE, empty, (d) => { d.board = (d.board || []).concat(add); if (d.board.length > BOARD_MAX) { d.board = d.board.slice(-BOARD_MAX); d.boardEpoch = (d.boardEpoch || 0) + 1; } });
       return send(res, 200, { ok: true });
     }
@@ -114,6 +129,14 @@ export default async function handler(req, res) {
       if (!text) return fail(res, 400, 'Boş mesaj.');
       const msg = { id: `tm_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, ch, userId: me, name: myName, text, call, file: f || undefined, at: new Date().toISOString() };
       await updateJson(FILE, empty, (d) => { d.messages.push(msg); if (d.messages.length > MAX) d.messages.splice(0, d.messages.length - MAX); });
+      if (!call && /@/.test(text)) {
+        try {
+          const { data } = await loadUsers();
+          const low = text.toLowerCase();
+          const hit = data.users.filter((u) => !u.disabled && u.id !== me && allowed(ch, u.id) && low.includes('@' + String(u.name).toLowerCase()));
+          if (hit.length) await sendPush(hit.map((u) => ({ id: msg.id, to: u.id, key: `men-${msg.id}-${u.id}`, title: `${myName} seni etiketledi`, text: text.slice(0, 100), view: 'team' })));
+        } catch { /* push is optional */ }
+      }
       if (call) {
         try {
           const { data } = await loadUsers();

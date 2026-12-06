@@ -24,9 +24,33 @@ export function installTeamChat(h) {
     const last = !reset && tc.msgs.length ? tc.msgs[tc.msgs.length - 1].id : '';
     const r = await api(`/api/team?a=messages&ch=${encodeURIComponent(ch)}${last ? '&after=' + last : ''}`);
     if (ch !== tc.ch) return;
+    tc.seen = r.seen || {}; tc.typing = r.typing || [];
     if (reset) tc.msgs = r.messages; else if (r.messages.length) tc.msgs = tc.msgs.concat(r.messages);
-    else return;
+    else { drawStatus(); return; }
     drawMsgs();
+    markSeen();
+  }
+  let seenSent = '';
+  function markSeen() {
+    const last = tc.msgs[tc.msgs.length - 1];
+    if (!last || last.userId === tc.me || seenSent === tc.ch + last.id || document.hidden) return;
+    seenSent = tc.ch + last.id;
+    api('/api/team?a=seen', { method: 'POST', body: { ch: tc.ch, id: last.id } }).catch(() => {});
+  }
+  function drawStatus() {
+    const el = $('#tc-status'); if (!el) return;
+    const name = (id) => { const m = tc.members.find((u) => u.id === id); return m ? m.name : 'Biri'; };
+    let out = '';
+    if (tc.typing && tc.typing.length) out = `${tc.typing.map(name).join(', ')} yazıyor…`;
+    else {
+      const lastMine = [...tc.msgs].reverse().find((m) => m.userId === tc.me);
+      if (lastMine) {
+        const idx = (id) => tc.msgs.findIndex((m) => m.id === id);
+        const readers = Object.entries(tc.seen || {}).filter(([u, id]) => u !== tc.me && idx(id) >= idx(lastMine.id) && idx(id) >= 0).map(([u]) => name(u));
+        out = readers.length ? `✓✓ Okundu${tc.ch === 'genel' ? ': ' + readers.join(', ') : ''}` : '✓ Gönderildi';
+      }
+    }
+    el.textContent = out;
   }
 
   function drawChannels() {
@@ -54,8 +78,9 @@ export function installTeamChat(h) {
     const el = $('#tc-list');
     if (!el) return;
     const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    el.innerHTML = tc.msgs.length ? tc.msgs.map((m) => `<div class="tc-m${m.userId === tc.me ? ' is-me' : ''}${m.call ? ' is-call' : ''}"><small>${esc(m.name)} · ${esc(ago(m.at))}</small>${m.file && !m.text.trim() ? '' : `<p>${esc(m.text)}</p>`}${ex.fileHtml(m)}${m.call ? `<button class="mini-btn is-primary" type="button" data-tc-join="${m.call}">Katıl</button>` : ''}${ex.reactsHtml(m)}</div>`).join('') : '<p class="ac-mute">Henüz mesaj yok.</p>';
+    el.innerHTML = tc.msgs.length ? tc.msgs.map((m) => `<div class="tc-m${m.userId === tc.me ? ' is-me' : ''}${m.call ? ' is-call' : ''}"><small>${esc(m.name)} · ${esc(ago(m.at))}</small>${m.file && !m.text.trim() ? '' : `<p>${ex.mention(m.text)}</p>`}${ex.fileHtml(m)}${m.call ? `<button class="mini-btn is-primary" type="button" data-tc-join="${m.call}">Katıl</button>` : ''}${ex.reactsHtml(m)}</div>`).join('') : '<p class="ac-mute">Henüz mesaj yok.</p>';
     if (stick) el.scrollTop = el.scrollHeight;
+    drawStatus();
   }
   const win = installCallWin(h);
   function drawCall() {}
@@ -85,7 +110,7 @@ export function installTeamChat(h) {
     try {
       if (!tc.loaded) await loadMembers();
       try { tc.callsOn = (await api('/api/team?a=prefs')).calls; } catch { tc.callsOn = true; }
-      drawChannels(); drawCall(); ex.boardInit();
+      drawChannels(); drawCall(); ex.boardInit(); ex.historyLoad();
       await loadMsgs(true);
       start();
     } catch (err) { toast(err.message); }
@@ -105,10 +130,12 @@ export function installTeamChat(h) {
         <section class="tc-main">
           <header class="tc-head"><b id="tc-title">Genel</b><span><button class="mini-btn" type="button" data-tc-perm id="tc-perm">Aramalara izin: …</button> <span id="tc-rm"></span> <button class="mini-btn" type="button" data-tc-call="audio">Sesli ara</button> <button class="mini-btn is-primary" type="button" data-tc-call="video">Görüntülü ara</button></span></header>
           <div id="tc-list" class="tc-list" aria-live="polite"></div>
+          <div id="tc-status" class="tc-status" aria-live="polite"></div>
           <form id="tc-form" class="tc-form" autocomplete="off">${ex.composer()}<input id="tc-in" class="ac-in" maxlength="2000" placeholder="Mesaj yaz" aria-label="Mesaj"><button class="mini-btn is-primary" type="submit">Gönder</button></form>
         </section>
       </div>
       ${ex.boardHtml()}
+      ${ex.historyHtml()}
       <section class="tc-shared"><h3 class="tc-sh">Ortak işler</h3>${shared()}</section>`;
   }
 
@@ -141,6 +168,8 @@ export function installTeamChat(h) {
     } catch (err) { toast(err.message); }
   });
   v.addEventListener('change', ex.onChange);
+  let typedAt = 0;
+  v.addEventListener('input', (e) => { if (e.target.id !== 'tc-in' || Date.now() - typedAt < 3000) return; typedAt = Date.now(); api('/api/team?a=typing', { method: 'POST', body: { ch: tc.ch } }).catch(() => {}); });
   v.addEventListener('submit', async (e) => {
     if (!e.target.matches('#tc-form')) return;
     e.preventDefault();
