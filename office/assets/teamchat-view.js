@@ -33,6 +33,18 @@ export function installTeamChat(h) {
     el.innerHTML = `<button type="button" class="tc-ch${tc.ch === 'genel' ? ' is-on' : ''}" data-tc-ch="genel"># Genel<small>Herkes</small></button>` +
       others.map((u) => { const id = dmId(tc.me, u.id); const sub = [ROLE[u.role] || '', ...(u.tags || [])].filter(Boolean).join(' · '); return `<button type="button" class="tc-ch${tc.ch === id ? ' is-on' : ''}" data-tc-ch="${esc(id)}">${esc(u.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`; }).join('');
     const t = $('#tc-title'); if (t) t.textContent = chName();
+    drawPerm();
+  }
+  function drawPerm() {
+    const b = $('#tc-perm');
+    if (b) b.textContent = tc.callsOn === false ? 'Aramalara izin: Kapalı' : 'Aramalara izin: Açık';
+    const rm = $('#tc-rm');
+    if (rm) {
+      const other = tc.ch.startsWith('dm:') ? tc.ch.split(':').slice(1).find((x) => x !== tc.me) : '';
+      const m = tc.members.find((u) => u.id === other);
+      const canRm = state.me && (state.me.role === 'founder' || state.me.role === 'admin') && m && m.role !== 'founder' && !(state.me.role === 'admin' && m.role === 'admin');
+      rm.innerHTML = canRm ? `<button class="mini-btn is-danger" type="button" data-tc-remove="${esc(m.id)}">Ekipten çıkar</button>` : '';
+    }
   }
   function drawMsgs() {
     const el = $('#tc-list');
@@ -41,15 +53,33 @@ export function installTeamChat(h) {
     el.innerHTML = tc.msgs.length ? tc.msgs.map((m) => `<div class="tc-m${m.userId === tc.me ? ' is-me' : ''}${m.call ? ' is-call' : ''}"><small>${esc(m.name)} · ${esc(ago(m.at))}</small><p>${esc(m.text)}</p>${m.call ? `<button class="mini-btn is-primary" type="button" data-tc-join="${m.call}">Katıl</button>` : ''}</div>`).join('') : '<p class="ac-mute">Henüz mesaj yok.</p>';
     if (stick) el.scrollTop = el.scrollHeight;
   }
+  let jitsi = null;
+  const CAN_SHARE = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  function loadJitsi() {
+    if (window.JitsiMeetExternalAPI) return Promise.resolve(true);
+    return new Promise((ok) => { const sc = document.createElement('script'); sc.src = 'https://meet.jit.si/external_api.js'; sc.onload = () => ok(true); sc.onerror = () => ok(false); document.head.appendChild(sc); });
+  }
   function drawCall() {
     const el = $('#tc-call');
     if (!el) return;
+    if (jitsi) { try { jitsi.dispose(); } catch { /* gone */ } jitsi = null; }
     if (!tc.call) { el.innerHTML = ''; el.hidden = true; return; }
     el.hidden = false;
-    const cfg = `#config.prejoinPageEnabled=false&config.startWithVideoMuted=${tc.call.mode === 'audio'}&interfaceConfig.MOBILE_APP_PROMO=false`;
-    el.innerHTML = `<div class="tc-callbar"><b>${tc.call.mode === 'video' ? 'Görüntülü' : 'Sesli'} arama · ${esc(chName())}</b><button class="mini-btn" type="button" data-tc-end>Aramayı bitir</button></div><iframe title="Arama" allow="camera; microphone; display-capture; autoplay; fullscreen" src="${esc(tc.call.url + cfg)}"></iframe>`;
+    const c = tc.call;
+    el.innerHTML = `<div class="tc-callbar"><b>${c.mode === 'video' ? 'Görüntülü' : 'Sesli'} arama · ${esc(chName())}</b><span>${CAN_SHARE ? '<button class="mini-btn" type="button" data-tc-share>Ekran paylaş</button> ' : ''}<button class="mini-btn" type="button" data-tc-end>Aramayı bitir</button></span></div><div id="tc-jitsi" class="tc-jitsi"></div>`;
+    loadJitsi().then((okApi) => {
+      const host = $('#tc-jitsi');
+      if (!host || tc.call !== c) return;
+      if (okApi) {
+        const room = c.url.split('/').pop();
+        jitsi = new window.JitsiMeetExternalAPI('meet.jit.si', { roomName: room, parentNode: host, width: '100%', height: '100%', configOverwrite: { prejoinPageEnabled: false, startWithVideoMuted: c.mode === 'audio', disableDeepLinking: true }, interfaceConfigOverwrite: { MOBILE_APP_PROMO: false } });
+      } else {
+        host.innerHTML = `<iframe title="Arama" allow="camera; microphone; display-capture; autoplay; fullscreen" src="${esc(c.url + '#config.prejoinPageEnabled=false&config.startWithVideoMuted=' + (c.mode === 'audio'))}"></iframe>`;
+      }
+    });
   }
-  async function startCall(mode, announce) {
+  async function startCall(mode, announce, ch) {
+    if (ch) tc.ch = ch;
     const r = await api('/api/team?a=call&ch=' + encodeURIComponent(tc.ch));
     tc.call = { mode, url: r.url, ch: tc.ch };
     drawCall();
@@ -57,6 +87,7 @@ export function installTeamChat(h) {
     loadMsgs(false).catch(() => {});
   }
 
+  tc.join = (ch, mode) => { state.view = 'team'; h.renderView(); return startCall(mode, false, ch); };
   function stop() { if (tc.timer) { clearInterval(tc.timer); tc.timer = null; } }
   function start() {
     stop();
@@ -72,6 +103,7 @@ export function installTeamChat(h) {
     root.dataset.init = '1';
     try {
       if (!tc.loaded) await loadMembers();
+      try { tc.callsOn = (await api('/api/team?a=prefs')).calls; } catch { tc.callsOn = true; }
       drawChannels(); drawCall();
       await loadMsgs(true);
       start();
@@ -90,7 +122,7 @@ export function installTeamChat(h) {
       <div id="tc-root" class="tc">
         <aside id="tc-chs" class="tc-chs"></aside>
         <section class="tc-main">
-          <header class="tc-head"><b id="tc-title">Genel</b><span><button class="mini-btn" type="button" data-tc-call="audio">Sesli ara</button> <button class="mini-btn is-primary" type="button" data-tc-call="video">Görüntülü ara</button></span></header>
+          <header class="tc-head"><b id="tc-title">Genel</b><span><button class="mini-btn" type="button" data-tc-perm id="tc-perm">Aramalara izin: …</button> <span id="tc-rm"></span> <button class="mini-btn" type="button" data-tc-call="audio">Sesli ara</button> <button class="mini-btn is-primary" type="button" data-tc-call="video">Görüntülü ara</button></span></header>
           <div id="tc-call" class="tc-call" hidden></div>
           <div id="tc-list" class="tc-list" aria-live="polite"></div>
           <form id="tc-form" class="tc-form" autocomplete="off"><input id="tc-in" class="ac-in" maxlength="2000" placeholder="Mesaj yaz" aria-label="Mesaj"><button class="mini-btn is-primary" type="submit">Gönder</button></form>
@@ -108,7 +140,24 @@ export function installTeamChat(h) {
       if (t.dataset.tcCh) { tc.ch = t.dataset.tcCh; tc.msgs = []; drawChannels(); drawMsgs(); await loadMsgs(true); return; }
       if (t.dataset.tcCall) { await startCall(t.dataset.tcCall, true); return; }
       if (t.dataset.tcJoin) { await startCall(t.dataset.tcJoin, false); return; }
-      if (t.hasAttribute('data-tc-end')) { tc.call = null; drawCall(); }
+      if (t.hasAttribute('data-tc-end')) { tc.call = null; drawCall(); return; }
+      if (t.hasAttribute('data-tc-share')) { if (jitsi) jitsi.executeCommand('toggleShareScreen'); else toast('Ekran paylaşımı için arama penceresindeki paylaş düğmesini kullan.'); return; }
+      if (t.hasAttribute('data-tc-perm')) {
+        const on = !tc.callsOn;
+        if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
+        await api('/api/team?a=prefs', { method: 'POST', body: { calls: on } });
+        tc.callsOn = on; drawPerm();
+        toast(on ? 'Aramalara izin verildi. Biri arayınca telefonun çalar.' : 'Aramalar kapatıldı.');
+        if (on && h.ensurePush) h.ensurePush();
+        return;
+      }
+      if (t.dataset.tcRemove) {
+        if (!confirm('Bu üye ekipten çıkarılsın mı? Hesabı silinir, giriş yapamaz.')) return;
+        await api('/api/auth?a=user-remove', { method: 'POST', body: { id: t.dataset.tcRemove } });
+        tc.members = tc.members.filter((u) => u.id !== t.dataset.tcRemove);
+        tc.ch = 'genel'; tc.msgs = []; drawChannels(); drawMsgs(); await loadMsgs(true);
+        toast('Üye ekipten çıkarıldı.');
+      }
     } catch (err) { toast(err.message); }
   });
   v.addEventListener('submit', async (e) => {

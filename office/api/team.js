@@ -3,6 +3,7 @@ import { getAuth, send, readBody } from './_lib.js';
 import { loadUsers, pub } from './_users.js';
 import { loadJson, updateJson } from './_store.js';
 import { emptyAcademy } from '../lib/academy.js';
+import { sendPush } from './_push.js';
 
 // Team chat and calls between people (agents do not use this).
 //   GET  members | messages&ch=&after= | call&ch=
@@ -11,7 +12,8 @@ import { emptyAcademy } from '../lib/academy.js';
 // Calls use Jitsi Meet (free, peer-to-peer in the browser, no server of ours, no Claude use).
 // The room name is an HMAC of the channel, so only people who can open the channel get it.
 const FILE = 'team';
-const empty = () => ({ v: 1, messages: [] });
+const empty = () => ({ v: 1, messages: [], prefs: {} });
+const RING_MS = 60000;
 const MAX = 600;
 const fail = (res, code, error) => send(res, code, { error });
 const dm = (a, b) => `dm:${[a, b].sort().join(':')}`;
@@ -49,6 +51,17 @@ export default async function handler(req, res) {
       if (after) { const i = list.findIndex((m) => m.id === after); if (i >= 0) list = list.slice(i + 1); } else list = list.slice(-80);
       return send(res, 200, { ch, messages: list });
     }
+    if (a === 'prefs') {
+      const t = await loadJson(FILE, empty);
+      return send(res, 200, { calls: !(t.prefs && t.prefs[me] && t.prefs[me].calls === false) });
+    }
+    if (a === 'ring') {
+      const t = await loadJson(FILE, empty);
+      if (t.prefs && t.prefs[me] && t.prefs[me].calls === false) return send(res, 200, { ring: null });
+      const now = Date.now();
+      const m = [...t.messages].reverse().find((x) => x.call && x.userId !== me && now - Date.parse(x.at) < RING_MS && allowed(x.ch, me));
+      return send(res, 200, { ring: m ? { id: m.id, ch: m.ch, mode: m.call, name: m.name, at: m.at } : null });
+    }
     if (a === 'call') {
       const ch = url.searchParams.get('ch') || 'genel';
       if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
@@ -59,6 +72,11 @@ export default async function handler(req, res) {
     }
     if (req.method !== 'POST') return fail(res, 405, 'Yöntem desteklenmiyor.');
     if (auth.user && auth.user.role === 'viewer') return fail(res, 403, 'Görüntüleyici yazamaz.');
+    if (a === 'prefs') {
+      const on = body.calls !== false;
+      await updateJson(FILE, empty, (d) => { d.prefs = d.prefs || {}; d.prefs[me] = { ...(d.prefs[me] || {}), calls: on }; });
+      return send(res, 200, { ok: true, calls: on });
+    }
     if (a === 'send' || a === 'call-start') {
       const ch = String(body.ch || 'genel');
       if (!allowed(ch, me)) return fail(res, 403, 'Bu sohbete erişimin yok.');
@@ -71,6 +89,14 @@ export default async function handler(req, res) {
       if (!text) return fail(res, 400, 'Boş mesaj.');
       const msg = { id: `tm_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, ch, userId: me, name: myName, text, call, at: new Date().toISOString() };
       await updateJson(FILE, empty, (d) => { d.messages.push(msg); if (d.messages.length > MAX) d.messages.splice(0, d.messages.length - MAX); });
+      if (call) {
+        try {
+          const { data } = await loadUsers();
+          const t = await loadJson(FILE, empty);
+          const ids = ['founder', ...data.users.filter((u) => !u.disabled).map((u) => u.id)].filter((id) => id !== me && allowed(ch, id) && !(t.prefs && t.prefs[id] && t.prefs[id].calls === false));
+          await sendPush(ids.map((id) => ({ id: msg.id, to: id, key: `call-${msg.id}`, title: 'Socialp Media arıyor', text: `${myName} ${call === 'video' ? 'görüntülü' : 'sesli'} arama`, view: 'team', ring: true })));
+        } catch { /* push is optional */ }
+      }
       return send(res, 200, { ok: true, message: msg });
     }
     return fail(res, 404, 'Bilinmeyen işlem.');

@@ -2,6 +2,7 @@
 import { installViews } from '/assets/office-views.js';
 import { installAcademy } from '/assets/academy-view.js';
 import { installTeamChat } from '/assets/teamchat-view.js';
+import { installCalls } from '/assets/calls.js';
 import { installOnboard } from '/assets/onboard.js';
 
 const SEC_LABEL = { brief: 'Genel Bakış', team: 'Ekip', inbox: 'İşler', reports: 'Raporlar', projects: 'Projeler', calendar: 'Takvim', give: 'İş Ver' };
@@ -28,6 +29,8 @@ export function installUi(h) {
   h.views.academy = acad.agents;
   h.views.profile = acad.profile;
   h.views.team = installTeamChat(h);
+  const calls = installCalls(h);
+  h.ensurePush = async () => { try { if (pushState.supported && !pushState.on) await pushToggle(); } catch { /* ignore */ } };
 
   state.me = null;
   let authInfo = null;
@@ -242,7 +245,7 @@ export function installUi(h) {
     } catch { /* ignore */ }
   }
   let pendingLink = new URLSearchParams(location.search).get('view') ? location.href : null;
-  function afterEnter() { setTimeout(() => { h.onboard.next(); if (!h.onboard.layerOpen()) h.onboard.permsOnce(); }, 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
+  function afterEnter() { calls.start(); setTimeout(() => { h.onboard.next(); if (!h.onboard.layerOpen()) h.onboard.permsOnce(); }, 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'nav' && document.body.dataset.stage === 'office') applyLink(e.data.url); });
 
   // New notices that arrive while the panel is open: one toast each, never twice.

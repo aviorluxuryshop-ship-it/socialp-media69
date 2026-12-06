@@ -11,6 +11,7 @@ self.addEventListener('push', (e) => {
     icon: '/assets/icon-192.png',
     badge: '/assets/icon-192.png',
     data: { url: d.url || '/' },
+    ...(d.ring ? { requireInteraction: true, renotify: true, vibrate: [500, 250, 500, 250, 500, 250, 500], actions: [{ action: 'open', title: 'Aç' }] } : {}),
   }));
 });
 
