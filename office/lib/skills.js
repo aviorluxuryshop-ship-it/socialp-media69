@@ -33,9 +33,22 @@ export const SKILLS_BY_AGENT = {
   asistan: ['marketing:performance-report'],
 };
 
+// Depoya gömülü skill paketleri: ajanın hesabında kurulu değilse buradan okunur
+// (https://socialp-office.vercel.app/skills/<ad>/SKILL.md). Kaynak: office/skills/.
+export const SKILL_PACKS = {
+  'taste-skill': 'Leonxlnx/taste-skill: yapay zekâ izi taşımayan premium web arayüzü',
+  'impeccable': 'pbakaus/impeccable: tasarla, eleştir, denetle, cilala (frontend-design halefi)',
+  'apple-design': 'Apple HIG tabanlı tasarım inceleme ve iyileştirme (kurucunun öncelikli tarzı)',
+  'awesome-design': 'VoltAgent/awesome-design-md: 130+ marka DESIGN.md kütüphanesi',
+};
+const DESIGN_PACK = ['apple-design', 'taste-skill', 'impeccable', 'awesome-design'];
+for (const a of ['webtasarim', 'webgelistirici', 'gorsel', 'kapak', 'karusel', 'kalite', 'reklam']) {
+  SKILLS_BY_AGENT[a] = [...SKILLS_BY_AGENT[a], ...DESIGN_PACK];
+}
+
 export function skillRule(agentId) {
   const list = SKILLS_BY_AGENT[agentId];
   if (!list || !list.length) return '';
   return 'SKILL KURALI: Claude hesabındaki skill\'ler hafızandır, kullanmak zorundasın. İşe başlamadan önce Skill aracıyla şunları yükle ve yönergelerini izle: ' + list.join(', ') +
-    '. İşe uyanı seç, uymayanı atla. Hesapta olmayan skill\'i uydurma; `critique` satırına "skill yok: <ad>" yaz. Teslimde hangi skill\'leri kullandığını "yaptığım kontroller" satırına ekle. Işin dışında yeni bir skill görürsen ve rolüne uyuyorsa onu da kullan.';
+    '. İşe uyanı seç, uymayanı atla. Hesapta olmayan skill\'i uydurma; `critique` satırına "skill yok: <ad>" yaz. Teslimde hangi skill\'leri kullandığını "yaptığım kontroller" satırına ekle. Gömülü paket: taste-skill, impeccable, apple-design, awesome-design hesabında kurulu değilse https://socialp-office.vercel.app/skills/<ad>/SKILL.md dosyasını indirip oku (awesome-design: /skills/awesome-design/<marka>/DESIGN.md). Tasarımda öncelik apple-design tarzıdır: sade, ferah, tipografi öncelikli, premium. Işin dışında yeni bir skill görürsen ve rolüne uyuyorsa onu da kullan.';
 }
