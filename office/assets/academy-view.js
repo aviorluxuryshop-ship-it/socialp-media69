@@ -4,7 +4,7 @@ import { runFor, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 export function installAcademy(h) {
   const { state, $, esc, api, toast, pgHead, agentName, AGENTS, ago, DEPT_BY_ID } = h;
   const isFounder = () => (state.me ? state.me.role === 'founder' : true);
-  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, ptab: 'ben', loading: {} });
+  const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, mem: null, memq: '', memscope: '', trend: null, growth: null, audit: null, ptab: 'ben', loading: {} });
   const agents = () => AGENTS.filter((a) => !a.human);
 
   async function load(key, fn) {
@@ -21,6 +21,12 @@ export function installAcademy(h) {
     if (tab === 'hesap' && !ac.accts) load('accts', async () => { ac.accts = await api('/api/academy?a=accounts'); });
     if (tab === 'sinav' && !ac.exams) load('exams', async () => { ac.exams = (await api('/api/academy?a=exams')).items; });
     if (tab === 'ogrenim' && !ac.teach) load('teach', async () => { ac.teach = (await api('/api/academy?a=teach')).items; });
+    if (tab === 'hafiza' && isFounder()) {
+      if (!ac.mem) load('mem', async () => { ac.mem = await api('/api/academy?a=mem&q=' + encodeURIComponent(ac.memq) + '&scope=' + encodeURIComponent(ac.memscope)); });
+      if (!ac.trend) load('trend', async () => { ac.trend = await api('/api/academy?a=trend'); });
+      if (!ac.audit) load('audit', async () => { ac.audit = (await api('/api/academy?a=mem-audit')).items; });
+    }
+    if (tab === 'perf' && !ac.growth) load('growth', async () => { ac.growth = (await api('/api/academy?a=growth')).cards; });
     if ((tab === 'perf' || ac.open) && !ac.perf) load('perf', async () => { ac.perf = await api('/api/academy?a=perf'); });
     if (ac.open && !ac.detail) load('detail', async () => {
       const t = ac.open;
@@ -30,8 +36,8 @@ export function installAcademy(h) {
     });
   };
 
-  const tabsAll = [['ajanlar', 'Ajanlar'], ['perf', 'Performans'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi']];
-  const tabs = () => tabsAll.filter(([k]) => isFounder() || (k !== 'sinav' && k !== 'ogrenim'));
+  const tabsAll = [['ajanlar', 'Ajanlar'], ['perf', 'Performans'], ['sinav', 'Sınavlar'], ['ogrenim', 'Öğrenme merkezi'], ['hafiza', 'Hafıza']];
+  const tabs = () => tabsAll.filter(([k]) => isFounder() || (k !== 'sinav' && k !== 'ogrenim' && k !== 'hafiza'));
   const ptabs = [['ben', 'Profil ve beceriler'], ['hesap', 'Sosyal hesaplarım'], ['kurulum', 'Kurulum']];
 
   const spark = (arr) => (arr && arr.length ? `<span class="ac-spark" aria-label="Son puanlar">${arr.map((n) => `<i style="height:${n * 4}px"></i>`).join('')}</span>` : '');
@@ -159,9 +165,29 @@ export function installAcademy(h) {
       <button class="mini-btn" type="button" data-ac-mem-add>Hafızaya ekle</button>`;
   }
 
+  const GLV = { uzman: 'Uzman', ileri: 'İleri', orta: 'Orta', gelisiyor: 'Gelişiyor' };
+  const GDIR = { yukseliyor: '↗ yükseliyor', dusuyor: '↘ düşüyor', sabit: '→ sabit' };
+  function growthHtml() {
+    if (!ac.growth) return '';
+    const rows = agents().map((a) => ({ a, g: ac.growth[a.id] })).filter((x) => x.g && x.g.evidence > 0);
+    if (!rows.length) return '<p class="ac-mute">Gelişim ölçüsü için henüz yeterli kayıt yok.</p>';
+    return `<h4 class="ac-h2">Gelişim (gerçek kayıttan)</h4><ul class="ac-vers">${rows.map(({ a, g }) => `<li><span><b>${esc(agentName(a.id))}</b> · ${g.level ? esc(GLV[g.level]) : '<span class="ac-mute">seviye yok</span>'}${g.avg ? ' · ' + g.avg + '/5' : ''}${g.dir ? ' · ' + GDIR[g.dir] : ''}${g.successRate !== null ? ' · başarı %' + g.successRate : ''}${g.repeated.length ? ' · tekrarlayan hata: ' + g.repeated.map((r) => esc(r.topic) + ' ' + r.n + 'x').join(', ') : ''}${g.collab ? ' · iş birliği ' + g.collab : ''}</span></li>`).join('')}</ul>`;
+  }
+  function memHtml() {
+    if (!ac.mem) return '<p class="ac-mute">Yükleniyor…</p>';
+    const sc = ac.mem.scopes;
+    const t = ac.trend;
+    return `<div class="ac-card"><div><b>Trend Avcısı</b>: ${t && t.last ? 'son tarama ' + esc(ago(t.last.at)) + ' · ' + t.last.items.length + ' madde' : 'henüz tarama yok'}${t && t.due ? ' · <b>sırası geldi</b> (2 günde bir, postacı turunda yapılır)' : ''}</div></div>
+      <div class="ac-card"><input id="ac-mq" class="ac-in" maxlength="60" placeholder="Hafızada ara" value="${esc(ac.memq)}">
+      <select id="ac-ms" class="ac-in"><option value="">Tüm kategoriler</option>${Object.entries(sc).map(([k, l]) => `<option value="${k}"${ac.memscope === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <button class="mini-btn" type="button" data-ac-memq>Ara</button></div>
+      ${ac.mem.items.length ? `<ul class="ac-vers">${ac.mem.items.map((m) => `<li><span>[${esc(sc[m.scope] || m.scope)}${m.agent ? ' · ' + esc(agentName(m.agent)) : ''}${m.status !== 'aktif' ? ' · ' + esc(m.status.replace('_', ' ')) : ''}] ${esc(m.text)}${m.history && m.history.length ? ' <em class="ac-mute">(düzeltildi, ' + m.history.length + ' eski sürüm)</em>' : ''}</span><button class="mini-btn" type="button" data-ac-mem-ed="${esc(m.id)}">Düzelt</button><button class="mini-btn" type="button" data-ac-mem-del="${esc(m.id)}">Sil</button></li>`).join('')}</ul>` : '<p class="ac-mute">Kayıt yok.</p>'}
+      ${ac.audit && ac.audit.length ? `<h4 class="ac-h2">Son değişiklikler</h4><ul class="ac-vers">${ac.audit.slice(0, 12).map((x) => `<li><span>${esc(x.what)} · ${esc(x.who)} · ${esc(ago(x.at))}</span></li>`).join('')}</ul>` : ''}`;
+  }
+
   function view() {
     ensure();
-    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : perfHtml();
+    const body = ac.tab === 'ajanlar' ? agentsHtml() : ac.tab === 'sinav' ? examHtml() : ac.tab === 'ogrenim' ? learnHtml() : ac.tab === 'hafiza' ? memHtml() : perfHtml() + growthHtml();
     return `${pgHead('Ajanlar', 'Ajan eğitimi, sürümler, öğrenme, performans ve kişisel profilin.')}
       <div class="ac-tabs" role="tablist">${tabs().map(([k, l]) => `<button type="button" role="tab" aria-selected="${ac.tab === k}" data-ac-tab="${k}">${l}</button>`).join('')}</div>
       <div class="ac-body">${body}</div>`;
@@ -224,6 +250,17 @@ export function installAcademy(h) {
       if (t.hasAttribute('data-ac-profile')) {
         await api('/api/academy?a=profile', { method: 'POST', body: { name: val('#ac-pn'), tags: val('#ac-pt'), style: val('#ac-ps'), work: val('#ac-pw'), quality: val('#ac-pq') } });
         toast('Profil kaydedildi.'); reset('me'); h.renderView(); return;
+      }
+      if (t.hasAttribute('data-ac-memq')) { ac.memq = val('#ac-mq'); ac.memscope = val('#ac-ms'); reset('mem'); h.renderView(); return; }
+      if (t.dataset.acMemEd) {
+        const old = (ac.mem.items.find((x) => x.id === t.dataset.acMemEd) || {}).text || '';
+        const nt = window.prompt('Kaydı düzelt', old);
+        if (nt && nt.trim() !== old) { await api('/api/academy?a=mem-update', { method: 'POST', body: { id: t.dataset.acMemEd, text: nt } }); toast('Düzeltildi.'); reset('mem', 'audit'); h.renderView(); }
+        return;
+      }
+      if (t.dataset.acMemDel) {
+        if (!window.confirm('Bu hafıza kaydı silinsin mi?')) return;
+        await api('/api/academy?a=mem-remove', { method: 'POST', body: { id: t.dataset.acMemDel } }); reset('mem', 'audit'); h.renderView(); return;
       }
       if (t.hasAttribute('data-ac-mem-add')) {
         await api('/api/academy?a=memory-add', { method: 'POST', body: { text: val('#ac-mt') } });

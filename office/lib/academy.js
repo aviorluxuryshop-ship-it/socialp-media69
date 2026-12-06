@@ -4,11 +4,13 @@ import { MASTER } from './academy/master.js';
 import { EXPERTS } from './academy/experts.js';
 import { trainingFor, COMMON } from './training.js';
 import { EXAM_TASKS } from './academy/exams.js';
+import { memoryBlock } from './brain.js';
 
 export const emptyAcademy = () => ({
   v: 1, master: { versions: [], current: 0 }, agents: {}, learn: [],
   ratings: [], profiles: {}, memory: {}, skills: {},
   exams: [], usage: [], teach: [],
+  mem: [], audit: [], selfeval: [], consult: [], research: [], trends: [],
 });
 
 export const RATING_CATS = ['Uzmanlık kalitesi', 'Teknik doğruluk', 'Görev tamamlama', 'Problem çözme', 'İletişim kalitesi', 'Ekip çalışması', 'Geri bildirime uyum', 'Gelişim hızı', 'Hata oranı', 'Teslimat güvenilirliği'];
@@ -92,6 +94,8 @@ export function composePrompt(ac, agent, userId, accounts) {
   if (learned.length) parts.push('ONAYLANMIŞ ÖĞRENİMLER\n' + learned.join('\n'));
   const accLines = (accounts || []).map((a) => `- ${a.platform} ${a.handle}${a.url ? ' (' + a.url + ')' : ''}: ${(a.perms || []).join(', ') || 'yalnızca analiz'}`);
   if (accLines.length) parts.push('BU KİŞİNİN SOSYAL HESAPLARI (yalnızca kendi işinde; izin verilen işler. Girişli işlem için BİLGİSAYAR: blocked ile kişinin Chrome oturumunu iste, şifre isteme, paylaşım/DM/yorum/reklam öncesi onay al):\n' + accLines.join('\n'));
+  const mem = memoryBlock(ac, agent, userId);
+  if (mem) parts.push(mem);
   const who = personBlock(ac, userId, agent);
   if (who) parts.push(who);
   return parts.join('\n\n');

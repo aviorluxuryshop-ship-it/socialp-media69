@@ -1,5 +1,10 @@
-import { getAuth, loadDb, send, readBody } from './_lib.js';
+import { getAuth, send, readBody } from './_lib.js';
 import { loadJson, updateJson } from './_store.js';
+import { loadDb, updateDb, newId, LIMITS } from './_lib.js';
+import {
+  MEM_SCOPES, brainInit, memAdd, memUpdate, memRemove, memSearch, canRead, learnFromRating, addSelfEval, consultOpen, consultReply,
+  researchAdd, researchDecide, trendAdd, lastTrend, trendDue, growthCard, audit,
+} from '../lib/brain.js';
 import {
   emptyAcademy, RATING_CATS, expertiseTags, createExam, answerExam, gradeExam, addUsage, addTeach, currentOf, historyOf, saveVersion, rollback, composePrompt, addLearn, addRating, perfCards, personBlock,
   LEVELS, SKILLS, LEARN_CATS,
@@ -21,6 +26,20 @@ const AC = 'academy';
 const ids = AGENTS.filter((a) => !a.human).map((a) => a.id);
 const fail = (res, code, error) => send(res, code, { error });
 
+// Marka standardı önerisi Onay Kutusu'ndan karara bağlanınca hafızaya yansır.
+async function syncMarka(ac) {
+  const pend = ac.mem.filter((m) => m.status === 'onay_bekliyor');
+  if (!pend.length) return;
+  const { db } = await loadDb();
+  const dec = new Map((db.approvals || []).filter((x) => x.kind === 'marka-hafiza').map((x) => [x.ref, x.status]));
+  const todo = pend.filter((m) => dec.get(m.id) && dec.get(m.id) !== 'bekliyor');
+  if (!todo.length) return;
+  await updateJson(AC, emptyAcademy, (d) => {
+    brainInit(d);
+    for (const t of todo) { const m = d.mem.find((x) => x.id === t.id); if (m && m.status === 'onay_bekliyor') { m.status = dec.get(m.id) === 'onaylandi' ? 'aktif' : 'silindi'; audit(d, 'kurucu', `marka önerisi ${m.status === 'aktif' ? 'onaylandı' : 'reddedildi'}`, m.id); } } });
+  for (const t of todo) { const m = ac.mem.find((x) => x.id === t.id); if (m) m.status = dec.get(m.id) === 'onaylandi' ? 'aktif' : 'silindi'; }
+}
+
 export default async function handler(req, res) {
   const auth = await getAuth(req);
   if (!auth.who) return fail(res, 401, 'Giriş gerekli.');
@@ -36,7 +55,7 @@ export default async function handler(req, res) {
   // Agents name the person they work for; everyone else is only themselves.
   const subject = auth.member ? auth.member : isAgent ? String(body.user || url.searchParams.get('user') || '') || null : me;
   if (auth.member) {
-    const ok = req.method === 'GET' ? ['list', 'prompt', 'history', 'tags', ''].includes(a) : ['learn', 'usage-add'].includes(a);
+    const ok = req.method === 'GET' ? ['list', 'prompt', 'history', 'tags', 'mem', 'consult', ''].includes(a) : ['learn', 'usage-add', 'mem-add', 'selfeval', 'consult-open', 'consult-reply', 'research-add', 'trend-add'].includes(a);
     if (!ok) return fail(res, 403, 'Üye anahtarı bu işleme açık değil.');
   }
 
@@ -50,7 +69,38 @@ export default async function handler(req, res) {
           agents: ids.map((id) => { const c = currentOf(ac, id); return { id, v: c.v, custom: c.custom, at: c.at || null }; }),
         });
       }
+
+      if (a === 'mem') {
+        const rs = brainInit(ac);
+        await syncMarka(rs);
+        const ctx = { viewer: me, agent: url.searchParams.get('agent') || undefined, owner: subject || undefined, founder: isFounder };
+        const items = memSearch(rs, ctx, { q: url.searchParams.get('q') || '', scope: url.searchParams.get('scope') || '', agent: url.searchParams.get('for') || '', limit: 80 });
+        return send(res, 200, { scopes: MEM_SCOPES, items });
+      }
+      if (a === 'mem-audit') {
+        if (!isFounder) return fail(res, 403, 'Kayıt geçmişi yalnızca kurucuya açık.');
+        return send(res, 200, { items: brainInit(ac).audit.slice(-120).reverse() });
+      }
+      if (a === 'growth') {
+        const { db } = await loadDb();
+        return send(res, 200, { cards: Object.fromEntries(ids.map((i) => [i, growthCard(brainInit(ac), db, i)])) });
+      }
+      if (a === 'consult') {
+        if (!isFounder && !isAgent) return fail(res, 403, 'Yetki yok.');
+        const agent = url.searchParams.get('agent') || '';
+        return send(res, 200, { items: brainInit(ac).consult.filter((c) => !agent || c.from === agent || c.to === agent).slice(-60).reverse() });
+      }
+      if (a === 'research') {
+        if (!isFounder && !isAgent) return fail(res, 403, 'Yetki yok.');
+        return send(res, 200, { items: brainInit(ac).research.slice(-60).reverse() });
+      }
+      if (a === 'trend') {
+        brainInit(ac);
+        return send(res, 200, { due: trendDue(ac), last: lastTrend(ac), history: ac.trends.slice(-8).reverse().map((t) => ({ id: t.id, at: t.at, n: t.items.length })) });
+      }
       if (a === 'prompt') {
+        brainInit(ac);
+        await syncMarka(ac);
         const agent = url.searchParams.get('agent') || '';
         if (!ids.includes(agent)) return fail(res, 404, 'Bilinmeyen ajan.');
         const accounts = subject ? (await loadJson(ACC, emptyAcc)).list.filter((x) => x.owner === subject) : [];
@@ -106,6 +156,66 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, version: out.result });
     }
 
+
+    if (a === 'mem-add') {
+      const scope = String(body.scope || '');
+      if (auth.member && !['kullanici', 'gorev'].includes(scope)) return fail(res, 403, 'Üye anahtarı yalnızca kullanıcı ve görev hafızası yazar.');
+      const priv = scope === 'kullanici' || scope === 'gorev' || scope === 'geri';
+      const out = await updateJson(AC, emptyAcademy, (d) => memAdd(brainInit(d), {
+        scope, agent: ids.includes(body.agent) ? body.agent : undefined, owner: priv ? (subject || undefined) : undefined,
+        text: body.text, source: body.source, tags: body.tags, by: isAgent ? 'agent' : (me || 'user'), founder: isFounder,
+      }));
+      const r = out.result;
+      if (r.pending) await updateDb((db) => {
+        db.approvals = db.approvals || [];
+        db.approvals.unshift({ id: newId('apr'), at: new Date().toISOString(), agent: ids.includes(body.agent) ? body.agent : 'asistan', title: 'Marka standardı önerisi', detail: String(body.text || '').slice(0, 400), kind: 'marka-hafiza', ref: r.item.id, status: 'bekliyor' });
+        db.approvals.length = Math.min(db.approvals.length, LIMITS.approvals);
+      });
+      return send(res, 200, { ok: true, id: r.item.id, duplicate: !!r.duplicate, pending: !!r.pending });
+    }
+    if (a === 'mem-update') {
+      const out = await updateJson(AC, emptyAcademy, (d) => memUpdate(brainInit(d), String(body.id || ''), { text: body.text, by: me || 'user', founder: isFounder, owner: subject }));
+      return send(res, 200, { ok: true, item: out.result });
+    }
+    if (a === 'mem-remove') {
+      await updateJson(AC, emptyAcademy, (d) => memRemove(brainInit(d), String(body.id || ''), { by: me || 'user', founder: isFounder, owner: subject }));
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'selfeval') {
+      if (!isAgent && !auth.member) return fail(res, 403, 'Öz değerlendirmeyi ajan yazar.');
+      const out = await updateJson(AC, emptyAcademy, (d) => addSelfEval(d, { ...body, owner: subject || body.owner }));
+      return send(res, 200, { ok: true, id: out.result.id });
+    }
+    if (a === 'consult-open') {
+      if (!isAgent && !auth.member) return fail(res, 403, 'Danışmayı ajan açar.');
+      const out = await updateJson(AC, emptyAcademy, (d) => consultOpen(brainInit(d), { from: String(body.from || ''), to: String(body.to || ''), job: body.job, kind: body.kind, text: body.text }));
+      return send(res, 200, { ok: true, id: out.result.id });
+    }
+    if (a === 'consult-reply') {
+      if (!isAgent && !auth.member) return fail(res, 403, 'Yanıtı ajan yazar.');
+      await updateJson(AC, emptyAcademy, (d) => consultReply(brainInit(d), String(body.id || ''), { by: String(body.by || ''), text: body.text, agree: body.agree }));
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'research-add') {
+      if (!isAgent && !auth.member) return fail(res, 403, 'Araştırmayı ajan ekler.');
+      const out = await updateJson(AC, emptyAcademy, (d) => researchAdd(brainInit(d), { agent: String(body.agent || ''), topic: body.topic, claim: body.claim, sources: body.sources }));
+      return send(res, 200, { ok: true, id: out.result.id, status: out.result.status, conflicts: out.result.conflictsWith || null });
+    }
+    if (a === 'research-decide') {
+      if (!isAgent && !isFounder) return fail(res, 403, 'Kararı kalite ajanı ya da kurucu verir.');
+      const out = await updateJson(AC, emptyAcademy, (d) => researchDecide(brainInit(d), String(body.id || ''), { ok: !!body.ok, by: isFounder ? 'founder' : 'kalite', note: body.note }));
+      return send(res, 200, { ok: true, status: out.result.status });
+    }
+    if (a === 'trend-add') {
+      if (!isAgent && !auth.member) return fail(res, 403, 'Trend özetini Trend Avcısı yazar.');
+      const out = await updateJson(AC, emptyAcademy, (d) => {
+        brainInit(d);
+        const last = lastTrend(d);
+        if (last && Date.now() - Date.parse(last.at) < 12 * 3600000) throw new Error('Trend özeti 12 saatten kısa sürede yenilenmez.');
+        return trendAdd(d, { items: body.items, by: 'trend' });
+      });
+      return send(res, 200, { ok: true, id: out.result.id });
+    }
     if (a === 'learn') {
       const agent = String(body.agent || '');
       const out = await updateJson(AC, emptyAcademy, (d) => addLearn(d, { agent, category: body.category, text: body.text, by: isAgent ? 'agent' : (me || 'user'), source: body.source }));
@@ -126,7 +236,11 @@ export default async function handler(req, res) {
 
     if (a === 'rate') {
       if (!subject) return fail(res, 400, 'Kişi yok.');
-      const out = await updateJson(AC, emptyAcademy, (d) => addRating(d, { userId: subject, agent: String(body.agent || ''), job: body.job, score: body.score, note: body.note, tags: body.tags, cats: body.cats }));
+      const out = await updateJson(AC, emptyAcademy, (d) => {
+        const r = addRating(d, { userId: subject, agent: String(body.agent || ''), job: body.job, score: body.score, note: body.note, tags: body.tags, cats: body.cats });
+        learnFromRating(d, { userId: subject, agent: r.agent, score: r.score, note: r.note, job: r.job });
+        return r;
+      });
       return send(res, 200, { ok: true, id: out.result.id });
     }
 

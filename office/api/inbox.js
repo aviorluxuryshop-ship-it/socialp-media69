@@ -4,6 +4,7 @@ import { trainingFor, musicSkipped } from '../lib/training.js';
 import { loadJson } from './_store.js';
 import { loadUsers, updateUsers } from './_users.js';
 import { emptyAcademy, composePrompt } from '../lib/academy.js';
+import { trendDue } from '../lib/brain.js';
 const emptyAcc = () => ({ list: [] });
 
 // Small view for agents and the postman: only what is open, so a check costs a
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
     const tasks = db.inbox.filter((m) => inScope(m) && OPEN.has(m.status)).map((m) => ({
       id: m.id, status: m.status, agent: m.agent, critique: m.critique || undefined, owner: m.owner || undefined, run: runFor(m.agent), text: m.text, project: m.project || undefined, skipMusic: musicSkipped(m.text) || undefined,
       steps: m.steps ? m.steps.map((s) => ({ agent: s.agent, status: s.status, run: runFor(s.agent) })) : undefined,
+      next: m.steps ? (m.steps.find((s) => s.status !== 'tamam') || {}).agent : undefined,
       attachments: m.attachments ? m.attachments.map((a) => ({ type: a.type, title: a.title, url: a.url })) : undefined,
       revisions: m.revisions && m.revisions.length ? m.revisions.map((r) => cut(r.text, 500)) : undefined,
       lastReply: m.replies && m.replies.length ? cut(m.replies[m.replies.length - 1].text, 300) : undefined,
@@ -79,7 +81,13 @@ export default async function handler(req, res) {
       const ex = (ac.exams || []).filter((e) => e.status === 'bekliyor' || e.status === 'degerlendirme');
       if (ex.length) exams = ex.map((e) => ({ id: e.id, agent: e.status === 'bekliyor' ? e.agent : 'kalite', examOf: e.agent, step: e.status === 'bekliyor' ? 'cevapla' : 'degerlendir', task: e.task, answer: e.status === 'degerlendirme' ? cut(e.answer, 6000) : undefined, run: runFor(e.status === 'bekliyor' ? e.agent : 'kalite') }));
     } catch { /* academy not readable: skip exams */ }
-    return send(res, 200, { open: tasks.length + aiPending.length + approvals.length + (exams ? exams.length : 0), exams, tasks, chat, ai, approvals: approvals.length ? approvals : undefined });
+    // Trend Avcısı: her 2 günde bir kendiliğinden araştırma (tasarım/video/metin ajanları sonucu prompta alır).
+    let routine;
+    if (!member) try {
+      const ac = await loadJson('academy', emptyAcademy);
+      if (trendDue(ac)) routine = [{ id: 'trend-hunt', agent: 'trend', run: runFor('trend'), text: 'İki günlük trend taraması: kurucunun nişinde (web tasarım, sosyal medya ajansı, lüks/premium markalar) yükselen format, ses, görsel dil, kanca ve konuları kaynak linkiyle bul. 5-10 madde. Bitince POST /api/academy?a=trend-add {items:[{kind:format|ses|gorsel|kanca|konu, text, link, platform}]}. Kaynaksız madde yazma.' }];
+    } catch { /* academy not readable: skip */ }
+    return send(res, 200, { open: tasks.length + aiPending.length + approvals.length + (exams ? exams.length : 0) + (routine ? 1 : 0), sequential: true, routine, exams, tasks, chat, ai, approvals: approvals.length ? approvals : undefined });
   } catch (err) {
     return send(res, 500, { error: 'Veri okunamadı.' });
   }
