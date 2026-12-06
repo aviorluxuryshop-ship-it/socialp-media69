@@ -75,10 +75,13 @@ export function installOnboard(h) {
       <button class="ob-btn is-primary" type="button" data-ob-chrome-done><b>Yaptım</b></button>`);
   }
 
+  let viewSetup = false;
   function next() {
     if (!applies()) return;
     if (!state.me.mode) { showMode(); return; }
-    if (state.me.mode === 'work') {
+    // "Sadece görüntüle" seçmiş eski üyeler de Claude bağlama ve Chrome kurulumunu görsün.
+    if (state.me.mode === 'view' && !(state.me.onboard.claude && state.me.onboard.chrome)) viewSetup = true;
+    if (state.me.mode === 'work' || viewSetup) {
       if (!state.me.onboard.claude) { showClaude(false); return; }
       if (!state.me.onboard.chrome) { showChrome(false); return; }
     }
