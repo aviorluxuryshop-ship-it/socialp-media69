@@ -1385,6 +1385,7 @@ function bind() {
     if (rep && !e.target.closest('a')) { state.view = 'reports'; state.openReport = rep.dataset.openReport; renderView(); $('#view').scrollTop = 0; return; }
     const t = e.target.closest('button, [data-open-agent]');
     if (!t) return;
+    if (t.hasAttribute('data-go-acct')) { if (state.acad) state.acad.ptab = 'hesap'; state.view = 'profile'; renderView(); $('#view').scrollTop = 0; return; }
     if (t.dataset.go) { state.view = t.dataset.go; state.openTask = null; state.openReport = null; renderView(); $('#view').scrollTop = 0; return; }
     if (t.dataset.taskStatus) { state.taskStatus = t.dataset.taskStatus; renderView(); return; }
     if (t.dataset.teamFilter) { state.teamFilter = t.dataset.teamFilter; renderView(); return; }

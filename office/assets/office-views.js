@@ -192,8 +192,16 @@ export function installViews(h) {
     }).join('');
 
     const me = state.me;
+    if (me && !isAdmin() && state.acctN === undefined) {
+      state.acctN = null;
+      h.api('/api/academy?a=accounts').then((r) => { state.acctN = (r.items || []).length; if (state.view === 'brief') h.renderView(); }).catch(() => { state.acctN = 0; });
+    }
+    const acctCard = me && !isAdmin() && !state.acctN
+      ? `<article class="kc acct-cta"><div><h4>Sosyal medya hesabını ekle</h4><p>Instagram, TikTok gibi kendi hesaplarını ekle. Ajanlar yalnızca senin hesaplarınla çalışır; başkasının verisi gösterilmez.</p></div><button class="mini-btn is-primary" type="button" data-go-acct>Hesap ekle</button></article>`
+      : '';
     return `<section class="pg dash">
       <header class="pg-h dash-h"><div><h2>${greet}, ${esc((me && me.name) || 'Kurucu')}</h2><p class="stat-line"><i class="sd ${bad ? 'sd-bad' : 'sd-ok'}"></i>${esc(statusTxt)}</p></div></header>
+      ${acctCard}
       <div class="tiles2">${tiles}</div>
       ${attn ? `<div class="attn-grid">${attn}</div>` : ''}
       <div class="d-row d-perf">
@@ -395,7 +403,9 @@ export function installViews(h) {
   // ---------------------------------------------------------------- İş Ver
   const SUGGEST = [['Günlük rapor ver', 'Günlük rapor'], ['Instagram haftalık analizini ver', 'Instagram haftalık'], ['TikTok haftalık analizini ver', 'TikTok haftalık'], ['Web sitelerinin durumunu kontrol et', 'Sitelerin durumu']];
 
+  const ON_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   function viewGive() {
+    const lock = ON_PHONE && state.me && state.me.role !== 'founder';
     const draft = state.giveDraft || '';
     state.giveDraft = '';
     const opts = DEPARTMENTS.filter((d) => !d.human).map((d) => `<optgroup label="${esc(d.name)}">${AGENTS.filter((a) => a.dept === d.id && !a.human).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</optgroup>`).join('');
@@ -410,9 +420,10 @@ export function installViews(h) {
           <label class="attach-btn" title="Dosya, video ya da fotoğraf ekle"><input type="file" multiple data-attach-input="cmd" class="sr-only">${I.clip}<span>Dosya ekle</span></label>
           <label class="give-sel"><span class="sr-only">Ajan</span><select id="give-agent"><option value="">Otomatik seç</option>${opts}</select></label>
           <label class="give-sel"><input type="checkbox" id="give-share"> <span>Ekiple paylaş</span></label>
-          <button class="pg-btn pg-btn-primary give-send" type="submit">Gönder</button>
+          <button class="pg-btn pg-btn-primary give-send" type="submit"${lock ? ' disabled' : ''}>Gönder</button>
         </div>
         <div class="suggest">${SUGGEST.map(([t, l]) => `<button type="button" class="chip-s" data-give-text="${esc(t)}">${esc(l)}</button>`).join('')}</div>
+        <p class="give-warn${lock ? ' is-lock' : ''}" role="note"><b>Bilgisayar gerektiren işleri lütfen telefondan vermeyin.</b> Örnek: web, CRM, video, Instagram/TikTok analizi, reklam. ${lock ? 'Telefondan iş verilemez, bilgisayardan gir.' : 'Bunlar için Chrome ve dosya gerekir.'}</p>
       </form>
     </section>`;
   }

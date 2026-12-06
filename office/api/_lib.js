@@ -155,17 +155,19 @@ export function viewFor(db, auth) {
   const sec = new Set(sectionsFor(u));
   const mine = (n) => (n.to === 'team' || n.to === u.id || (n.to === 'admin' && u.role === 'admin'));
   const strip = (list) => (list || []).map(({ session, ...rest }) => rest);
+  // üye kendi hesabını ekleyene kadar marka/kurucu verisini görmez
+  const brandHidden = u.role === 'member';
   const out = {
     ...db,
     reads,
     chat: [], ai: [], decisions: [], approvals: [],
     errors: u.role === 'admin' ? (db.errors || []).filter((e) => { const j = (db.inbox || []).find((x) => x.id === e.task); return !j || jobVisible(j, u.id); }) : [],
     inbox: sec.has('inbox') ? strip((db.inbox || []).filter((m) => jobVisible(m, u.id))) : [],
-    reports: sec.has('reports') ? strip(db.reports) : [],
-    metrics: sec.has('reports') || sec.has('brief') ? db.metrics : {},
-    projects: sec.has('projects') ? strip(db.projects) : [],
+    reports: sec.has('reports') && !brandHidden ? strip(db.reports) : [],
+    metrics: (sec.has('reports') || sec.has('brief')) && !brandHidden ? db.metrics : {},
+    projects: sec.has('projects') && !brandHidden ? strip(db.projects) : [],
     events: sec.has('calendar') ? db.events || [] : [],
-    activity: strip(db.activity),
+    activity: brandHidden ? [] : strip(db.activity),
     notifications: (db.notifications || []).filter(mine),
   };
   return out;

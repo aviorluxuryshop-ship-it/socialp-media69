@@ -806,7 +806,7 @@ body[data-pop='1'] .more-scrim { display: block; background: transparent; animat
 .give { display: grid; gap: 14px; }
 .give textarea { height: auto; min-height: 140px; padding: 14px; line-height: 1.5; resize: vertical; }
 .give-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.give-row .attach-btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--soft); font: 600 14px/1 var(--pg-font); cursor: pointer; }
+.give-row .attach-btn { width: auto; flex: none; white-space: nowrap; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--soft); font: 600 14px/1 var(--pg-font); cursor: pointer; }
 .give-row .attach-btn svg { width: 18px; height: 18px; }
 .give-sel { flex: 1; min-width: 160px; }
 .give-send { padding: 0 26px; }
@@ -1103,3 +1103,17 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .tc-job b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .tc-job small{color:var(--mute);font-size:12px}
 .tc-job:hover{border-color:rgba(17,17,19,.2)}
+
+/* uzmanlık haritası, sosyal hesap kartı, iş ver uyarısı */
+.ac-map { display: block; width: 100%; max-width: 280px; height: auto; margin: 8px auto 12px; }
+.ac-map .m-ring { fill: none; stroke: var(--line, rgba(0,0,0,.12)); stroke-width: 1; }
+.ac-map .m-ax { stroke: var(--line, rgba(0,0,0,.12)); stroke-width: 1; }
+.ac-map .m-n { font: 600 10px/1 system-ui, sans-serif; fill: var(--mute, #777); }
+.ac-map .m-fill { fill: rgba(47, 160, 95, .28); stroke: #2fa05f; stroke-width: 2; stroke-linejoin: round; }
+.acct-cta { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; flex-wrap: wrap; }
+.acct-cta > div { flex: 1 1 220px; min-width: 0; }
+.acct-cta h4 { margin: 0 0 4px; }
+.acct-cta p { margin: 0; font-size: 14px; color: var(--mute, #777); overflow-wrap: anywhere; }
+.give-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(214, 150, 40, .12); color: #7a5410; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.give-warn.is-lock { background: rgba(168, 71, 63, .1); color: #a8473f; }
+.give-send:disabled { opacity: .45; cursor: not-allowed; }

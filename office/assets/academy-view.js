@@ -123,6 +123,20 @@ export function installAcademy(h) {
       <button class="mini-btn is-primary" type="button" data-ac-acct-add>Hesabı ekle</button>`;
   }
 
+  // Uzmanlık haritası: 12 beceri, seviye kötü=1 … çok iyi=4. Eksen numarası aşağıdaki listeyle eşleşir.
+  function mapSvg(skills, lv, mine) {
+    const n = skills.length; const R = 96; const C = 130;
+    const pt = (i, r) => { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
+    const ring = (k) => skills.map((_, i) => pt(i, (R * k) / 4).map((v) => v.toFixed(1)).join(',')).join(' ');
+    const val = (sk) => { const i = lv.indexOf((mine || {})[sk]); return i < 0 ? 0 : i + 1; };
+    const shape = skills.map((sk, i) => pt(i, (R * val(sk)) / 4).map((v) => v.toFixed(1)).join(',')).join(' ');
+    const any = skills.some((sk) => val(sk));
+    return `<svg class="ac-map" viewBox="0 0 260 260" role="img" aria-label="Uzmanlık haritası">
+      ${[1, 2, 3, 4].map((k) => `<polygon points="${ring(k)}" class="m-ring"/>`).join('')}
+      ${skills.map((_, i) => { const [x, y] = pt(i, R); const [lx, ly] = pt(i, R + 16); return `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="m-ax"/><text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" class="m-n" text-anchor="middle" dominant-baseline="middle">${i + 1}</text>`; }).join('')}
+      ${any ? `<polygon points="${shape}" class="m-fill"/>` : ''}
+    </svg>`;
+  }
   function meHtml() {
     if (!ac.me || !ac.list) return '<p class="ac-mute">Yükleniyor…</p>';
     const p = ac.me.profile || {};
@@ -136,7 +150,9 @@ export function installAcademy(h) {
       <input id="ac-pq" class="ac-in" maxlength="300" placeholder="Kalite beklentin (premium, sade, cesur…)" value="${esc(p.quality || '')}">
       <button class="mini-btn is-primary" type="button" data-ac-profile>Profili kaydet</button>
       <h4 class="ac-h2">Uzmanlık haritam</h4>
-      <div class="ac-skills">${ac.list.skills.map((s) => `<label><span>${esc(s)}</span><select data-ac-skill="${esc(s)}"><option value="">Seçilmedi</option>${lv.map((l) => `<option${(ac.me.skills || {})[s] === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+      <p class="ac-mute">Her beceri için kendini seç: kötü, orta, iyi, çok iyi. Harita buna göre çizilir; ajanlar işi buna göre ayarlar.</p>
+      ${mapSvg(ac.list.skills, lv, ac.me.skills)}
+      <div class="ac-skills">${ac.list.skills.map((s, i) => `<label><span>${i + 1}. ${esc(s)}</span><select data-ac-skill="${esc(s)}"><option value="">Seçilmedi</option>${lv.map((l) => `<option${(ac.me.skills || {})[s] === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
       <h4 class="ac-h2">Ajan hafızam</h4>
       ${(ac.me.memory || []).length ? `<ul class="ac-vers">${ac.me.memory.map((m) => `<li><span>[${esc(m.cat)}] ${esc(m.text)}</span><button class="mini-btn" type="button" data-ac-mem-rm="${esc(m.id)}">Sil</button></li>`).join('')}</ul>` : '<p class="ac-mute">Henüz kayıt yok.</p>'}
       <input id="ac-mt" class="ac-in" maxlength="400" placeholder="Ajanların hatırlaması gereken bir tercih">
