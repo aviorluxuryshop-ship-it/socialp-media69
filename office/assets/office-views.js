@@ -14,8 +14,8 @@ export function installViews(h) {
   const series = (days, items, at) => days.map((d) => items.filter((x) => { const t = at(x); return t && dayStr(t) === d; }).length);
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const role = () => (state.me ? state.me.role : 'viewer');
-  const isFounder = () => role() === 'founder';
-  const isAdmin = () => role() === 'founder' || role() === 'admin';
+  const isFounder = () => role() === 'founder' || role() === 'ortak';
+  const isAdmin = () => isFounder() || role() === 'admin';
   const sections = () => new Set((state.me && state.me.sections) || []);
   const can = (s) => sections().has(s);
   const waiting = (db) => (db.approvals || []).filter((a) => a.status === 'bekliyor');
@@ -405,7 +405,7 @@ export function installViews(h) {
 
   const ON_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   function viewGive() {
-    const lock = ON_PHONE && state.me && state.me.role !== 'founder';
+    const lock = ON_PHONE && state.me && state.me.role !== 'founder' && state.me.role !== 'ortak';
     const draft = state.giveDraft || '';
     state.giveDraft = '';
     const opts = DEPARTMENTS.filter((d) => !d.human).map((d) => `<optgroup label="${esc(d.name)}">${AGENTS.filter((a) => a.dept === d.id && !a.human).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</optgroup>`).join('');

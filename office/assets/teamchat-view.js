@@ -12,7 +12,7 @@ export function installTeamChat(h) {
   };
   const ex = installTeamExtra(h, tc);
   tc.reload = () => loadMsgs(true);
-  const ROLE = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
+  const ROLE = { founder: 'Kurucu', ortak: 'Ortak', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
   const dmId = (a, b) => `dm:${[a, b].sort().join(':')}`;
 
   async function loadMembers() {

@@ -5,13 +5,14 @@ import { get, put, head } from '@vercel/blob';
 
 const PATH = 'office/users.json';
 
-export const ROLES = ['admin', 'member', 'viewer'];
+export const ROLES = ['ortak', 'admin', 'member', 'viewer'];
 export const SECTIONS = ['brief', 'team', 'inbox', 'reports', 'projects', 'calendar', 'give'];
-export const ROLE_LABEL = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
+export const ROLE_LABEL = { founder: 'Kurucu', ortak: 'Ortak (kurucuyla eşit)', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
 export const DEFAULT_SECTIONS = {
   viewer: ['brief', 'team', 'reports', 'projects', 'calendar'],
   member: ['brief', 'team', 'inbox', 'reports', 'projects', 'calendar', 'give'],
   admin: SECTIONS.slice(),
+  ortak: SECTIONS.slice(),
 };
 
 const empty = () => ({ v: 1, users: [], invites: [], setupFails: [] });
@@ -81,7 +82,7 @@ export async function checkPw(user, pw) {
 }
 
 export const founderExists = (data) => data.users.some((u) => u.role === 'founder');
-export const sectionsFor = (u) => (u.role === 'founder' ? [...SECTIONS, 'ai'] : (Array.isArray(u.sections) && u.sections.length ? u.sections.filter((s) => SECTIONS.includes(s)) : DEFAULT_SECTIONS[u.role] || []));
+export const sectionsFor = (u) => (u.role === 'founder' || u.role === 'ortak' ? [...SECTIONS, 'ai'] : (Array.isArray(u.sections) && u.sections.length ? u.sections.filter((s) => SECTIONS.includes(s)) : DEFAULT_SECTIONS[u.role] || []));
 
 // What the page may see of an account: never the hash, salt or push keys.
 export const pub = (u) => ({

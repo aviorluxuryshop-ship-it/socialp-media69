@@ -3,7 +3,7 @@ import { runFor, MODEL_LABEL, EFFORT_LABEL } from '/lib/models.js';
 
 export function installAcademy(h) {
   const { state, $, esc, api, toast, pgHead, agentName, AGENTS, ago, DEPT_BY_ID } = h;
-  const isFounder = () => (state.me ? state.me.role === 'founder' : true);
+  const isFounder = () => (state.me ? state.me.role === 'founder' || state.me.role === 'ortak' : true);
   const ac = (state.acad = state.acad || { tab: 'ajanlar', list: null, open: null, detail: null, hist: null, tal: null, learn: null, me: null, perf: null, exams: null, teach: null, tags: null, accts: null, mem: null, memq: '', memscope: '', trend: null, growth: null, audit: null, ptab: 'ben', loading: {} });
   const agents = () => AGENTS.filter((a) => !a.human);
 
@@ -209,7 +209,7 @@ export function installAcademy(h) {
   function setupHtml() {
     const me = state.me || {};
     const ok = (v) => (v ? '✓ tamam' : 'bekliyor');
-    if (me.role === 'founder') return '<p class="ac-mute">Kurucu hesabında kurulum gerekmez.</p>' + permsCard;
+    if (me.role === 'founder' || me.role === 'ortak') return '<p class="ac-mute">Kurucu hesabında kurulum gerekmez.</p>' + permsCard;
     if (me.role === 'viewer') return '<p class="ac-mute">Görüntüleyici hesapta iş verilmez, kurulum gerekmez.</p>' + permsCard;
     return `<p class="ac-mute">İş vermek için iki kurulum gerekir. İşler senin Claude hesabından çalışır.</p>
       <div class="ac-card"><div><b>Kullanım</b>: ${me.mode === 'work' ? 'İş vereceğim' : me.mode === 'view' ? 'Sadece görüntülüyorum' : 'seçilmedi'}</div><button class="mini-btn" type="button" data-ac-ob="mode">Değiştir</button></div>

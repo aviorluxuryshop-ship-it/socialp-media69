@@ -20,8 +20,8 @@ export default async function handler(req, res) {
   // A member's postman sees only that member's jobs; the office postman skips member jobs
   // (so each person's work runs on their own Claude account and limit).
   const member = auth.member || null;
-  let founderId = '';
-  try { const { data } = await loadUsers(); const f = data.users.find((u) => u.role === 'founder'); founderId = f ? f.id : ''; } catch { /* no accounts yet */ }
+  let founderId = ''; const equal = new Set();
+  try { const { data } = await loadUsers(); const f = data.users.find((u) => u.role === 'founder'); founderId = f ? f.id : ''; data.users.forEach((u) => { if (u.role === 'ortak') equal.add(u.id); }); } catch { /* no accounts yet */ }
   if (member) {
     try {
       const { data: ud } = await loadUsers();
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
       if (u && !u.keyUsedAt) await updateUsers((d) => { const x = d.users.find((y) => y.id === member); if (x && !x.keyUsedAt) x.keyUsedAt = new Date().toISOString(); });
     } catch { /* not critical */ }
   }
-  const inScope = (m) => (member ? m.owner === member : !(m.owner && m.owner !== 'founder' && m.owner !== founderId));
+  const inScope = (m) => (member ? m.owner === member : !(m.owner && m.owner !== 'founder' && m.owner !== founderId && !equal.has(m.owner)));
   try {
     // ?training=<agent>: that agent's training text (kept out of the normal list to save tokens).
     if (req.query && req.query.training) {

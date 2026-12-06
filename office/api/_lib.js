@@ -123,7 +123,7 @@ export async function getAuth(req) {
     try {
       if (safeEqual(sig, userSig(id, exp))) {
         const user = data.users.find((u) => u.id === id);
-        if (user && !user.disabled) return { who: user.role === 'founder' ? 'founder' : 'user', user };
+        if (user && !user.disabled) return { who: user.role === 'founder' || user.role === 'ortak' ? 'founder' : 'user', user };
       }
     } catch { /* bad cookie */ }
   }
@@ -148,8 +148,8 @@ export function viewFor(db, auth) {
   const own = auth.user ? auth.user.id : 'founder';
   const reads = { [own]: (db.reads || {})[own] || {} };
   if (auth.who === 'agent') return { ...db, reads: {} };
-  if (auth.who === 'founder') return { ...db, reads, inbox: (db.inbox || []).filter((m) => m.owner === 'founder' || jobVisible(m, own)),
-    errors: (db.errors || []).filter((e) => { const j = (db.inbox || []).find((x) => x.id === e.task); return !j || j.owner === 'founder' || jobVisible(j, own); }),
+  if (auth.who === 'founder') return { ...db, reads, inbox: (db.inbox || []).filter((m) => (m.owner === 'founder' && !(auth.user && auth.user.role === 'ortak' && m.vis === 'ozel')) || jobVisible(m, own)),
+    errors: (db.errors || []).filter((e) => { const j = (db.inbox || []).find((x) => x.id === e.task); return !j || (j.owner === 'founder' && !(auth.user && auth.user.role === 'ortak' && j.vis === 'ozel')) || jobVisible(j, own); }),
     notifications: (db.notifications || []).filter((n) => ['founder', 'admin', 'team'].includes(n.to) || n.to === own) };
   const u = auth.user;
   const sec = new Set(sectionsFor(u));

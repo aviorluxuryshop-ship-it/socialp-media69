@@ -54,7 +54,7 @@ export async function sendPush(notes) {
     const { data } = await load(false);
     const dead = [];
     for (const n of notes) {
-      const targets = new Set(users.users.filter((u) => !u.disabled && (n.to === 'team' || u.id === n.to || (n.to === 'admin' && (u.role === 'admin' || u.role === 'founder')) || (n.to === 'founder' && u.role === 'founder'))).map((u) => u.id));
+      const targets = new Set(users.users.filter((u) => !u.disabled && (n.to === 'team' || u.id === n.to || (n.to === 'admin' && (u.role === 'admin' || u.role === 'founder' || u.role === 'ortak')) || (n.to === 'founder' && (u.role === 'founder' || u.role === 'ortak')))).map((u) => u.id));
       if (n.to === 'founder' || n.to === 'admin') targets.add('founder');
       const payload = JSON.stringify({ title: n.title, body: n.text || '', tag: n.key || n.id, ring: Boolean(n.ring), url: `/?view=${n.view || 'brief'}${n.ref ? `&ref=${encodeURIComponent(n.ref)}` : ''}&n=${n.id}` });
       await Promise.all(data.subs.filter((s) => targets.has(s.userKey)).map(async (s) => {

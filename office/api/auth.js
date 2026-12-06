@@ -74,14 +74,14 @@ export default async function handler(req, res) {
 
     // First choice after sign-in: only look around, or give jobs. Giving jobs needs the two setup steps below.
     if (a === 'mode-set' && req.method === 'POST') {
-      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta seçim yok.');
+      if (!me || me.role === 'founder' || me.role === 'ortak' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta seçim yok.');
       const mode = body.mode === 'work' ? 'work' : 'view';
       await updateUsers((d) => { const x = d.users.find((y) => y.id === me.id); if (x) x.mode = mode; });
       return send(res, 200, { ok: true, mode });
     }
     // Setup step confirmed by the member (the second tap, "evet, yaptım"). Claude first, then Chrome.
     if (a === 'onboard-step' && req.method === 'POST') {
-      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta kurulum yok.');
+      if (!me || me.role === 'founder' || me.role === 'ortak' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta kurulum yok.');
       const step = body.step === 'chrome' ? 'chrome' : 'claude';
       const out = await updateUsers((d) => {
         const x = d.users.find((y) => y.id === me.id);
@@ -96,7 +96,7 @@ export default async function handler(req, res) {
 
     // The member's own routine trigger: the site fires it the moment the member gives a job (no hourly wait).
     if (a === 'wake-set' && req.method === 'POST') {
-      if (!me || me.role === 'founder' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta gerekmez.');
+      if (!me || me.role === 'founder' || me.role === 'ortak' || me.role === 'viewer') return fail(res, 403, 'Bu hesapta gerekmez.');
       let host = '';
       try { const u = new URL(String(body.url || '')); if (u.protocol === 'https:') host = u.hostname; } catch { /* bad url */ }
       if (!/(^|\.)(anthropic\.com|claude\.ai)$/.test(host)) return fail(res, 400, 'Adres claude.ai ya da anthropic.com olmalı.');

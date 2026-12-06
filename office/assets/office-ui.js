@@ -6,12 +6,13 @@ import { installCalls } from '/assets/calls.js';
 import { installOnboard } from '/assets/onboard.js';
 
 const SEC_LABEL = { brief: 'Genel Bakış', team: 'Ekip', inbox: 'İşler', reports: 'Raporlar', projects: 'Projeler', calendar: 'Takvim', give: 'İş Ver' };
-const ROLE_LABEL = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
-const ROLE_HELP = { viewer: 'Yalnızca görür', member: 'İş verir, düzenleme ister', admin: 'Her bölüm, hatalar, kalite' };
+const ROLE_LABEL = { founder: 'Kurucu', ortak: 'Ortak (kurucuyla eşit)', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
+const ROLE_HELP = { ortak: 'Kurucuyla eşit, yalnızca üye ekleyip çıkaramaz', viewer: 'Yalnızca görür', member: 'İş verir, düzenleme ister', admin: 'Her bölüm, hatalar, kalite' };
 const DEFAULT_SECS = {
   viewer: ['brief', 'team', 'reports', 'projects', 'calendar'],
   member: ['brief', 'team', 'inbox', 'reports', 'projects', 'calendar', 'give'],
   admin: Object.keys(SEC_LABEL),
+  ortak: Object.keys(SEC_LABEL),
 };
 const plain = (t) => String(t || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
 const NOTIF_ICON = { gorev: 'Görev', onay: 'Onay', hata: 'Hata', kalite: 'Kalite', ai: 'AI', proje: 'Proje', gecikme: 'Gecikme', bilgi: 'Bilgi' };
@@ -41,7 +42,8 @@ export function installUi(h) {
     return res.results[0];
   };
   const role = () => (state.me ? state.me.role : 'viewer');
-  const isFounder = () => role() === 'founder';
+  const isFounder = () => role() === 'founder' || role() === 'ortak'; // ortak = kurucuyla eşit
+  const isRealFounder = () => role() === 'founder'; // yalnızca üye ekleme/çıkarma
   const can = (s) => (state.me ? (state.me.sections || []).includes(s) : true);
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase() || '?';
   const photoUrl = (id) => (id && /^file_[a-z0-9]+$/.test(id) ? `/api/file?id=${id}` : '');
@@ -207,7 +209,7 @@ export function installUi(h) {
     const me = state.me;
     $('#me-menu').innerHTML = `<div class="pm-head">${userAv(me || { name: 'Kurucu' }, 'uav-lg')}<span><b>${esc(me ? me.name : 'Kurucu')}</b><small>${esc(me ? me.email : '')}</small></span></div>
       <button role="menuitem" type="button" data-menu="profile">Profilim</button>
-      ${isFounder() ? '<button role="menuitem" type="button" data-menu="invite">Kişi Ekle</button><button role="menuitem" type="button" data-menu="users">Kullanıcılar ve erişim</button>' : ''}
+      ${isRealFounder() ? '<button role="menuitem" type="button" data-menu="invite">Kişi Ekle</button><button role="menuitem" type="button" data-menu="users">Kullanıcılar ve erişim</button>' : ''}
       <button role="menuitem" type="button" data-menu="push">${pushState.on ? 'Anlık bildirimi kapat' : 'Anlık bildirimi aç'}</button>
       <button role="menuitem" type="button" data-menu="office">Ofise dön</button>
       <button role="menuitem" type="button" class="is-out" data-menu="logout">Çıkış yap</button>`;
@@ -337,7 +339,7 @@ export function installUi(h) {
     body.innerHTML = `<form class="sf inv" data-inv-form>
         <h4>Yeni kişi davet et</h4>
         <label class="af"><span>E-posta (isteğe bağlı: davet o adrese bağlanır)</span><input id="inv-email" type="email" autocomplete="off" placeholder="ornek@mail.com"></label>
-        <div class="roles" role="radiogroup" aria-label="Rol">${['viewer', 'member', 'admin'].map((r) => `<button type="button" class="role-b" role="radio" aria-checked="${r === inviteRole}" data-inv-role="${r}"><b>${ROLE_LABEL[r]}</b><small>${ROLE_HELP[r]}</small></button>`).join('')}</div>
+        <div class="roles" role="radiogroup" aria-label="Rol">${['viewer', 'member', 'admin', 'ortak'].map((r) => `<button type="button" class="role-b" role="radio" aria-checked="${r === inviteRole}" data-inv-role="${r}"><b>${ROLE_LABEL[r]}</b><small>${ROLE_HELP[r]}</small></button>`).join('')}</div>
         <fieldset class="secs"><legend>Görebileceği bölümler</legend><div id="inv-secs">${secBoxes(inviteRole)}</div></fieldset>
         <button class="pg-btn pg-btn-primary" type="submit">Davet linki oluştur</button>
         <div id="inv-out"></div>
@@ -348,7 +350,7 @@ export function installUi(h) {
       <ul class="ul">
         <li><span class="u-av">${userAv(data.users.find((u) => u.role === 'founder'))}</span><span class="u-t"><b>${esc((data.users.find((u) => u.role === 'founder') || {}).name || 'Kurucu')}</b><small>Kurucu · değiştirilemez</small></span></li>
         ${others.map((u) => `<li class="u-row" data-user="${esc(u.id)}"><span class="u-av">${userAv(u)}</span><span class="u-t"><b>${esc(u.name)}${u.disabled ? ' · kapalı' : ''}</b><small>${esc(u.email)} · son giriş ${u.lastLoginAt ? esc(ago(u.lastLoginAt)) : 'yok'}</small></span>
-          <select data-u-role="${esc(u.id)}" aria-label="Rol">${['viewer', 'member', 'admin'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
+          <select data-u-role="${esc(u.id)}" aria-label="Rol">${['viewer', 'member', 'admin', 'ortak'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
           <details class="u-more"><summary>Erişim</summary><div class="secs" data-u-secs="${esc(u.id)}">${Object.entries(SEC_LABEL).map(([k, l]) => `<label class="ck"><input type="checkbox" data-u-sec="${k}"${(u.sections || []).includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}<button class="mini-btn is-primary" type="button" data-u-save="${esc(u.id)}">Erişimi kaydet</button></div></details>
           <button class="mini-btn" type="button" data-u-toggle="${esc(u.id)}" data-off="${u.disabled ? 0 : 1}">${u.disabled ? 'Aç' : 'Erişimi kapat'}</button>
           <button class="mini-btn is-danger" type="button" data-u-remove="${esc(u.id)}">Kaldır</button></li>`).join('') || '<li class="muted pad">Henüz başka hesap yok.</li>'}
