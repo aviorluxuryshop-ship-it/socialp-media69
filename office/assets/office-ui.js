@@ -67,9 +67,9 @@ export function installUi(h) {
     } else if (kind === 'login') {
       f.innerHTML = `${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre', 'password', 'autocomplete="current-password" required')}${err}<button class="btn btn-primary btn-go" type="submit">Giriş yap</button>`;
     } else if (kind === 'setup') {
-      f.innerHTML = `<p class="af-note">İlk kurulum: kurucu e-postanla hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name"')}${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
+      f.innerHTML = `<p class="af-note">İlk kurulum: kurucu e-postanla hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name"')}${field('af-email', 'E-posta', 'email', 'autocomplete="username" required')}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${field('af-pass2', 'Şifreyi tekrar yaz', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
     } else if (kind === 'invite') {
-      f.innerHTML = `<p class="af-note">Davet edildin${extra.role ? `: <b>${esc(ROLE_LABEL[extra.role] || '')}</b>` : ''}. Kendi hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name" required')}${field('af-email', 'E-posta', 'email', `autocomplete="username" required value="${esc(extra.email || '')}"${extra.email ? ' readonly' : ''}`)}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
+      f.innerHTML = `<p class="af-note">Davet edildin${extra.role ? `: <b>${esc(ROLE_LABEL[extra.role] || '')}</b>` : ''}. Kendi hesabını oluştur.</p>${field('af-name', 'Adın', 'text', 'autocomplete="name" required')}${field('af-email', 'E-posta', 'email', `autocomplete="username" required value="${esc(extra.email || '')}"${extra.email ? ' readonly' : ''}`)}${field('af-pass', 'Şifre (en az 8 karakter)', 'password', 'autocomplete="new-password" minlength="8" required')}${field('af-pass2', 'Şifreyi tekrar yaz', 'password', 'autocomplete="new-password" minlength="8" required')}${err}<button class="btn btn-primary btn-go" type="submit">Hesabı oluştur</button>`;
     }
   }
 
@@ -81,6 +81,8 @@ export function installUi(h) {
     const btn = f.querySelector('button[type="submit"]');
     btn.disabled = true;
     $('#af-err').textContent = '';
+    const p2 = $('#af-pass2', f);
+    if (p2 && p2.value !== $('#af-pass').value) { $('#af-err').textContent = 'İki şifre aynı değil.'; btn.disabled = false; return; }
     try {
       let out;
       if (kind === 'login') out = await api('/api/auth?a=login', { method: 'POST', body: { email: v('af-email'), password: $('#af-pass').value } });
