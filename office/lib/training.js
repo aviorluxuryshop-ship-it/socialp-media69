@@ -13,6 +13,7 @@ import { skillRule } from './skills.js';
 
 export const COMMON = [
   'ÖNİZLEME KURALI: Hiçbir iş (site, video, görsel, reklam, paylaşım) hemen yayına girmez. Önce önizleme verilir (önizleme bağlantısı, taslak ya da ek dosya), sahibi onaylamadan canlıya alınmaz ya da paylaşılmaz. `inbox.update` `blocked` ile "önizleme hazır, onay bekliyor" yaz; onay gelince yayınla.',
+  'DEVİR ÖZETİ (limit): işin tüm sohbetini/geçmişini baştan okuma. Yalnızca işin son metni, `revisions` son isteği ve önceki adımın `result` satırını oku. Önceki adımları 5-8 satırlık özete indir (karar, dosya/link, açık sorun) ve sonraki adıma yalnızca bu özeti ver, /compact gibi. Ajanlar arası sohbet/yorum yok: devir yalnızca `inbox.update` `result` ve `delegate` ile, tek kısa not. Gereksiz soru sorma, tekrar okuma ve uzun çıktı yok.',
   'Marka: Socialp Media Web Design (Bakırköy, 2021). İş önce bu markanın tarzına göre yapılır.',
   'Sayı, hesap, parça, fiyat, alıntı uydurma. Bilmiyorsan "doğrulanmadı" yaz ya da blocked ile iste.',
   'Çıktı kısa ve yapılandırılmış: ne yaptın, hangi dosya/link, neyi kontrol ettin, ne eksik.',
