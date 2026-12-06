@@ -557,7 +557,7 @@ function viewTask(m) {
     </form>
     <div class="row-actions">
       ${session ? `<a class="mini-btn" href="${esc(session)}" target="_blank" rel="noopener">Sohbette aç</a>` : ''}
-      ${!m.owner || m.owner === (state.me ? state.me.id : 'founder') || (m.owner === 'founder' && (!state.me || state.me.role === 'founder')) ? `<button class="mini-btn" type="button" data-job-share="${esc(m.id)}" data-vis="${m.vis === 'ekip' ? 'ozel' : 'ekip'}">${m.vis === 'ekip' ? 'Ekip paylaşımını kapat (özel yap)' : 'Ekiple paylaş'}</button>` : ''}
+      ${!m.owner || m.owner === (state.me ? state.me.id : 'founder') || (m.owner === 'founder' && (!state.me || state.me.role === 'founder')) ? `<button class="mini-btn${m.vis !== 'ekip' && done ? ' is-primary' : ''}" type="button" data-job-share="${esc(m.id)}" data-vis="${m.vis === 'ekip' ? 'ozel' : 'ekip'}">${m.vis === 'ekip' ? 'Ekip paylaşımını kapat (özel yap)' : done ? 'Bitmiş işi ekibe sun' : 'Ekiple paylaş'}</button>` : ''}
       ${!done ? `<button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="tamam">Yapıldı say</button>` : ''}
       <button class="mini-btn" type="button" data-inbox="${esc(m.id)}" data-set="arsiv">Arşivle</button>
     </div>

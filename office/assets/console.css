@@ -1117,3 +1117,33 @@ body[data-page='panel'] .pg-foot { gap: 10px; padding: 12px 0 0; }
 .give-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(214, 150, 40, .12); color: #7a5410; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .give-warn.is-lock { background: rgba(168, 71, 63, .1); color: #a8473f; }
 .give-send:disabled { opacity: .45; cursor: not-allowed; }
+
+.ob-skills { display: grid; gap: 8px; margin: 10px 0 14px; max-height: 46vh; overflow: auto; }
+.ob-skills label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.ob-skills label span { min-width: 0; overflow-wrap: anywhere; }
+.ob-skills select { flex: none; max-width: 48%; }
+
+/* pencere panelin dışında: sahnedeyken de aynı renk ve yazı değişkenleri */
+.layer {
+  --bg: #f7f7f5;
+  --card: #ffffff;
+  --ink: #111113;
+  --ink2: #4b4b52;
+  --mute: #8b8b92;
+  --line: rgba(17, 17, 19, 0.08);
+  --soft: #f0f0ed;
+  --soft2: #e8e8e4;
+  --red: #d4232b;
+  --live: #2fa05f;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --nav-h: 58px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --pg-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --surface-solid: #fff;
+  --surface-line: var(--line);
+  --text: var(--ink);
+  --text-dim: var(--ink2);
+  --text-faint: var(--mute);
+  --field: var(--soft);
+  --accent-text: var(--red);
+}

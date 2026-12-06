@@ -242,7 +242,7 @@ export function installUi(h) {
     } catch { /* ignore */ }
   }
   let pendingLink = new URLSearchParams(location.search).get('view') ? location.href : null;
-  function afterEnter() { setTimeout(() => { h.onboard.next(); if (!document.getElementById('layer')) h.onboard.permsOnce(); }, 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
+  function afterEnter() { setTimeout(() => { h.onboard.next(); if (!h.onboard.layerOpen()) h.onboard.permsOnce(); }, 600); if (pendingLink) { const u = pendingLink; pendingLink = null; history.replaceState(null, '', '/'); applyLink(u); } }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'nav' && document.body.dataset.stage === 'office') applyLink(e.data.url); });
 
   // New notices that arrive while the panel is open: one toast each, never twice.

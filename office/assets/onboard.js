@@ -12,6 +12,7 @@ export function installOnboard(h) {
   const role = () => (state.me ? state.me.role : '');
   const applies = () => state.me && (role() === 'member' || role() === 'admin');
   let newKey = null;
+  const layerOpen = () => { const l = document.getElementById('layer'); return Boolean(l && !l.hidden); };
 
   async function reloadMe() {
     const r = await api('/api/auth?a=me');
@@ -77,9 +78,31 @@ export function installOnboard(h) {
   function next() {
     if (!applies()) return;
     if (!state.me.mode) { showMode(); return; }
-    if (state.me.mode !== 'work') return;
-    if (!state.me.onboard.claude) { showClaude(false); return; }
-    if (!state.me.onboard.chrome) { showChrome(false); return; }
+    if (state.me.mode === 'work') {
+      if (!state.me.onboard.claude) { showClaude(false); return; }
+      if (!state.me.onboard.chrome) { showChrome(false); return; }
+    }
+    checkMap();
+  }
+
+  // Zihin (uzmanlık) haritası: önceden kayıt olmuş olsa bile hiç doldurmadıysa ilk girişte sorulur.
+  let mapAsked = false; let mapTries = 0;
+  async function checkMap() {
+    if (mapAsked || !applies()) return;
+    mapAsked = true;
+    try {
+      const [me, list] = await Promise.all([api('/api/academy?a=me'), api('/api/academy?a=list')]);
+      if (Object.keys(me.skills || {}).length) return;
+      if (layerOpen()) { mapAsked = false; if (++mapTries < 8) setTimeout(checkMap, 5000); return; }
+      showMap(list.skills, list.levels);
+    } catch {}
+  }
+  function showMap(skills, levels) {
+    sheet('Zihin haritan', `<p class="ob-big">Hangi işte ne kadar iyisin?</p>
+      <p class="ob-small">Her beceri için seç. Ajanlar işi buna göre ayarlar. Sonra Profilim'den değiştirirsin.</p>
+      <div class="ob-skills">${skills.map((s) => `<label><span>${esc(s)}</span><select data-ob-skill="${esc(s)}"><option value="">Seçilmedi</option>${levels.map((l) => `<option>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+      <button class="ob-btn is-primary" type="button" data-ob-map-save><b>Kaydet</b></button>
+      <button class="ob-btn" type="button" data-ob-map-skip><b>Sonra</b></button>`);
   }
 
   // Permissions: notifications, microphone, camera. Browsers only ask on a click.
@@ -108,7 +131,7 @@ export function installOnboard(h) {
   }
   function permsOnce() {
     let seen = false; try { seen = localStorage.getItem('office.perms') === '1'; } catch {}
-    if (!seen && !document.getElementById('layer')) showPerms();
+    if (!seen && !layerOpen()) showPerms();
   }
 
   // Panel > Profilim > Kurulum can open any step again.
@@ -116,7 +139,7 @@ export function installOnboard(h) {
 
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('button');
-    if (!t || !document.getElementById('layer') || !document.getElementById('layer').contains(t)) return;
+    if (!t || !layerOpen() || !document.getElementById('layer').contains(t)) return;
     try {
       if (t.dataset.obMode) {
         const r = await api('/api/auth?a=mode-set', { method: 'POST', body: { mode: t.dataset.obMode } });
@@ -125,6 +148,13 @@ export function installOnboard(h) {
         return;
       }
       if (t.hasAttribute('data-ob-key')) { const r = await api('/api/auth?a=key-create', { method: 'POST', body: {} }); newKey = r.token; await showClaude(false); return; }
+      if (t.hasAttribute('data-ob-map-skip')) { closeLayer(); return; }
+      if (t.hasAttribute('data-ob-map-save')) {
+        const sel = [...document.querySelectorAll('select[data-ob-skill]')].filter((x) => x.value);
+        if (!sel.length) { toast('En az bir beceri seç.'); return; }
+        for (const x of sel) await api('/api/academy?a=skill', { method: 'POST', body: { skill: x.dataset.obSkill, level: x.value } });
+        closeLayer(); toast('Zihin haritan kaydedildi.'); if (state.acad) state.acad.me = null; return;
+      }
       if (t.hasAttribute('data-ob-perms')) { await askPerms(); return; }
       if (t.hasAttribute('data-ob-perms-skip')) { try { localStorage.setItem('office.perms', '1'); } catch {} closeLayer(); return; }
       if (t.hasAttribute('data-ob-wake')) {
@@ -140,7 +170,7 @@ export function installOnboard(h) {
       if (t.hasAttribute('data-ob-claude-yes')) { await api('/api/auth?a=onboard-step', { method: 'POST', body: { step: 'claude' } }); await reloadMe(); newKey = null; showChrome(false); return; }
       if (t.hasAttribute('data-ob-chrome-done')) { showChrome(true); return; }
       if (t.hasAttribute('data-ob-chrome-back')) { showChrome(false); return; }
-      if (t.hasAttribute('data-ob-chrome-yes')) { await api('/api/auth?a=onboard-step', { method: 'POST', body: { step: 'chrome' } }); await reloadMe(); closeLayer(); toast('Hazırsın. Artık iş verebilirsin.'); h.renderView(); return; }
+      if (t.hasAttribute('data-ob-chrome-yes')) { await api('/api/auth?a=onboard-step', { method: 'POST', body: { step: 'chrome' } }); await reloadMe(); closeLayer(); setTimeout(checkMap, 400); toast('Hazırsın. Artık iş verebilirsin.'); h.renderView(); return; }
     } catch (err) { toast(err.message); }
   });
 
@@ -152,5 +182,5 @@ export function installOnboard(h) {
   }
   const ready = () => !applies() || Boolean(state.me.mode === 'work' && state.me.onboard.claude && state.me.onboard.chrome);
 
-  return { next, open, applies, fix, ready, permsOnce };
+  return { next, open, applies, fix, ready, permsOnce, layerOpen };
 }
