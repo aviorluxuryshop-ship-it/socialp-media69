@@ -4,7 +4,7 @@ Lastik satışı için stok, satış, müşteri/plaka, toptancı cari ve kasa pa
 
 ## Çalıştırma
 Herhangi bir statik sunucu yeterli: `cd cabaltire && python3 -m http.server 8080` → http://localhost:8080
-Vercel'de ayrı proje olarak yayınlamak için Root Directory = `cabaltire`, framework = Other.
+Vercel projesi: `cabaltire-panel` (Root Directory = `cabaltire`, framework = Other). Git push ile otomatik deploy olur.
 
 ## Bölümler
 - **Genel bakış**: kasa, günlük/aylık ciro, alacak/borç, 30 günlük grafik, kritik stok.
