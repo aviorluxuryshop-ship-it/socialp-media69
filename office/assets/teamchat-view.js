@@ -1,3 +1,4 @@
+import { installTeamExtra } from '/assets/teamextra.js';
 import { installCallWin } from '/assets/callwin.js';
 // Ekip: people (founder + members), chat, voice/video calls and shared jobs. General channel + direct messages, voice and video calls (Jitsi in an iframe).
 export function installTeamChat(h) {
@@ -9,6 +10,8 @@ export function installTeamChat(h) {
     const m = tc.members.find((u) => u.id === other);
     return m ? m.name : 'Mesaj';
   };
+  const ex = installTeamExtra(h, tc);
+  tc.reload = () => loadMsgs(true);
   const ROLE = { founder: 'Kurucu', admin: 'Yönetici', member: 'Ekip üyesi', viewer: 'Görüntüleyici' };
   const dmId = (a, b) => `dm:${[a, b].sort().join(':')}`;
 
@@ -51,7 +54,7 @@ export function installTeamChat(h) {
     const el = $('#tc-list');
     if (!el) return;
     const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    el.innerHTML = tc.msgs.length ? tc.msgs.map((m) => `<div class="tc-m${m.userId === tc.me ? ' is-me' : ''}${m.call ? ' is-call' : ''}"><small>${esc(m.name)} · ${esc(ago(m.at))}</small><p>${esc(m.text)}</p>${m.call ? `<button class="mini-btn is-primary" type="button" data-tc-join="${m.call}">Katıl</button>` : ''}</div>`).join('') : '<p class="ac-mute">Henüz mesaj yok.</p>';
+    el.innerHTML = tc.msgs.length ? tc.msgs.map((m) => `<div class="tc-m${m.userId === tc.me ? ' is-me' : ''}${m.call ? ' is-call' : ''}"><small>${esc(m.name)} · ${esc(ago(m.at))}</small>${m.file && !m.text.trim() ? '' : `<p>${esc(m.text)}</p>`}${ex.fileHtml(m)}${m.call ? `<button class="mini-btn is-primary" type="button" data-tc-join="${m.call}">Katıl</button>` : ''}${ex.reactsHtml(m)}</div>`).join('') : '<p class="ac-mute">Henüz mesaj yok.</p>';
     if (stick) el.scrollTop = el.scrollHeight;
   }
   const win = installCallWin(h);
@@ -82,7 +85,7 @@ export function installTeamChat(h) {
     try {
       if (!tc.loaded) await loadMembers();
       try { tc.callsOn = (await api('/api/team?a=prefs')).calls; } catch { tc.callsOn = true; }
-      drawChannels(); drawCall();
+      drawChannels(); drawCall(); ex.boardInit();
       await loadMsgs(true);
       start();
     } catch (err) { toast(err.message); }
@@ -102,9 +105,10 @@ export function installTeamChat(h) {
         <section class="tc-main">
           <header class="tc-head"><b id="tc-title">Genel</b><span><button class="mini-btn" type="button" data-tc-perm id="tc-perm">Aramalara izin: …</button> <span id="tc-rm"></span> <button class="mini-btn" type="button" data-tc-call="audio">Sesli ara</button> <button class="mini-btn is-primary" type="button" data-tc-call="video">Görüntülü ara</button></span></header>
           <div id="tc-list" class="tc-list" aria-live="polite"></div>
-          <form id="tc-form" class="tc-form" autocomplete="off"><input id="tc-in" class="ac-in" maxlength="2000" placeholder="Mesaj yaz" aria-label="Mesaj"><button class="mini-btn is-primary" type="submit">Gönder</button></form>
+          <form id="tc-form" class="tc-form" autocomplete="off">${ex.composer()}<input id="tc-in" class="ac-in" maxlength="2000" placeholder="Mesaj yaz" aria-label="Mesaj"><button class="mini-btn is-primary" type="submit">Gönder</button></form>
         </section>
       </div>
+      ${ex.boardHtml()}
       <section class="tc-shared"><h3 class="tc-sh">Ortak işler</h3>${shared()}</section>`;
   }
 
@@ -114,6 +118,7 @@ export function installTeamChat(h) {
     const t = e.target.closest('button');
     if (!t) return;
     try {
+      if (await ex.click(t)) return;
       if (t.dataset.tcCh) { tc.ch = t.dataset.tcCh; tc.msgs = []; drawChannels(); drawMsgs(); await loadMsgs(true); return; }
       if (t.dataset.tcCall) { await startCall(t.dataset.tcCall, true); return; }
       if (t.dataset.tcJoin) { await startCall(t.dataset.tcJoin, false); return; }
@@ -135,6 +140,7 @@ export function installTeamChat(h) {
       }
     } catch (err) { toast(err.message); }
   });
+  v.addEventListener('change', ex.onChange);
   v.addEventListener('submit', async (e) => {
     if (!e.target.matches('#tc-form')) return;
     e.preventDefault();

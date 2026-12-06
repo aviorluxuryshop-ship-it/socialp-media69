@@ -12,7 +12,8 @@ import { sendPush } from './_push.js';
 // Calls use Jitsi Meet (free, peer-to-peer in the browser, no server of ours, no Claude use).
 // The room name is an HMAC of the channel, so only people who can open the channel get it.
 const FILE = 'team';
-const empty = () => ({ v: 1, messages: [], prefs: {} });
+const empty = () => ({ v: 1, messages: [], prefs: {}, board: [] });
+const BOARD_MAX = 2500;
 const RING_MS = 60000;
 const MAX = 600;
 const fail = (res, code, error) => send(res, code, { error });
@@ -51,6 +52,12 @@ export default async function handler(req, res) {
       if (after) { const i = list.findIndex((m) => m.id === after); if (i >= 0) list = list.slice(i + 1); } else list = list.slice(-80);
       return send(res, 200, { ch, messages: list });
     }
+    if (a === 'board') {
+      const t = await loadJson(FILE, empty);
+      const b = t.board || [];
+      const from = Math.max(0, Number(url.searchParams.get('from')) || 0);
+      return send(res, 200, { total: b.length, epoch: (t.boardEpoch || 0), strokes: from > b.length ? b : b.slice(from) });
+    }
     if (a === 'prefs') {
       const t = await loadJson(FILE, empty);
       return send(res, 200, { calls: !(t.prefs && t.prefs[me] && t.prefs[me].calls === false) });
@@ -72,6 +79,22 @@ export default async function handler(req, res) {
     }
     if (req.method !== 'POST') return fail(res, 405, 'Yöntem desteklenmiyor.');
     if (auth.user && auth.user.role === 'viewer') return fail(res, 403, 'Görüntüleyici yazamaz.');
+    if (a === 'board-add') {
+      const add = (Array.isArray(body.strokes) ? body.strokes : []).slice(0, 20).map((k) => ({ c: String(k.c || '#111').slice(0, 9), w: Math.min(40, Math.max(1, Number(k.w) || 3)), p: (Array.isArray(k.p) ? k.p : []).slice(0, 600).map((q) => [Math.round(Math.min(1, Math.max(0, Number(q[0]) || 0)) * 10000) / 10000, Math.round(Math.min(1, Math.max(0, Number(q[1]) || 0)) * 10000) / 10000]), by: me })).filter((k) => k.p.length);
+      await updateJson(FILE, empty, (d) => { d.board = (d.board || []).concat(add); if (d.board.length > BOARD_MAX) { d.board = d.board.slice(-BOARD_MAX); d.boardEpoch = (d.boardEpoch || 0) + 1; } });
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'board-clear') {
+      await updateJson(FILE, empty, (d) => { d.board = []; d.boardEpoch = (d.boardEpoch || 0) + 1; });
+      return send(res, 200, { ok: true });
+    }
+    if (a === 'react') {
+      const em = String(body.emoji || '').slice(0, 8);
+      if (!em) return fail(res, 400, 'Emoji yok.');
+      let ok = false;
+      await updateJson(FILE, empty, (d) => { const m = d.messages.find((x) => x.id === body.id && allowed(x.ch, me)); if (!m) return; ok = true; m.reacts = m.reacts || {}; const l = m.reacts[em] || []; m.reacts[em] = l.includes(me) ? l.filter((x) => x !== me) : l.concat(me); if (!m.reacts[em].length) delete m.reacts[em]; });
+      return ok ? send(res, 200, { ok: true }) : fail(res, 404, 'Mesaj yok.');
+    }
     if (a === 'prefs') {
       const on = body.calls !== false;
       await updateJson(FILE, empty, (d) => { d.prefs = d.prefs || {}; d.prefs[me] = { ...(d.prefs[me] || {}), calls: on }; });
@@ -86,8 +109,10 @@ export default async function handler(req, res) {
         call = body.mode === 'video' ? 'video' : 'audio';
         text = `${myName} ${call === 'video' ? 'görüntülü' : 'sesli'} arama başlattı.`;
       }
+      const f = body.file && /^file_[a-z0-9]+$/.test(String(body.file.id || '')) ? { id: body.file.id, name: String(body.file.name || 'dosya').slice(0, 120), type: String(body.file.type || '').slice(0, 80), size: Number(body.file.size) || 0, kind: ['voice'].includes(body.file.kind) ? body.file.kind : '' } : null;
+      if (f && !text) text = f.kind === 'voice' ? 'Sesli mesaj' : f.name;
       if (!text) return fail(res, 400, 'Boş mesaj.');
-      const msg = { id: `tm_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, ch, userId: me, name: myName, text, call, at: new Date().toISOString() };
+      const msg = { id: `tm_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, ch, userId: me, name: myName, text, call, file: f || undefined, at: new Date().toISOString() };
       await updateJson(FILE, empty, (d) => { d.messages.push(msg); if (d.messages.length > MAX) d.messages.splice(0, d.messages.length - MAX); });
       if (call) {
         try {

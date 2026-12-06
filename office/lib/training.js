@@ -10,6 +10,7 @@
 // data, handles, prices, tracks or numbers. If something is missing, mark the job `blocked`.
 
 export const COMMON = [
+  'ÖNİZLEME KURALI: Hiçbir iş (site, video, görsel, reklam, paylaşım) hemen yayına girmez. Önce önizleme verilir (önizleme bağlantısı, taslak ya da ek dosya), sahibi onaylamadan canlıya alınmaz ya da paylaşılmaz. `inbox.update` `blocked` ile "önizleme hazır, onay bekliyor" yaz; onay gelince yayınla.',
   'Marka: Socialp Media Web Design (Bakırköy, 2021). İş önce bu markanın tarzına göre yapılır.',
   'Sayı, hesap, parça, fiyat, alıntı uydurma. Bilmiyorsan "doğrulanmadı" yaz ya da blocked ile iste.',
   'Çıktı kısa ve yapılandırılmış: ne yaptın, hangi dosya/link, neyi kontrol ettin, ne eksik.',

@@ -75,9 +75,13 @@ export function installOnboard(h) {
       <button class="ob-btn is-primary" type="button" data-ob-chrome-done><b>Yaptım</b></button>`);
   }
 
-  let viewSetup = false;
+  let viewSetup = false; let modeShown = false;
+  const obKey = () => 'ob3_' + (state.me ? state.me.id : '');
+  const firstTime = () => { try { return !localStorage.getItem(obKey()); } catch { return false; } };
   function next() {
     if (!applies()) return;
+    // Eski üyeler de ilk kez giriş yapıyormuş gibi baştan başlar: önce mod seçimi.
+    if (!modeShown && firstTime()) { modeShown = true; showMode(); return; }
     if (!state.me.mode) { showMode(); return; }
     // "Sadece görüntüle" seçmiş eski üyeler de Claude bağlama ve Chrome kurulumunu görsün.
     if (state.me.mode === 'view' && !(state.me.onboard.claude && state.me.onboard.chrome)) viewSetup = true;
@@ -146,8 +150,8 @@ export function installOnboard(h) {
     try {
       if (t.dataset.obMode) {
         const r = await api('/api/auth?a=mode-set', { method: 'POST', body: { mode: t.dataset.obMode } });
-        state.me.mode = r.mode; closeLayer(); h.refreshMe && h.refreshMe();
-        if (r.mode === 'work') next(); else toast('Tamam. Sadece görüntülersin.');
+        state.me.mode = r.mode; try { localStorage.setItem(obKey(), '1'); } catch { /* ignore */ } closeLayer(); h.refreshMe && h.refreshMe();
+        next();
         return;
       }
       if (t.hasAttribute('data-ob-key')) { const r = await api('/api/auth?a=key-create', { method: 'POST', body: {} }); newKey = r.token; await showClaude(false); return; }
