@@ -806,3 +806,8 @@ body:has(.addbar.show) #asst { bottom: calc(96px + env(safe-area-inset-bottom, 0
   .nav__item > a, .nav__item > button { font-size: 12.5px; white-space: nowrap; }
 }
 .nav__item > a { white-space: nowrap; }
+@media (min-width: 961px) and (max-width: 1060px) {
+  .nav__list { gap: 4px; }
+  .nav__item > a, .nav__item > button { font-size: 11.5px; }
+  .nav__caret { padding-inline: 2px; }
+}

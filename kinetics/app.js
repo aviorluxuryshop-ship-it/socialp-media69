@@ -52,12 +52,12 @@ const pct = p => Math.round((1 - p.price / p.reg) * 100);
 const shadeName = p => (p.name.match(/[–-]\s*([^–#]+?)\s*,?\s*#\d{3}/) || [])[1] || p.name;
 const lineOf = p => p.cat === 'kalici-oje' ? 'Shield kalıcı oje' : p.cat === 'gunluk-oje' ? (p.camp ? 'SolarGel set' : 'SolarGel günlük oje') : (mainOf(p)?.sub || mainOf(p)?.m)?.name || C.get(p.cat)?.name || '';
 /* Eski iç kategori adresleri yeni ana/alt kategoriye yönlenir */
-const LEGACY = { 'kalici-oje': ['kalici-oje', 'renkler'], 'gunluk-oje': ['oje-ve-tirnak-bakimi', 'renkler'], 'base-top-coat': ['kalici-oje', 'baz-katlar'], 'jeller': ['protez-sistemler'], 'tirnak-bakimi': ['oje-ve-tirnak-bakimi'], 'el-ve-ayak-bakimi': ['cilt-bakimi'], 'ekipmanlar': ['yardimci-araclar'], 'biobased': ['kalici-oje', 'biobased'] };
-const placesOf = p => p.places || (LEGACY[p.cat] ? [LEGACY[p.cat].join('/')] : []);
+const LEGACY = { 'kalici-oje': ['shield-kalici-oje', 'renkler'], 'gunluk-oje': ['solargel-gunluk-oje', 'renkler'], 'base-top-coat': ['shield-kalici-oje', 'baz-katlar'], 'jeller': ['gel-sistem'], 'biobased': ['shield-kalici-oje', 'biobased-serisi'], 'oje-ve-tirnak-bakimi': ['solargel-gunluk-oje'], 'protez-sistemler': ['gel-sistem'], 'cilt-bakimi': ['el-ve-ayak-bakimi'], 'yardimci-araclar': ['ekipmanlar'], 'deneme-kitleri': ['solargel-gunluk-oje', 'gunluk-oje-deneme-setleri'] };
+const placesOf = p => p.places || (TM.has(p.cat) ? [p.cat] : LEGACY[p.cat] ? [LEGACY[p.cat].join('/')] : []);
 const resolveCat = (m, sub) => TM.has(m) ? [m, sub] : (LEGACY[m] ? [LEGACY[m][0], LEGACY[m][1]] : [m, sub]);
 const inMain = (p, m) => placesOf(p).some(x => x === m || x.startsWith(m + '/'));
 const inSub = (p, m, sub) => placesOf(p).includes(m + '/' + sub);
-const visibleIn = (slug, sub) => { const [m, sb] = resolveCat(slug, sub); return D.products.filter(p => (!p.hidden || (p.camp && m === 'deneme-kitleri')) && (sb ? inSub(p, m, sb) : inMain(p, m))); };
+const visibleIn = (slug, sub) => { const [m, sb] = resolveCat(slug, sub); return D.products.filter(p => (!p.hidden || p.camp) && (sb ? inSub(p, m, sb) : inMain(p, m))); };
 const mainOf = p => { const [m, sb] = (placesOf(p)[0] || '').split('/'); const mm = TM.get(m); return mm ? { m: mm, sub: mm.subs.find(x => x.slug === sb) || null } : null; };
 const proTag = '<i class="pro">Pro</i>';
 const imgUrl = s => /^(data:|https?:|blob:)/.test(s) ? s : 'img/' + s;
@@ -362,12 +362,12 @@ function crumbBar(withBack, items) {
 const crumbs = (...items) => crumbBar(true, items);
 
 const CAT_PHOTO = {
-  'oje-ve-tirnak-bakimi': ['m/cat-gunluk.webp', 'SolarGel günlük oje şişeleri beyaz zemin üzerinde'],
-  'kalici-oje': ['m/cat-kalici.webp', 'Shield kalıcı oje şişeleri krem zemin üzerinde'],
-  'protez-sistemler': ['m/cat-jeller.webp', 'Üst üste dizilmiş Jelly Gel kavanozları'],
-  'yardimci-araclar': ['m/cat-ekipman.webp', 'Kinetics UV LED lamba'],
-  'cilt-bakimi': ['m/cat-el-ayak.webp', 'Pedicure SPA Pro topuk kremi'],
-  'deneme-kitleri': ['m/cat-deneme.webp', 'Üçlü SolarGel oje seti: Goldy, Iron Red, Verdict Green'],
+  'solargel-gunluk-oje': ['m/cat-gunluk.webp', 'SolarGel günlük oje şişeleri beyaz zemin üzerinde'],
+  'tirnak-bakimi': ['m/cat-tirnak.webp', 'Grapeseed Nail Serum kutusu ve şişesi'],
+  'shield-kalici-oje': ['m/cat-kalici.webp', 'Shield kalıcı oje şişeleri krem zemin üzerinde'],
+  'gel-sistem': ['m/cat-jeller.webp', 'Üst üste dizilmiş Jelly Gel kavanozları'],
+  'el-ve-ayak-bakimi': ['m/cat-el-ayak.webp', 'Pedicure SPA Pro topuk kremi'],
+  'ekipmanlar': ['m/cat-ekipman.webp', 'Kinetics UV LED lamba'],
 };
 const DIGITAL_ITEMS = [
   ['Müşterilere özel avantajlar', 'Kayıtlı Kinetics müşterileri için hazırlanıyor.'],
@@ -1029,7 +1029,7 @@ window.addEventListener('storage', e => {
 });
 
 async function init() {
-  const res = await fetch('data.json?v=9');
+  const res = await fetch('data.json?v=10');
   RAW = await res.text();
   loadData();
   buildIndex(); setupNav(); setupSearch();
