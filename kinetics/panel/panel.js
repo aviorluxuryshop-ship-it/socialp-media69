@@ -301,7 +301,7 @@ function generate(products) {
 
 function makeOrder(D, { ch, cust, items, at }) {
   const subtotal = round2(items.reduce((s, it) => s + it.qty * it.price, 0));
-  const shipping = ch === 'web' ? (subtotal >= 1500 ? 0 : 89.9) : 0;
+  const shipping = ch === 'web' ? (subtotal >= 3000 ? 0 : 89.9) : 0;
   const o = {
     id: 'o' + D.seq.o++, no: orderNo(ch), ch, custId: cust.id, at, items, subtotal, shipping, total: round2(subtotal + shipping),
     pay: ch === 'web' ? wpick([['Kredi kartı', 70], ['Havale/EFT', 18], ['Kapıda ödeme', 12]]) : CH[ch].name + ' ödemesi',
@@ -1881,7 +1881,7 @@ function pageSettings() {
         </div></section>
         <section class="card"><div class="card__h"><h2>Kargo</h2></div><div class="card__b form">
           <div class="field"><label for="set-car">Web siparişleri için varsayılan kargo firması</label><select class="select" id="set-car">${CARRIERS.map(c => `<option${c === car ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
-          <p class="cell-sub">Web sitesinde 1.500 ₺ ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde 89,90 ₺ kargo ücreti alınır.</p>
+          <p class="cell-sub">Web sitesinde 3.000 ₺ ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde 89,90 ₺ kargo ücreti alınır.</p>
         </div></section>
         <section class="card"><div class="card__h"><h2>Demo verisi</h2></div><div class="card__b form">
           <p>Paneldeki siparişler, müşteriler ve cari hareketler örnek veridir. Sıfırlarsanız eklediğiniz ürünler, manuel siparişler ve siteden gelen siparişler dahil tüm değişiklikler silinir; web sitesi de ilk haline döner.</p>
@@ -1975,7 +1975,7 @@ function importSiteOrders() {
     if (cust && !cust.email && so.email) cust.email = so.email;
     if (!cust) {
       const nm = `${so.name || ''} ${so.surname || ''}`.trim() || 'Web müşterisi';
-      cust = { id: 'c' + db.seq.c++, kind: so.invoice ? 'kurumsal' : 'bireysel', name: nm, contact: nm, phone: so.tel || '—', email: so.email || '', city: so.city || '—', address: [so.addr, so.district, so.city].filter(Boolean).join(', '), source: 'web', taxNo: '', createdAt: so.at, notes: [] };
+      cust = { id: 'c' + db.seq.c++, kind: so.invoice ? 'kurumsal' : 'bireysel', name: so.invoice && so.invName ? so.invName : nm, contact: nm, phone: so.tel || '—', email: so.email || '', city: so.city || '—', address: so.invoice && so.invAddr ? so.invAddr : [so.addr, so.district, so.city].filter(Boolean).join(', '), source: 'web', taxNo: so.invoice && so.invTax ? so.invTax : '', createdAt: so.at, notes: [] };
       db.customers.push(cust);
     }
     const subtotal = round2(items.reduce((s, i) => s + i.qty * i.price, 0));

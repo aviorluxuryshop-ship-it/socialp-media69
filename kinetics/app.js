@@ -4,7 +4,7 @@
 'use strict';
 
 // Demo ayarları: gerçek mağaza kuralları netleşince güncellenecek yer tutucular.
-const DEMO = { freeShip: 1500, shipFee: 89.9, codFee: 39.9 };
+const DEMO = { freeShip: 3000, shipFee: 89.9, codFee: 39.9 };
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -604,6 +604,25 @@ function mountAll() {
 }
 
 /* ürün */
+/* ürüne göre tamamlayıcı öneri: oje alana aynı sistemin baz ve top katı */
+function recsFor(p, mo) {
+  const m = mo.m.slug, sb = mo.sub && mo.sub.slug;
+  const shadeSpecific = x => /#\s*\d{3}|\b9\d\d\b/.test(x.name);
+  const pick = (main, sub, n) => visibleIn(main, sub).filter(x => x.stock && !x.camp && x.id !== p.id && !shadeSpecific(x)).sort((x, y) => (y.pop || 0) - (x.pop || 0)).slice(0, n);
+  if (m === 'shield-kalici-oje' && (sb === 'renkler' || sb === 'biobased-serisi')) {
+    const items = [...pick('shield-kalici-oje', 'baz-katlar', 3), ...pick('shield-kalici-oje', 'top-katlar', 3)];
+    return items.length ? { title: 'Kalıcı ojeni tamamla: baz ve top kat', sub: 'Dayanıklı ve parlak sonuç için kalıcı ojeyle birlikte kullanılır.', items } : null;
+  }
+  if (m === 'solargel-gunluk-oje' && sb === 'renkler') {
+    const items = pick('solargel-gunluk-oje', 'baz-kat-ve-top-kat', 4);
+    return items.length ? { title: 'Günlük ojeni tamamla: baz ve top kat', sub: 'SolarGel renkleri baz ve top katla daha uzun ömürlü olur.', items } : null;
+  }
+  if (m === 'gel-sistem' && ['gel-in-bottle', 'classic-gel', 'jelly-gel-medium', 'jelly-gel-strong', 'acrylic-gel'].includes(sb)) {
+    const items = pick('gel-sistem', 'yardimci-sivilar', 4);
+    return items.length ? { title: 'Gel sistem için yardımcı sıvılar', sub: 'Uygulama öncesi ve sonrası için tamamlayıcı ürünler.', items } : null;
+  }
+  return null;
+}
 function pageProduct(slug) {
   const p = S.get(slug); if (!p) return pageNotFound();
   const mo = mainOf(p) || { m: D.tree[0], sub: null };
@@ -613,6 +632,7 @@ function pageProduct(slug) {
   const twinCat = p.cat === 'gunluk-oje' ? 'kalici-oje' : 'gunluk-oje';
   const twin = polish && !p.camp ? D.products.find(x => x.code === p.code && x.cat === twinCat && x.id !== p.id) : null;
   const rel = visibleIn(mo.m.slug, mo.sub && mo.sub.slug).filter(x => x.id !== p.id).slice(0, 5);
+  const rec = recsFor(p, mo);
   const specs = Object.entries(p.attrs).filter(([k]) => k !== 'Marka');
   if (p.sku) specs.push(['Stok kodu', p.sku]);
   const col = p.col ? D.cols.find(x => x.slug === p.col) : null;
@@ -639,6 +659,7 @@ function pageProduct(slug) {
         ${specs.length ? `<details><summary>Özellikler</summary><div class="acc__body"><dl class="specs">${specs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>
     </div>
   </div>
+  ${rec ? `<section class="section recs"><div class="wrap"><div class="section__head"><div><h2 class="section__title">${esc(rec.title)}</h2><p class="section__sub">${esc(rec.sub)}</p></div></div>${grid(rec.items, 'grid grid--5')}</div></section>` : ''}
   <section class="section section--fog"><div class="wrap"><div class="section__head"><h2 class="section__title">${esc(c.name)} serisinden</h2><a class="link" href="${cHref}">Tümünü gör</a></div>${grid(rel, 'grid grid--5')}</div></section>`;
 }
 function mountProduct(slug) {
@@ -838,7 +859,13 @@ function pageCheckout() {
       <div class="field"><label for="c-city">İl <span class="req" aria-hidden="true">*</span></label><select id="c-city" required aria-describedby="c-city-err" autocomplete="address-level1"><option value="">İl seçin</option>${CITIES.map(c => `<option>${c}</option>`).join('')}</select><p class="field__err" id="c-city-err"></p></div>
       ${f('c-district', 'İlçe', 'autocomplete="address-level2"')}
       <div class="field field--full"><label for="c-addr">Açık adres <span class="req" aria-hidden="true">*</span></label><textarea id="c-addr" required autocomplete="street-address" aria-describedby="c-addr-err" placeholder="Mahalle, sokak, bina ve daire no"></textarea><p class="field__err" id="c-addr-err"></p></div>
-      <label class="check field--full"><input type="checkbox" id="c-invoice"> Kurumsal fatura istiyorum (salon / işletme)</label>
+      <label class="check field--full"><input type="checkbox" id="c-invoice" aria-controls="inv-box" aria-expanded="false"> Kurumsal fatura istiyorum (salon / işletme)</label>
+      <div class="inv field--full" id="inv-box" hidden><h3>Fatura bilgileri</h3><div class="form-grid">
+        <div class="field field--full"><label for="i-name">Fatura ismi (firma unvanı) <span class="req" aria-hidden="true">*</span></label><input id="i-name" autocomplete="organization" aria-describedby="i-name-err"><p class="field__err" id="i-name-err"></p></div>
+        <div class="field field--full"><label for="i-addr">Fatura adresi <span class="req" aria-hidden="true">*</span></label><textarea id="i-addr" autocomplete="off" aria-describedby="i-addr-err" placeholder="Mahalle, sokak, bina no, ilçe / il"></textarea><p class="field__err" id="i-addr-err"></p></div>
+        <div class="field field--full"><label for="i-tax">Vergi no <span class="req" aria-hidden="true">*</span></label><input id="i-tax" inputmode="numeric" maxlength="11" autocomplete="off" aria-describedby="i-tax-err i-tax-hint"><p class="field__hint" id="i-tax-hint">10 haneli vergi numarası ya da 11 haneli T.C. kimlik numarası.</p><p class="field__err" id="i-tax-err"></p></div>
+        <label class="check field--full"><input type="checkbox" id="i-same"> Fatura adresi teslimat adresiyle aynı</label>
+      </div></div>
     </div></section>
     <section class="co-step"><h2><span>2</span>Ödeme yöntemi</h2>
       <div class="demo-note">Demo ödeme adımı: kart bilgisi hiçbir yere gönderilmez ve saklanmaz. Gerçek kart bilgisi girmeyin.</div>
@@ -879,6 +906,11 @@ function validate(form, rules) {
 function mountCheckout() {
   const form = $('#co-form'); if (!form) return;
   const pay = () => $('input[name=pay]:checked').value;
+  const inv = $('#c-invoice'), box = $('#inv-box');
+  inv.addEventListener('change', () => { box.hidden = !inv.checked; inv.setAttribute('aria-expanded', inv.checked); if (inv.checked) $('#i-name').focus({ preventScroll: true }); });
+  $('#i-tax').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11); });
+  const same = $('#i-same'), syncAddr = () => { if (same.checked) $('#i-addr').value = [$('#c-addr').value.trim(), $('#c-district').value.trim(), $('#c-city').value].filter(Boolean).join(', '); $('#i-addr').readOnly = same.checked; };
+  same.addEventListener('change', syncAddr); ['c-addr', 'c-district', 'c-city'].forEach(id => $('#' + id).addEventListener('input', syncAddr));
   $$('input[name=pay]').forEach(r => r.addEventListener('change', () => { $('#co-summary').innerHTML = summaryHTML(true, pay()); }));
   $('#k-num').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim(); });
   $('#k-exp').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; });
@@ -891,6 +923,9 @@ function mountCheckout() {
       ['c-mail', v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Geçerli bir e-posta adresi girin (ornek@mail.com).'],
       ['c-city', v => !!v, 'İl seçin.'], ['c-district', v => v.length > 1, 'İlçe girin.'], ['c-addr', v => v.length > 9, 'Açık adresi en az 10 karakter olarak yazın.'],
     ];
+    if (inv.checked) rules.push(
+      ['i-name', v => v.length > 2, 'Fatura ismini (firma unvanı) girin.'], ['i-addr', v => v.length > 9, 'Fatura adresini en az 10 karakter olarak yazın.'],
+      ['i-tax', v => /^(\d{10}|\d{11})$/.test(v), 'Vergi no 10 haneli (ya da 11 haneli T.C. kimlik no) olmalı.']);
     if (pay() === 'card') rules.push(
       ['k-name', v => v.length > 3, 'Kart üzerindeki ismi yazın.'], ['k-num', v => v.replace(/\D/g, '').length >= 15, 'Kart numarası 15-16 hane olmalı.'],
       ['k-exp', v => /^(0[1-9]|1[0-2])\/\d\d$/.test(v), 'Son kullanma tarihini AA/YY biçiminde girin.'], ['k-cvc', v => /^\d{3,4}$/.test(v), 'Güvenlik kodu 3 veya 4 hane olmalı.']);
@@ -908,7 +943,7 @@ function mountCheckout() {
     const no = 'KNT-' + String(Date.now()).slice(-6);
     const order = { no, total: Cart.subtotal() + Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), pay: pay(), mail: $('#c-mail').value.trim(), n: Cart.count() };
     store.set('k_last_order', order);
-    siteOrderLog({ no, at: Date.now(), name: $('#c-name').value.trim(), surname: $('#c-surname').value.trim(), tel: $('#c-tel').value.trim(), email: $('#c-mail').value.trim(), city: $('#c-city').value, district: $('#c-district').value.trim(), addr: $('#c-addr').value.trim(), invoice: $('#c-invoice').checked, pay: pay(), items: Cart.lines().map(l => ({ id: l.id, qty: l.qty, price: l.p.price })), subtotal: Cart.subtotal(), shipping: Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), total: order.total });
+    siteOrderLog({ no, at: Date.now(), name: $('#c-name').value.trim(), surname: $('#c-surname').value.trim(), tel: $('#c-tel').value.trim(), email: $('#c-mail').value.trim(), city: $('#c-city').value, district: $('#c-district').value.trim(), addr: $('#c-addr').value.trim(), invoice: inv.checked, invName: inv.checked ? $('#i-name').value.trim() : '', invAddr: inv.checked ? $('#i-addr').value.trim() : '', invTax: inv.checked ? $('#i-tax').value.trim() : '', pay: pay(), items: Cart.lines().map(l => ({ id: l.id, qty: l.qty, price: l.p.price })), subtotal: Cart.subtotal(), shipping: Cart.shipping() + (pay() === 'cod' ? DEMO.codFee : 0), total: order.total });
     setTimeout(() => { Cart.clear(); location.hash = '#/siparis/' + no; }, 700);
   });
 }
