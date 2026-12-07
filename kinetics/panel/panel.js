@@ -150,7 +150,8 @@ function generate(products) {
     const big = ['ekipmanlar'].includes(p.cat);
     const min = big ? 4 : 12;
     let stock = 0;
-    if (p.inStock) { const roll = R(); stock = roll < .08 ? rint(1, min - 1) : rint(min + 2, big ? 40 : 220); }
+    if (p.qty != null) stock = p.inStock ? p.qty : 0;
+    else if (p.inStock) { const roll = R(); stock = roll < .08 ? rint(1, min - 1) : rint(min + 2, big ? 40 : 220); }
     D.products.push({ id: p.id, slug: p.slug, sku: p.sku || 'KN-' + p.id, name: p.name, cat: p.cat, price: p.price, reg: p.reg, img: p.img, hidden: !!p.hidden, stock, min });
   }
 
@@ -2438,6 +2439,12 @@ function restoreAdded() {
 }
 function normalizeDb() {
   db.siteSeen = db.siteSeen || []; db.seq.man = db.seq.man || 0;
+  /* katalogda sonradan eklenen ürünleri (CSV içe aktarma) kayıtlı panele de ekle */
+  const have = new Set(db.products.map(p => p.id));
+  for (const p of SRC_PRODUCTS) if (!have.has(p.id)) {
+    const min = p.cat === 'ekipmanlar' ? 4 : 12;
+    db.products.push({ id: p.id, slug: p.slug, sku: p.sku || 'KN-' + p.id, name: p.name, cat: p.cat, price: p.price, reg: p.reg, img: p.img, hidden: !!p.hidden, stock: p.inStock ? (p.qty != null ? p.qty : 20) : 0, min });
+  }
   for (const o of db.orders) if (o.cargo && !CARRIERS.includes(o.cargo.carrier)) o.cargo.carrier = 'Aras Kargo';
 }
 async function boot() {
@@ -2447,7 +2454,7 @@ async function boot() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     CATS = Object.fromEntries(data.cats.map(c => [c.slug, c.name]));
-    SRC_PRODUCTS = data.products.map(p => ({ id: p.id, slug: p.slug, name: p.name.replace(/–/g, '-'), cat: p.cat, price: p.price, reg: p.reg, img: p.img[0], sku: p.sku, hidden: !!p.hidden, inStock: !!p.stock }));
+    SRC_PRODUCTS = data.products.map(p => ({ id: p.id, slug: p.slug, name: p.name.replace(/–/g, '-'), cat: p.cat, price: p.price, reg: p.reg, img: p.img[0], sku: p.sku, hidden: !!p.hidden, inStock: !!p.stock, qty: p.qty }));
     BASE = new Map(SRC_PRODUCTS.map(p => [p.id, { name: p.name, price: p.price, reg: p.reg, hidden: p.hidden }]));
   } catch (e) {
     main.innerHTML = `<div class="card">${emptyBox('Ürün verisi yüklenemedi', 'Bağlantınızı kontrol edip sayfayı yenileyin.', '<button class="btn" onclick="location.reload()">Sayfayı yenile</button>')}</div>`;

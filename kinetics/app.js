@@ -74,6 +74,10 @@ function card(p) {
   </article>`;
 }
 const grid = (list, cls = 'grid') => `<div class="${cls}">${list.map(card).join('')}</div>`;
+const PAGE = 48;
+const listHTML = (l, st) => { const n = Math.min(l.length, st.n || PAGE); return grid(l.slice(0, n)) + (n < l.length ? `<div class="more"><button class="btn btn--ghost" type="button" data-more>Daha fazla göster (${l.length - n} ürün)</button></div>` : ''); };
+const paged = (l, st, sig, draw) => { if (st.sig !== sig) { st.sig = sig; st.n = PAGE; } const html = listHTML(l, st); return { html, bind: () => $('[data-more]')?.addEventListener('click', () => { st.n = (st.n || PAGE) + PAGE; draw(); }) }; };
+const recSort = l => [...l].sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0));
 
 function toast(msg) {
   const t = $('#toast');
@@ -527,12 +531,15 @@ function pageCategory(slug) {
 function mountCategory(slug) {
   const draw = () => {
     let l = visibleIn(slug).filter(p => (!LST.stock || p.stock) && (!LST.sale || isSale(p)) && (!LST.colors.size || LST.colors.has(p.attrs['Ana Renk'])));
+    if (LST.sort === 'rec') l = recSort(l);
     if (LST.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
     if (LST.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
     if (LST.sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     $('#count').textContent = `${l.length} ürün`;
     const cc = $('#clear-colors'); if (cc) { cc.hidden = !LST.colors.size; cc.textContent = `Renk seçimini temizle (${LST.colors.size})`; }
-    $('#list').innerHTML = l.length ? grid(l) : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p><button class="btn btn--ghost" id="reset">Filtreleri temizle</button></div>`;
+    const pg = paged(l, LST, [slug, LST.stock, LST.sale, [...LST.colors].join(), LST.sort].join('|'), draw);
+    $('#list').innerHTML = l.length ? pg.html : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p><button class="btn btn--ghost" id="reset">Filtreleri temizle</button></div>`;
+    pg.bind();
     $('#reset')?.addEventListener('click', () => { Object.assign(LST, { stock: false, sale: false }); LST.colors.clear(); $$('[data-flt],[data-color]').forEach(b => b.setAttribute('aria-pressed', 'false')); draw(); });
   };
   $$('[data-flt]').forEach(b => b.addEventListener('click', () => { LST[b.dataset.flt] = !LST[b.dataset.flt]; b.setAttribute('aria-pressed', LST[b.dataset.flt]); draw(); }));
@@ -571,11 +578,14 @@ function pageAll() {
 function mountAll() {
   const draw = () => {
     let l = D.products.filter(p => !p.hidden && (!ALL.cat || p.cat === ALL.cat) && (!ALL.stock || p.stock) && (!ALL.sale || isSale(p)));
+    if (ALL.sort === 'rec') l = recSort(l);
     if (ALL.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
     if (ALL.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
     if (ALL.sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     $('#count').textContent = `${l.length} ürün`;
-    $('#list').innerHTML = l.length ? grid(l) : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p></div>`;
+    const pg = paged(l, ALL, [ALL.cat, ALL.stock, ALL.sale, ALL.sort].join('|'), draw);
+    $('#list').innerHTML = l.length ? pg.html : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p></div>`;
+    pg.bind();
   };
   $$('[data-acat]').forEach(b => b.addEventListener('click', () => { ALL.cat = b.dataset.acat; $$('[data-acat]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
   $$('[data-aflt]').forEach(b => b.addEventListener('click', () => { ALL[b.dataset.aflt] = !ALL[b.dataset.aflt]; b.setAttribute('aria-pressed', ALL[b.dataset.aflt]); draw(); }));
@@ -1006,7 +1016,7 @@ window.addEventListener('storage', e => {
 });
 
 async function init() {
-  const res = await fetch('data.json?v=7');
+  const res = await fetch('data.json?v=8');
   RAW = await res.text();
   loadData();
   buildIndex(); setupNav(); setupSearch();
