@@ -687,22 +687,47 @@ function pageCollections() {
   return `${crumbs([null, 'Koleksiyonlar'])}<div class="wrap"><header class="page-head"><div><h1>Koleksiyonlar</h1><p>Kinetics her sezon sekiz yeni ton çıkarır. Her ton hem Shield kalıcı ojede hem SolarGel günlük ojede aynı numarayla bulunur.</p></div></header>
   <div class="cols" style="padding-block:40px 96px">${D.cols.map(colCard).join('')}</div></div>`;
 }
-let COLF = 'all';
+/* koleksiyon sayfası: kineticsbeauty.com/shore düzeni (film bandı, başlık, renk kartları, ton hikâyeleri, sabit CTA) */
+const hexRGB = h => { const n = parseInt(h.replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+const mixRGB = (list, k = 1) => list.reduce((s, c) => s.map((v, i) => v + c[i] / list.length), [0, 0, 0]).map(v => Math.round(v * k));
+function colShades(c) {
+  return c.shades.map(s => { const sh = P.get(s.shield), so = P.get(s.solargel); return { code: s.code, sh, so, name: shadeName(sh || so), hex: (sh || so).hex, fam: (sh || so).attrs['Ana Renk'] || '' }; }).filter(x => x.sh || x.so);
+}
+function colStories(shades) {
+  const sorted = [...shades].sort((x, y) => lum(hexRGB(y.hex)) - lum(hexRGB(x.hex)));
+  const n = sorted.length, a = Math.ceil(n / 3), b = Math.ceil((n - a) / 2);
+  const groups = [['Açık tonlar', 'Aydınlık, yumuşak ve günlük kullanıma yakın.', sorted.slice(0, a)], ['Orta tonlar', 'Ne açık ne koyu: her tene yakışan dengeli tonlar.', sorted.slice(a, a + b)], ['Koyu tonlar', 'Derin, yoğun ve iddialı tonlar.', sorted.slice(a + b)]].filter(g => g[2].length);
+  return groups.map(([title, lead, list]) => {
+    const rgb = mixRGB(list.map(x => hexRGB(x.hex)), 1), l = lum(rgb);
+    const bg = l > 0.55 ? `rgb(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(',')})` : `rgb(${rgb.map(v => Math.round(v * 0.55)).join(',')})`;
+    return { title, lead, list, bg, fg: l > 0.55 ? '#1a1a1a' : '#fff' };
+  });
+}
 function pageCollection(slug) {
   const c = D.cols.find(x => x.slug === slug); if (!c) return pageNotFound();
-  COLF = 'all';
-  return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}<section class="col-hero"><div class="col-hero__text"><p>${esc(c.season)} koleksiyonu</p><h1 lang="en">${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><div class="col-hero__img" style="background:${COL_HERO_BG[c.slug] || '#fff'}">${img(COL_HERO[c.slug] || P.get(c.shades[1].shield).img[1], `${c.name} koleksiyonundan manikür`, '', true, 1400)}</div></section>
-  ${explorerHTML(c, 'col-explorer')}
-  <section class="section"><div class="wrap"><div class="section__head"><h2 class="section__title">Koleksiyondaki tüm ürünler</h2>
-  <div class="toolbar__filters" role="group" aria-label="Formül"><button class="pill" data-cf="all" aria-pressed="true">Tümü</button><button class="pill" data-cf="kalici-oje" aria-pressed="false">Shield kalıcı</button><button class="pill" data-cf="gunluk-oje" aria-pressed="false">SolarGel günlük</button></div></div>
-  <div id="col-list"></div></div></section>`;
+  const sh = colShades(c), st = colStories(sh);
+  const fam = x => `<p class="pfam"><i style="background:${x.hex}"></i>${esc(x.fam)}</p>`;
+  const bg = COL_HERO_BG[c.slug] || '#fff', dark = lum(hexRGB(bg.length === 4 ? bg.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : bg)) < 0.5;
+  return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}
+  <section class="cfilm" style="background:${bg}">${img(COL_HERO[c.slug] || (sh[1] || sh[0]).sh.img[1], `${c.name} koleksiyonu`, '', true, 1400)}</section>
+  <header class="chead"><h1 lang="en">${esc(c.name)}</h1><p class="chead__season">${esc(c.season.toLocaleUpperCase('tr'))}</p></header>
+  <section class="cintro wrap"><p><strong>${sh.length} YENİ TON. TEK KOLEKSİYON.</strong></p><p>${esc(c.desc)}</p></section>
+  <section class="cshades wrap" id="renkler"><h2>Koleksiyon renkleri</h2><div class="cgrid">${sh.map(x => `<article class="ccard"><a class="ccard__img" href="#/urun/${(x.sh || x.so).slug}" aria-label="${esc(x.name)} #${x.code}">${img((x.sh || x.so).img[1] || (x.sh || x.so).img[0], `${x.name} #${x.code} ton görseli`, '', false, 600)}</a>
+    <div class="ccard__body"><p class="pnm"><a href="#/urun/${(x.sh || x.so).slug}">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</a></p>${fam(x)}
+    <div class="cta2">${x.sh ? `<a class="atc" href="#/urun/${x.sh.slug}">Shield kalıcı oje</a>` : ''}${x.so ? `<a class="atc alt" href="#/urun/${x.so.slug}">SolarGel günlük oje</a>` : ''}</div></div></article>`).join('')}</div></section>
+  <section class="ctrend-intro"><div class="wrap"><h2>${esc(c.name)} renk hikâyesi</h2><p>${sh.length} ton, üç ruh hâli. Açıktan koyuya hangi tonla başlayacağını seç.</p></div></section>
+  ${st.map(s => `<section class="ctrend" style="--bg:${s.bg};--fg:${s.fg}"><div class="wrap ctrend__in"><div class="ctrend__side"><h2>${esc(s.title)}</h2><p class="lead">${esc(s.lead)}</p><p>${s.list.map(x => esc(x.name)).join(', ')}.</p></div>
+    <div class="cmosaic" tabindex="0" aria-label="${esc(s.title)} ürünleri, yatay kaydırılır">${s.list.map(x => `<a class="ctile" href="#/urun/${(x.sh || x.so).slug}"><span class="ctile__img">${img((x.sh || x.so).img[0], `${x.name} #${x.code}`, '', false, 600)}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></a>`).join('')}</div></div>
+    <p class="swipe" aria-hidden="true">Kaydır ››</p></section>`).join('')}
+  <section class="cmore wrap"><h2>Diğer koleksiyonlar</h2><div class="cols" style="padding-block:0 8px">${D.cols.filter(x => x.slug !== slug).map(colCard).join('')}</div></section>
+  <div class="cstick" id="cstick"><a href="#/koleksiyon/${slug}" data-jump="renkler">${esc(c.name.toLocaleUpperCase('tr'))} | ${esc(c.season.toLocaleUpperCase('tr'))} ALIŞVERİŞİ</a></div>`;
 }
 function mountCollection(slug) {
   const c = D.cols.find(x => x.slug === slug); if (!c) return;
-  mountExplorer($('#col-explorer'), c);
-  const draw = () => { const l = D.products.filter(p => p.col === slug && (COLF === 'all' || p.cat === COLF)).sort((a, b) => a.code.localeCompare(b.code) || a.cat.localeCompare(b.cat)); $('#col-list').innerHTML = grid(l); };
-  $$('[data-cf]').forEach(b => b.addEventListener('click', () => { COLF = b.dataset.cf; $$('[data-cf]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
-  draw();
+  const jump = $('[data-jump]'), sec = $('#renkler'), stick = $('#cstick');
+  if (jump) jump.addEventListener('click', e => { e.preventDefault(); sec.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
+  if (stick && 'IntersectionObserver' in window) { const io = new IntersectionObserver(es => es.forEach(en => stick.classList.toggle('is-off', en.isIntersecting)), { rootMargin: '0px 0px -30% 0px' }); io.observe(sec); }
 }
 
 /* kampanyalar */
