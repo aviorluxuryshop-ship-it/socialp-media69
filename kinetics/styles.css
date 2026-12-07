@@ -630,7 +630,7 @@ mark { background: none; color: inherit; font-weight: 700; }
 
 /* ---------- çok satanlar, ürünleri keşfet ---------- */
 .section--best { padding-bottom: clamp(48px, 6vw, 80px); }
-.cats--big { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.4vw, 32px) clamp(14px, 1.8vw, 24px); }
+.cats--big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 2.4vw, 32px) clamp(14px, 1.8vw, 24px); }
 
 /* ---------- Kinetics Dijital ---------- */
 .digital { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
@@ -780,3 +780,29 @@ body:has(.addbar.show) #asst { bottom: calc(96px + env(safe-area-inset-bottom, 0
 }
 
 .more{display:flex;justify-content:center;margin:36px 0 8px}
+
+/* alt kategori satırı ve Pro etiketi */
+.pro { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-left: 6px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; line-height: 1.4; vertical-align: 1px; }
+.listbar .subcats--sub { padding-top: 8px; }
+.listbar .pill--sub { min-height: 32px; padding: 0 12px; font-size: 13px; border-color: transparent; background: rgba(0,0,0,.05); }
+.listbar .pill--sub:hover { border-color: var(--ink); }
+.listbar .pill--sub.is-active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.listbar .subcats:has(+ .subcats--sub) { display: none; }
+.listbar .subcats--sub { padding-top: 14px; }
+
+@media (min-width: 961px) {
+  .listbar .toolbar { flex-wrap: nowrap; align-items: center; gap: 16px; }
+  .listbar .toolbar__filters { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+  .listbar .toolbar__filters .pill, .listbar .toolbar__filters .clear-colors { flex: none; white-space: nowrap; }
+  .listbar .toolbar > .select { flex: none; }
+}
+
+@media (min-width: 961px) {
+  .listbar .subcats--sub { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+  .listbar .subcats--sub .pill { flex: none; white-space: nowrap; }
+}
+@media (min-width: 961px) and (max-width: 1280px) {
+  .nav__list { gap: clamp(6px, 1.1vw, 16px); }
+  .nav__item > a, .nav__item > button { font-size: 12.5px; white-space: nowrap; }
+}
+.nav__item > a { white-space: nowrap; }

@@ -32,7 +32,8 @@ const I = {
 let D = null;           // data.json
 let P = new Map();      // id -> ürün
 let S = new Map();      // slug -> ürün
-let C = new Map();      // kategori slug -> kategori
+let C = new Map();      // iç kategori (ürün türü) slug -> kategori
+let TM = new Map();     // ana kategori slug -> ana kategori (Kinetics_Kategoriler.xlsx)
 const POLISH = new Set(['kalici-oje', 'gunluk-oje', 'biobased']);
 const SYN = {
   'kalici-oje': 'kalici oje shield gel polish kalici',
@@ -49,8 +50,16 @@ const SYN = {
 const isSale = p => p.reg > p.price;
 const pct = p => Math.round((1 - p.price / p.reg) * 100);
 const shadeName = p => (p.name.match(/[–-]\s*([^–#]+?)\s*,?\s*#\d{3}/) || [])[1] || p.name;
-const lineOf = p => p.cat === 'kalici-oje' ? 'Shield kalıcı oje' : p.cat === 'gunluk-oje' ? (p.camp ? 'SolarGel set' : 'SolarGel günlük oje') : C.get(p.cat)?.name || '';
-const visibleIn = slug => D.products.filter(p => p.cat === slug && !p.hidden);
+const lineOf = p => p.cat === 'kalici-oje' ? 'Shield kalıcı oje' : p.cat === 'gunluk-oje' ? (p.camp ? 'SolarGel set' : 'SolarGel günlük oje') : (mainOf(p)?.sub || mainOf(p)?.m)?.name || C.get(p.cat)?.name || '';
+/* Eski iç kategori adresleri yeni ana/alt kategoriye yönlenir */
+const LEGACY = { 'kalici-oje': ['kalici-oje', 'renkler'], 'gunluk-oje': ['oje-ve-tirnak-bakimi', 'renkler'], 'base-top-coat': ['kalici-oje', 'baz-katlar'], 'jeller': ['protez-sistemler'], 'tirnak-bakimi': ['oje-ve-tirnak-bakimi'], 'el-ve-ayak-bakimi': ['cilt-bakimi'], 'ekipmanlar': ['yardimci-araclar'], 'biobased': ['kalici-oje', 'biobased'] };
+const placesOf = p => p.places || (LEGACY[p.cat] ? [LEGACY[p.cat].join('/')] : []);
+const resolveCat = (m, sub) => TM.has(m) ? [m, sub] : (LEGACY[m] ? [LEGACY[m][0], LEGACY[m][1]] : [m, sub]);
+const inMain = (p, m) => placesOf(p).some(x => x === m || x.startsWith(m + '/'));
+const inSub = (p, m, sub) => placesOf(p).includes(m + '/' + sub);
+const visibleIn = (slug, sub) => { const [m, sb] = resolveCat(slug, sub); return D.products.filter(p => (!p.hidden || (p.camp && m === 'deneme-kitleri')) && (sb ? inSub(p, m, sb) : inMain(p, m))); };
+const mainOf = p => { const [m, sb] = (placesOf(p)[0] || '').split('/'); const mm = TM.get(m); return mm ? { m: mm, sub: mm.subs.find(x => x.slug === sb) || null } : null; };
+const proTag = '<i class="pro">Pro</i>';
 const imgUrl = s => /^(data:|https?:|blob:)/.test(s) ? s : 'img/' + s;
 const img = (src, alt, cls = '', eager = false, w = 600) =>
   `<img src="${imgUrl(src)}" alt="${esc(alt)}" width="${w}" height="${w}" ${cls ? `class="${cls}"` : ''} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
@@ -77,7 +86,7 @@ const grid = (list, cls = 'grid') => `<div class="${cls}">${list.map(card).join(
 const PAGE = 48;
 const listHTML = (l, st) => { const n = Math.min(l.length, st.n || PAGE); return grid(l.slice(0, n)) + (n < l.length ? `<div class="more"><button class="btn btn--ghost" type="button" data-more>Daha fazla göster (${l.length - n} ürün)</button></div>` : ''); };
 const paged = (l, st, sig, draw) => { if (st.sig !== sig) { st.sig = sig; st.n = PAGE; } const html = listHTML(l, st); return { html, bind: () => $('[data-more]')?.addEventListener('click', () => { st.n = (st.n || PAGE) + PAGE; draw(); }) }; };
-const recSort = l => [...l].sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0));
+const recSort = l => [...l].sort((a, b) => (a.places ? 1 : 0) - (b.places ? 1 : 0) || (b.stock ? 1 : 0) - (a.stock ? 1 : 0));
 
 function toast(msg) {
   const t = $('#toast');
@@ -235,19 +244,20 @@ const CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6
 const SEARCH_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 function menuDef() {
   return [
-    { t: 'Kalıcı Oje', h: '#/kategori/kalici-oje', sub: [['Renkler', '#/kategori/kalici-oje'], ['Base & Top Coat', '#/kategori/base-top-coat'], ['Jeller', '#/kategori/jeller'], ['Yardımcı ürünler', '#/kategori/tirnak-bakimi'], ['Ekipmanlar', '#/kategori/ekipmanlar']] },
-    { t: 'Günlük Oje', h: '#/kategori/gunluk-oje', sub: [['Renkler', '#/kategori/gunluk-oje'], ['BioBased serisi', '#/kategori/biobased'], ['Tırnak bakımı', '#/kategori/tirnak-bakimi']] },
-    { t: 'El & Ayak', h: '#/kategori/el-ve-ayak-bakimi' },
+    ...D.tree.map(m => {
+      const subs = m.subs.map(x => [x.name, `#/kategori/${m.slug}/${x.slug}`, `${visibleIn(m.slug, x.slug).length} ürün`, x.pro, visibleIn(m.slug, x.slug).length]).filter(x => x[4]);
+      return { t: m.name, h: '#/kategori/' + m.slug, sub: subs.length ? subs : null };
+    }),
     { t: 'Koleksiyonlar', h: '#/koleksiyonlar', sub: [...D.cols.map(c => [c.name, '#/koleksiyon/' + c.slug, c.season]), ['Tüm koleksiyonlar', '#/koleksiyonlar']] },
     { t: 'Kampanyalar', h: '#/kampanyalar', sale: true },
   ];
 }
-const subMeta = ([t, href, extra]) => { const m = href.match(/kategori\/([\w-]+)$/); return extra || (m ? `${visibleIn(m[1]).length} ürün` : ''); };
+const subMeta = x => x[2] || '';
 function setupNav() {
   const items = menuDef();
   $('#nav-list').innerHTML = items.map((m, i) => m.sub
     ? `<li class="nav__item has-sub"><a href="${m.h}">${esc(m.t)}</a><button type="button" class="nav__caret" aria-expanded="false" aria-controls="sub-${i}" aria-label="${esc(m.t)} alt menüsü">${CARET}</button>
-        <ul class="nav__sub" id="sub-${i}">${m.sub.map(x => `<li><a href="${x[1]}"><span>${esc(x[0])}</span><small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
+        <ul class="nav__sub" id="sub-${i}">${m.sub.map(x => `<li><a href="${x[1]}"><span>${esc(x[0])}${x[3] ? proTag : ''}</span><small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
     : `<li class="nav__item${m.sale ? ' nav__item--sale' : ''}"><a href="${m.h}">${esc(m.t)}</a></li>`).join('');
   const closeAll = () => $$('.nav__item.open').forEach(li => { li.classList.remove('open'); li.querySelector('.nav__caret').setAttribute('aria-expanded', 'false'); });
   $('#nav-list').addEventListener('click', e => {
@@ -258,7 +268,7 @@ function setupNav() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
   document.addEventListener('click', e => { if (!e.target.closest('.nav__item')) closeAll(); });
 
-  $('#mobile-list').innerHTML = items.map(m => `<li class="mnav__grp"><a class="mnav__top" href="${m.h}">${esc(m.t)}</a>${m.sub ? `<ul>${m.sub.map(x => `<li><a href="${x[1]}">${esc(x[0])}<small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul>` : ''}</li>`).join('') +
+  $('#mobile-list').innerHTML = items.map(m => `<li class="mnav__grp"><a class="mnav__top" href="${m.h}">${esc(m.t)}</a>${m.sub ? `<ul>${m.sub.map(x => `<li><a href="${x[1]}">${esc(x[0])}${x[3] ? proTag : ''}<small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul>` : ''}</li>`).join('') +
     `<li class="mnav__grp"><a class="mnav__top" href="#/dijital">Kinetics Dijital <small>Yakında</small></a></li><li class="mnav__grp"><a class="mnav__top" href="#/egitimler">Eğitimler</a></li><li class="mnav__grp"><a class="mnav__top" href="#/sepet">Sepetim</a></li>`;
 
   // üst menü sayfayla birlikte iner; yükseklik, sayfa içi yapışkan çubuklar için CSS değişkeni olur
@@ -277,7 +287,7 @@ function setupNav() {
   mb.addEventListener('click', () => setMn(true));
   $('#menu-close').addEventListener('click', () => setMn(false));
   mn.addEventListener('click', e => { if (e.target.closest('a')) { mn.hidden = true; mb.setAttribute('aria-expanded', 'false'); document.body.style.overflow = ''; } });
-  $('#footer-cats').innerHTML = D.cats.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)}</a></li>`).join('');
+  $('#footer-cats').innerHTML = D.tree.map(c => `<li><a href="#/kategori/${c.slug}">${esc(c.name)}</a></li>`).join('');
 }
 
 /* ---------------- ton gezgini (imza bileşen) ---------------- */
@@ -351,16 +361,13 @@ function crumbBar(withBack, items) {
 }
 const crumbs = (...items) => crumbBar(true, items);
 
-const CAT_ORDER = ['kalici-oje', 'gunluk-oje', 'base-top-coat', 'jeller', 'tirnak-bakimi', 'el-ve-ayak-bakimi', 'ekipmanlar', 'biobased'];
 const CAT_PHOTO = {
+  'oje-ve-tirnak-bakimi': ['m/cat-gunluk.webp', 'SolarGel günlük oje şişeleri beyaz zemin üzerinde'],
   'kalici-oje': ['m/cat-kalici.webp', 'Shield kalıcı oje şişeleri krem zemin üzerinde'],
-  'gunluk-oje': ['m/cat-gunluk.webp', 'SolarGel günlük oje şişeleri beyaz zemin üzerinde'],
-  'base-top-coat': ['m/cat-base-top.webp', 'Shield MAX Base kutusu ve şişesi', 'dark'],
-  'jeller': ['m/cat-jeller.webp', 'Üst üste dizilmiş Jelly Gel kavanozları'],
-  'tirnak-bakimi': ['m/cat-tirnak.webp', 'Grapeseed Nail Serum kutusu ve şişesi'],
-  'el-ve-ayak-bakimi': ['m/cat-el-ayak.webp', 'Pedicure SPA Pro topuk kremi'],
-  'ekipmanlar': ['m/cat-ekipman.webp', 'Kinetics UV LED lamba'],
-  'biobased': ['m/cat-biobased.webp', 'Toprakta Shield BioBased kutusunu tutan eller'],
+  'protez-sistemler': ['m/cat-jeller.webp', 'Üst üste dizilmiş Jelly Gel kavanozları'],
+  'yardimci-araclar': ['m/cat-ekipman.webp', 'Kinetics UV LED lamba'],
+  'cilt-bakimi': ['m/cat-el-ayak.webp', 'Pedicure SPA Pro topuk kremi'],
+  'deneme-kitleri': ['m/cat-deneme.webp', 'Üçlü SolarGel oje seti: Goldy, Iron Red, Verdict Green'],
 };
 const DIGITAL_ITEMS = [
   ['Müşterilere özel avantajlar', 'Kayıtlı Kinetics müşterileri için hazırlanıyor.'],
@@ -430,7 +437,7 @@ function pageHome() {
   <section class="section" id="discover" aria-labelledby="discover-t">
     <div class="wrap">
       <div class="section__head"><div><h2 class="section__title" id="discover-t">Ürünleri keşfet</h2><p class="section__sub">Aradığın kategoriyi seç.</p></div></div>
-      <div class="cats cats--big">${CAT_ORDER.filter(sl => C.get(sl)).map(sl => { const c = C.get(sl), ph = CAT_PHOTO[sl];
+      <div class="cats cats--big">${D.tree.map(c => { const sl = c.slug, ph = CAT_PHOTO[sl];
         return `<a class="cat-tile cat-tile--photo${ph[2] === 'dark' ? ' cat-tile--dark' : ''}" href="#/kategori/${sl}"><div class="cat-tile__img">${img(ph[0], ph[1], '', false, 800)}</div><div class="cat-tile__cap"><div><strong>${esc(c.name)}</strong><small>${visibleIn(sl).length} ürün</small></div><span class="cat-tile__arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></a>`; }).join('')}</div>
     </div>
   </section>
@@ -503,16 +510,18 @@ function mountVideo(box) {
 
 /* kategori */
 const LST = { stock: false, sale: false, colors: new Set(), sort: 'rec' };
-function pageCategory(slug) {
-  const c = C.get(slug); if (!c) return pageNotFound();
+function pageCategory(slug, subSlug) {
+  const c = TM.get(slug); if (!c) return pageNotFound();
+  const sub = subSlug ? c.subs.find(x => x.slug === subSlug) : null; if (subSlug && !sub) return pageNotFound();
   Object.assign(LST, { stock: false, sale: false, colors: new Set(), sort: 'rec' });
-  const items = visibleIn(slug);
+  const items = visibleIn(slug, subSlug);
   const colors = [...new Map(items.filter(p => p.attrs['Ana Renk']).map(p => [p.attrs['Ana Renk'], p.hex])).entries()];
-  return `${crumbs(['#/urunler', 'Ürünler'], [null, c.name])}
+  return `${crumbs(...[['#/urunler', 'Ürünler'], sub ? ['#/kategori/' + slug, c.name] : null, [null, sub ? sub.name : c.name]].filter(Boolean))}
   <div class="wrap">
-    <header class="page-head"><div><h1>${esc(c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
+    <header class="page-head"><div><h1>${esc(sub ? c.name + ': ' + sub.name : c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
     <div class="listbar">
-    <div class="subcats" aria-label="Diğer kategoriler">${D.cats.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
+    <div class="subcats" aria-label="Kategoriler">${D.tree.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
+    ${c.subs.some(x => visibleIn(slug, x.slug).length) ? `<div class="subcats subcats--sub" aria-label="${esc(c.name)} alt kategorileri"><a class="pill pill--sub ${sub ? '' : 'is-active'}" href="#/kategori/${slug}">Tümü <small>${visibleIn(slug).length}</small></a>${c.subs.filter(x => visibleIn(slug, x.slug).length).map(x => `<a class="pill pill--sub ${sub && sub.slug === x.slug ? 'is-active' : ''}" href="#/kategori/${slug}/${x.slug}" ${sub && sub.slug === x.slug ? 'aria-current="page"' : ''}>${esc(x.name)}${x.pro ? proTag : ''} <small>${visibleIn(slug, x.slug).length}</small></a>`).join('')}</div>` : ''}
     <div class="toolbar">
       <div class="toolbar__filters" role="group" aria-label="Filtreler">
         <button class="pill" data-flt="stock" aria-pressed="false">Stokta olanlar</button>
@@ -528,16 +537,17 @@ function pageCategory(slug) {
     <div style="height:80px"></div>
   </div>`;
 }
-function mountCategory(slug) {
+function mountCategory(slug, subSlug) {
+  if (!$('#sort')) return;
   const draw = () => {
-    let l = visibleIn(slug).filter(p => (!LST.stock || p.stock) && (!LST.sale || isSale(p)) && (!LST.colors.size || LST.colors.has(p.attrs['Ana Renk'])));
+    let l = visibleIn(slug, subSlug).filter(p => (!LST.stock || p.stock) && (!LST.sale || isSale(p)) && (!LST.colors.size || LST.colors.has(p.attrs['Ana Renk'])));
     if (LST.sort === 'rec') l = recSort(l);
     if (LST.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
     if (LST.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
     if (LST.sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     $('#count').textContent = `${l.length} ürün`;
     const cc = $('#clear-colors'); if (cc) { cc.hidden = !LST.colors.size; cc.textContent = `Renk seçimini temizle (${LST.colors.size})`; }
-    const pg = paged(l, LST, [slug, LST.stock, LST.sale, [...LST.colors].join(), LST.sort].join('|'), draw);
+    const pg = paged(l, LST, [slug, subSlug, LST.stock, LST.sale, [...LST.colors].join(), LST.sort].join('|'), draw);
     $('#list').innerHTML = l.length ? pg.html : `<div class="empty"><h2>Bu filtrelerle ürün yok</h2><p>Bir filtreyi kaldırarak tekrar deneyin.</p><button class="btn btn--ghost" id="reset">Filtreleri temizle</button></div>`;
     pg.bind();
     $('#reset')?.addEventListener('click', () => { Object.assign(LST, { stock: false, sale: false }); LST.colors.clear(); $$('[data-flt],[data-color]').forEach(b => b.setAttribute('aria-pressed', 'false')); draw(); });
@@ -560,7 +570,7 @@ function pageAll() {
     <div class="listbar">
     <div class="subcats" role="group" aria-label="Kategori">
       <button class="pill" data-acat="" aria-pressed="true">Tümü <small>${vis.length}</small></button>
-      ${D.cats.map(c => `<button class="pill" data-acat="${c.slug}" aria-pressed="false">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></button>`).join('')}
+      ${D.tree.map(c => `<button class="pill" data-acat="${c.slug}" aria-pressed="false">${esc(c.name)} <small>${visibleIn(c.slug).length}</small></button>`).join('')}
     </div>
     <div class="toolbar">
       <div class="toolbar__filters" role="group" aria-label="Filtreler">
@@ -577,7 +587,7 @@ function pageAll() {
 }
 function mountAll() {
   const draw = () => {
-    let l = D.products.filter(p => !p.hidden && (!ALL.cat || p.cat === ALL.cat) && (!ALL.stock || p.stock) && (!ALL.sale || isSale(p)));
+    let l = D.products.filter(p => !p.hidden && (!ALL.cat || inMain(p, ALL.cat)) && (!ALL.stock || p.stock) && (!ALL.sale || isSale(p)));
     if (ALL.sort === 'rec') l = recSort(l);
     if (ALL.sort === 'asc') l = [...l].sort((a, b) => a.price - b.price);
     if (ALL.sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
@@ -596,15 +606,17 @@ function mountAll() {
 /* ürün */
 function pageProduct(slug) {
   const p = S.get(slug); if (!p) return pageNotFound();
-  const c = C.get(p.cat);
+  const mo = mainOf(p) || { m: D.tree[0], sub: null };
+  const c = mo.sub || mo.m;
+  const cHref = '#/kategori/' + mo.m.slug + (mo.sub ? '/' + mo.sub.slug : '');
   const polish = POLISH.has(p.cat) && p.code;
   const twinCat = p.cat === 'gunluk-oje' ? 'kalici-oje' : 'gunluk-oje';
   const twin = polish && !p.camp ? D.products.find(x => x.code === p.code && x.cat === twinCat && x.id !== p.id) : null;
-  const rel = visibleIn(p.cat).filter(x => x.id !== p.id).slice(0, 5);
+  const rel = visibleIn(mo.m.slug, mo.sub && mo.sub.slug).filter(x => x.id !== p.id).slice(0, 5);
   const specs = Object.entries(p.attrs).filter(([k]) => k !== 'Marka');
   if (p.sku) specs.push(['Stok kodu', p.sku]);
   const col = p.col ? D.cols.find(x => x.slug === p.col) : null;
-  return `${crumbs(['#/kategori/' + p.cat, c.name], [null, polish ? shadeName(p) : p.name])}
+  return `${crumbs(...[['#/kategori/' + mo.m.slug, mo.m.name], mo.sub ? [cHref, mo.sub.name] : null, [null, polish ? shadeName(p) : p.name]].filter(Boolean))}
   <div class="wrap pdp">
     <div class="gallery">
       <div class="gallery__thumbs" role="group" aria-label="Ürün görselleri">${p.img.map((s, i) => `<button aria-pressed="${i === 0}" data-g="${i}" aria-label="Görsel ${i + 1}">${img(s, '')}</button>`).join('')}</div>
@@ -627,7 +639,7 @@ function pageProduct(slug) {
         ${specs.length ? `<details><summary>Özellikler</summary><div class="acc__body"><dl class="specs">${specs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>
     </div>
   </div>
-  <section class="section section--fog"><div class="wrap"><div class="section__head"><h2 class="section__title">${esc(c.name)} serisinden</h2><a class="link" href="#/kategori/${p.cat}">Tümünü gör</a></div>${grid(rel, 'grid grid--5')}</div></section>`;
+  <section class="section section--fog"><div class="wrap"><div class="section__head"><h2 class="section__title">${esc(c.name)} serisinden</h2><a class="link" href="${cHref}">Tümünü gör</a></div>${grid(rel, 'grid grid--5')}</div></section>`;
 }
 function mountProduct(slug) {
   const p = S.get(slug); if (!p) return;
@@ -925,7 +937,7 @@ function renderRoute(scroll = true) {
   switch (seg[0]) {
     case undefined: html = pageHome(); mount = mountHome; break;
     case 'urunler': html = pageAll(); mount = mountAll; title = 'Tüm ürünler | Kinetics'; break;
-    case 'kategori': html = pageCategory(seg[1]); mount = () => mountCategory(seg[1]); title = (C.get(seg[1])?.name || 'Kategori') + ' | Kinetics'; break;
+    case 'kategori': { const [cm, cs] = resolveCat(seg[1], seg[2]); html = pageCategory(cm, cs); mount = () => mountCategory(cm, cs); title = (TM.get(cm)?.name || 'Kategori') + ' | Kinetics'; break; }
     case 'urun': html = pageProduct(seg[1]); mount = () => mountProduct(seg[1]); title = (S.get(seg[1])?.name || 'Ürün') + ' | Kinetics'; break;
     case 'koleksiyonlar': html = pageCollections(); title = 'Koleksiyonlar | Kinetics'; break;
     case 'koleksiyon': html = pageCollection(seg[1]); mount = () => mountCollection(seg[1]); title = 'Koleksiyon | Kinetics'; break;
@@ -1007,6 +1019,7 @@ function loadData() {
   P.clear(); S.clear(); C.clear();
   D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
   D.cats.forEach(c => C.set(c.slug, c));
+  TM = new Map((D.tree || []).map(m => [m.slug, m]));
 }
 /* Panelde ürün ya da stok değişince açık site sekmesi de güncellenir (ödeme ve sepet sayfaları hariç, yazılan bilgi kaybolmasın) */
 window.addEventListener('storage', e => {
@@ -1016,7 +1029,7 @@ window.addEventListener('storage', e => {
 });
 
 async function init() {
-  const res = await fetch('data.json?v=8');
+  const res = await fetch('data.json?v=9');
   RAW = await res.text();
   loadData();
   buildIndex(); setupNav(); setupSearch();
