@@ -41,6 +41,7 @@ Kurallar:
 25. Devir özeti: ajanlar işin tüm sohbetini baştan okumaz; son istek + önceki adım `result` + 5-8 satırlık özet yeterli (`COMMON` DEVİR ÖZETİ). Ajanlar arası sohbet yok, limit en aza.
 26. Sıralı çalışma: her işte ajanlar aynı anda değil `steps` sırasıyla çalışır; `/api/inbox` `next` alanındaki ajan yürür, bitmeden sonrakini başlatma (yalnız video zinciri değil, tüm çok adımlı işler).
 27. Trend Avcısı her 2 günde bir kendiliğinden tarar: `/api/inbox` `routine` içinde `trend-hunt` varsa `trend` ajanı kaynaklı 5-10 madde bulur, `POST /api/academy?a=trend-add`. Sonuç video/görsel/metin ajanlarının talimatına otomatik girer.
+29. Kurucu tarzı (`office/lib/style.js`): Apple tarzı, sade, konuşmasız video, yapay zekâ izi yok; görsel/video/web ajanlarının talimatına otomatik girer, teslim öncesi Apple testi zorunlu.
 28. Ortak zekâ (`office/lib/brain.js`, `OFIS_OZET.md`): 7 kategorili hafıza, puandan ders, öz değerlendirme (`selfeval`), ajanlar arası danışma (`consult-open/reply`, sınırlı), araştırma doğrulama (`research-add/decide`, 2 kaynak). Marka standardı kurucu onayı olmadan değişmez. Başlamadan `office/OFIS_OZET.md` oku.
 8. Bir iş bitince sıradaki "yeni" işe hemen geç; saat başını bekleme.
 

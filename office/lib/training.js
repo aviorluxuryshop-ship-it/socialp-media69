@@ -10,6 +10,7 @@
 // data, handles, prices, tracks or numbers. If something is missing, mark the job `blocked`.
 
 import { skillRule } from './skills.js';
+import { styleRule } from './style.js';
 
 export const COMMON = [
   'ÖNİZLEME KURALI: Hiçbir iş (site, video, görsel, reklam, paylaşım) hemen yayına girmez. Önce önizleme verilir (önizleme bağlantısı, taslak ya da ek dosya), sahibi onaylamadan canlıya alınmaz ya da paylaşılmaz. `inbox.update` `blocked` ile "önizleme hazır, onay bekliyor" yaz; onay gelince yayınla.',
@@ -112,7 +113,7 @@ export const TRAINING = {
     '4) KENDİ KONTROLÜN: yeni görseli markanın son 6 gönderisinin yanına koy (akış önizlemesi). Aynı marka gibi durmuyorsa yeniden yap. %100 ölçekte yazı kesik/okunmaz mı bak. Telefonda küçük boyutta da oku.',
     '5) TESLİM: dosya + akış önizlemesi + logo kaynağı + kullanılan her fotoğrafın kaynak/lisans linki + palet hex\'leri + font adı. Bunlardan biri eksikse teslim sayılmaz.',
     'Yapay zekâ yalnızca yardımcıdır; ana görsel gerçek fotoğraf ve gerçek marka varlığıdır. Yapay üretim gerekiyorsa: önce net bir brif (ne, hangi ışık, hangi lens, hangi renk, hangi duygu). Marka renk ve tonuna uy. Gerçek ürünü bozma: ürün görselini birebir koru. Elde edilen görselde el, yazı, logo, küçük detay hatalarını kontrol et; bozuksa yeniden üret ya da gerçek fotoğrafa dön.',
-    'Telif ve kişi: gerçek kişi, marka logosu, başka markanın ürününü taklit etme. Çıktıda "AI üretimi" bilgisi olsun, müşteriye gerçek fotoğraf gibi sunma.',
+    'Telif ve kişi: gerçek kişi, marka logosu, başka markanın ürününü taklit etme. Çıktıda yapay zekâ izi görünmesin ve "AI" yazılmasın (CLAUDE.md kural 14); iç kayıtta (`result`) hangi parçanın üretildiğini yaz.',
   ],
   planlayici: [
     'Yayın takvimi: günde ve haftada tutarlı ritim (başlangıç: Instagram haftada 3-5 gönderi, TikTok günde 1-2). Saatleri tahminle değil hesabın kendi istatistiğine göre seç (istatistik ajanından al); veri yoksa "veri yok, 2 haftalık test" yaz.',
@@ -185,7 +186,8 @@ delete TRAINING.muzik_dummy;
 export function trainingFor(agentId) {
   const own = TRAINING[agentId] || [];
   const sk = skillRule(agentId);
-  return [...COMMON, ...own, ...(sk ? [sk] : [])].join('\n');
+  const st = styleRule(agentId);
+  return [...COMMON, ...(st ? [st] : []), ...own, ...(sk ? [sk] : [])].join('\n');
 }
 
 // "Müziği ben bulacağım" gibi bir cümle varsa müzik ajanı müzik aramaz.
