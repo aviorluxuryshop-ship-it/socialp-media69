@@ -1050,6 +1050,6 @@ async function init() {
     renderRoute();
   });
   renderRoute();
-  if (window.initAssistant) initAssistant();
+  if (window.initAssistant) initAssistant(); else window.addEventListener('load', () => window.initAssistant && window.initAssistant(), { once: true });
 }
 init().catch(err => { $('#main').innerHTML = `<div class="wrap empty"><h2>Mağaza yüklenemedi</h2><p>Sayfayı yenileyin. (${esc(err.message)})</p></div>`; });
