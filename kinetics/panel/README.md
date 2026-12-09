@@ -4,7 +4,7 @@ Web sitesiyle aynı adreste çalışır: `/panel/`. Statik, derleme adımı yok.
 
 ## Bölümler
 - Genel bakış, Siparişler, Kargo, Stok, Müşteriler, Cari hesaplar, Raporlar, Pazar yerleri, Ayarlar.
-- **Sipariş ekle** (`#/siparis-ekle`): WhatsApp ve dükkan satışları. Müşteri seç/ekle/kayıtsız, ürün ara, adet ve fiyat, indirim, ödeme yöntemi ve alınan tutar. Stok düşer, cari hesaba satış ve tahsilat yazılır; kalan tutar borç kalır. Elden teslim veya kargo seçilir.
+- **Satış ekle** (`#/siparis-ekle`): WhatsApp ve dükkan satışları. Müşteri seç/ekle/kayıtsız, ürün ara, adet ve fiyat, indirim, ödeme yöntemi ve alınan tutar. Stok düşer, cari hesaba satış ve tahsilat yazılır; kalan tutar borç kalır. Elden teslim veya kargo seçilir.
 - **Ürün ekle** (`#/urun-ekle`) ve düzenle: ad, kategori, fiyat, stok, açıklama, görsel. "Web sitesinde yayınla" ile site ürün listesine düşer.
 - **Kargo**: yalnızca Aras Kargo ve Trendyol Express.
 

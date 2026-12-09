@@ -737,7 +737,7 @@ function syncChannel(ch) {
 /* ================= Gezinme ================= */
 const NAV = [
   ['Genel', [['', 'Genel bakış', 'home']]],
-  ['Satış', [['siparisler', 'Siparişler', 'orders', () => db.orders.filter(o => o.status === 'new').length], ['siparis-ekle', 'Sipariş ekle', 'plus'], ['kargo', 'Kargo', 'truck', () => db.orders.filter(o => o.status === 'prep').length], ['musteriler', 'Müşteriler', 'users'], ['cari', 'Cari hesaplar', 'ledger']]],
+  ['Satış', [['siparisler', 'Siparişler', 'orders', () => db.orders.filter(o => o.status === 'new').length], ['siparis-ekle', 'Satış ekle', 'plus'], ['kargo', 'Kargo', 'truck', () => db.orders.filter(o => o.status === 'prep').length], ['musteriler', 'Müşteriler', 'users'], ['cari', 'Cari hesaplar', 'ledger']]],
   ['Ürün', [['stok', 'Stok', 'box', () => db.products.filter(p => stockState(p) !== 'ok').length], ['urun-ekle', 'Ürün ekle', 'plus']]],
   ['Analiz', [['raporlar', 'Raporlar', 'chart']]],
   ['Sistem', [['entegrasyonlar', 'Pazar yerleri', 'plug'], ['ayarlar', 'Ayarlar', 'gear']]]
@@ -825,7 +825,7 @@ new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilt
     if (os.length) h += '<div class="gresults__h">Siparişler</div>' + os.map(o => `<a href="#/siparis/${o.id}">${chTag(o.ch)}<span>${esc(o.no)} · ${esc(C(o.custId).name)}</span><small>${money0(o.total)}</small></a>`).join('');
     if (cs.length) h += '<div class="gresults__h">Müşteriler</div>' + cs.map(c => `<a href="#/musteri/${c.id}"><span>${esc(c.name)}</span><small>${esc(c.city)}</small></a>`).join('');
     if (ps.length) h += '<div class="gresults__h">Ürünler</div>' + ps.map(p => `<a href="#/urun/${p.id}"><span>${esc(p.name)}</span><small>${num(p.stock)} adet</small></a>`).join('');
-    if (ks.length) h += '<div class="gresults__h">Cari hesaplar</div>' + ks.map(k => `<a href="#/cari/${k.id}"><span>${esc(k.code)} · ${esc(k.title)}</span><small>${money0(balance(k.id))}</small></a>`).join('');
+    if (ks.length) h += '<div class="gresults__h">Cari hesaplar</div>' + ks.map(k => `<a href="${cariHref(k)}"><span>${esc(k.code)} · ${esc(k.title)}</span><small>${money0(balance(k.id))}</small></a>`).join('');
     box.innerHTML = h || `<div class="gresults__empty">“${esc(input.value)}” için sonuç yok. Sipariş numarası, müşteri adı veya ürün adı deneyin.</div>`;
     items = $$('a', box); idx = -1;
     box.hidden = false; input.setAttribute('aria-expanded', 'true');
@@ -910,7 +910,7 @@ function pageDashboard() {
         <a href="#/siparisler?durum=new"><strong>${num(newN)}</strong><span>Onay bekleyen sipariş</span></a>
         <a href="#/kargo"><strong>${num(prepN)}</strong><span>Kargoya verilecek paket</span></a>
         <a href="#/stok?durum=low"><strong>${num(low.length)}</strong><span>Kritik veya tükenen ürün</span></a>
-        <a href="#/cari?bakiye=borclu"><strong>${money0(recv.reduce((a, b) => a + b, 0))}</strong><span>${num(recv.length)} cariden tahsil edilecek</span></a>
+        <a href="#/cari?bakiye=borclu"><strong>${money0(recv.reduce((a, b) => a + b, 0))}</strong><span>${num(recv.length)} müşteriden tahsil edilecek</span></a>
       </div></div>
       <div class="grid g-kpi mt">
         ${kpi('Ciro', 'money', money0(s.revenue), delta(s.revenue, p.revenue) + ' önceki döneme göre')}
@@ -951,8 +951,8 @@ function pageOrders(query) {
   if (query.durum && ST[query.durum]) { f.st = query.durum; f.page = 1; }
   if (query.kanal && CH[query.kanal]) { f.ch = query.kanal; f.page = 1; }
   return {
-    html: ph('Siparişler', 'Web sitesi, pazar yerleri, WhatsApp ve dükkan siparişleri tek listede. Manuel satışı “Sipariş ekle” ile girin.',
-      `<a class="btn" href="#/siparis-ekle">${ico('plus')}Sipariş ekle</a><button class="btn btn--ghost" id="sync-all">${ico('sync')}Yeni siparişleri çek</button>`) +
+    html: ph('Siparişler', 'Web sitesi, pazar yerleri, WhatsApp ve dükkan siparişleri tek listede. Manuel satışı “Satış ekle” ile girin.',
+      `<a class="btn" href="#/siparis-ekle">${ico('plus')}Satış ekle</a><button class="btn btn--ghost" id="sync-all">${ico('sync')}Yeni siparişleri çek</button>`) +
       `<div class="chips" id="f-ch" role="group" aria-label="Kanal"></div>
       <div class="bar mt">
         <div class="grow search-in">${ico('search')}<label class="sr-only" for="f-q">Siparişlerde ara</label><input class="input" id="f-q" type="search" placeholder="Sipariş no, müşteri, şehir veya takip no" value="${esc(f.q)}"></div>
@@ -1098,7 +1098,7 @@ function pageOrder(id) {
   if (o.status === 'ship') acts.push(`<button class="btn" id="a-done">${ico('check')}Teslim edildi</button>`);
   if (o.cargo && o.status !== 'cancel') acts.push(`<button class="btn btn--ghost" id="a-label">Kargo etiketi</button>`);
   if (o.status !== 'cancel') {
-    if (k) acts.push(`<a class="btn btn--ghost" href="#/cari/${k.id}">${ico('ledger')}Cari: ${esc(k.code)}</a>`);
+    if (k) acts.push(`<a class="btn btn--ghost" href="${cariHref(k)}">${ico('ledger')}Cari hesap</a>`);
     else if (c.id !== 'c-walkin') acts.push(`<button class="btn btn--ghost" id="a-cari">${ico('ledger')}${ck ? 'Cari hesaba işle' : 'Cari hesap oluştur ve işle'}</button>`);
   }
   if (canCancel(o)) acts.push(`<button class="btn btn--danger" id="a-cancel">Siparişi iptal et</button>`);
@@ -1395,7 +1395,7 @@ function custAgg() {
 function pageCustomers() {
   const f = F.cust;
   return {
-    html: ph('Müşteriler', 'Tüm kanallardan gelen müşteriler tek listede. Not ekleyin, sipariş geçmişini ve cari durumunu görün.', `<button class="btn" id="new-c">${ico('plus')}Yeni müşteri</button>`) +
+    html: ph('Müşteriler', 'Tüm kanallardan gelen müşteriler tek listede. Not ekleyin, sipariş geçmişini ve borç durumunu görün.', `<button class="btn" id="new-c">${ico('plus')}Yeni müşteri</button>`) +
       `<div class="chips" id="cu-kind" role="group" aria-label="Müşteri türü">${[['all', 'Tümü'], ['bireysel', 'Bireysel'], ['kurumsal', 'Salon / kurumsal']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${f.kind === k}">${t} <b>${num(k === 'all' ? db.customers.length : db.customers.filter(c => c.kind === k).length)}</b></button>`).join('')}</div>
       <div class="bar mt">
         <div class="grow search-in">${ico('search')}<label class="sr-only" for="cu-q">Müşterilerde ara</label><input class="input" id="cu-q" type="search" placeholder="Ad, telefon, e-posta veya şehir" value="${esc(f.q)}"></div>
@@ -1466,7 +1466,7 @@ const rePhone = v => /^0?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}$/.test(v) || /^
 
 function customerDialog(c) {
   const edit = !!c;
-  c = c || { kind: 'bireysel', name: '', contact: '', phone: '', email: '', city: 'İstanbul', address: '', taxNo: '' };
+  c = c || { kind: 'bireysel', name: '', contact: '', phone: '', email: '', city: 'İstanbul', address: '', taxNo: '', taxOffice: '', invAddr: '' };
   openModal(edit ? 'Müşteriyi düzenle' : 'Yeni müşteri', `<form class="form" id="cu-form" novalidate>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Müşteri türü</legend>
       <div class="radios"><label class="radio"><input type="radio" name="k" value="bireysel" ${c.kind === 'bireysel' ? 'checked' : ''}><span>Bireysel</span></label><label class="radio"><input type="radio" name="k" value="kurumsal" ${c.kind === 'kurumsal' ? 'checked' : ''}><span>Salon / kurumsal</span></label></div></fieldset>
@@ -1475,22 +1475,23 @@ function customerDialog(c) {
       <div class="field"><label for="cu-phone">Telefon *</label><input class="input" id="cu-phone" type="tel" inputmode="tel" value="${esc(c.phone)}" placeholder="0532 123 45 67"><span class="err" id="cu-phone-err" hidden></span></div>
       <div class="field"><label for="cu-email">E-posta</label><input class="input" id="cu-email" type="email" inputmode="email" value="${esc(c.email)}" placeholder="ornek@alan.com"><span class="err" id="cu-email-err" hidden></span></div>
     </div>
-    <div class="form-2">
-      <div class="field"><label for="cu-city">Şehir</label><select class="select" id="cu-city">${CITY_NAMES.map(x => `<option${x === c.city ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-      <div class="field" id="cu-tax-f" ${c.kind === 'kurumsal' ? '' : 'hidden'}><label for="cu-tax">Vergi no</label><input class="input" id="cu-tax" inputmode="numeric" maxlength="11" value="${esc(c.taxNo)}"><span class="err" id="cu-tax-err" hidden></span></div>
-    </div>
+    <div class="field" id="cu-contact-f" ${c.kind === 'kurumsal' ? '' : 'hidden'}><label for="cu-contact">Şirket yetkilisi</label><input class="input" id="cu-contact" value="${esc(c.kind === 'kurumsal' ? c.contact : '')}" maxlength="80" autocomplete="off"></div>
+    <div class="field"><label for="cu-city">Şehir</label><select class="select" id="cu-city">${CITY_NAMES.map(x => `<option${x === c.city ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
     <div class="field"><label for="cu-addr">Adres</label><input class="input" id="cu-addr" value="${esc(c.address)}" maxlength="160"></div>
-    ${edit ? '' : `<div class="field"><label for="cu-note">İlk not (isteğe bağlı)</label><textarea class="input" id="cu-note" maxlength="500" placeholder="Örn. Salon için aylık toplu alım yapacak"></textarea></div>
-    <label class="switch" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="cu-cari"><span>Cari hesap da açılsın</span></label>`}
+    <div class="form-2">
+      <div class="field"><label for="cu-tof">Vergi dairesi</label><input class="input" id="cu-tof" value="${esc(c.taxOffice || '')}" maxlength="40"></div>
+      <div class="field"><label for="cu-tax">Vergi / TC kimlik no</label><input class="input" id="cu-tax" inputmode="numeric" maxlength="11" value="${esc(c.taxNo)}"><span class="err" id="cu-tax-err" hidden></span></div>
+    </div>
+    <div class="field"><label for="cu-inv">Fatura adresi</label><input class="input" id="cu-inv" value="${esc(c.invAddr || '')}" maxlength="160" placeholder="Boşsa teslimat adresi kullanılır"></div>
+    ${edit ? '' : `<div class="field"><label for="cu-note">İlk not (isteğe bağlı)</label><textarea class="input" id="cu-note" maxlength="500" placeholder="Örn. Salon için aylık toplu alım yapacak"></textarea></div>`}
     <div class="form__actions"><button type="button" class="btn btn--ghost" data-close>Vazgeç</button><button type="submit" class="btn">${edit ? 'Değişiklikleri kaydet' : 'Müşteriyi kaydet'}</button></div>
   </form>`, body => {
     const form = $('#cu-form', body);
     form.addEventListener('change', e => {
       if (e.target.name === 'k') {
         const k = e.target.value;
-        $('#cu-tax-f', body).hidden = k !== 'kurumsal';
+        $('#cu-contact-f', body).hidden = k !== 'kurumsal';
         $('#cu-name-l', body).textContent = (k === 'kurumsal' ? 'Salon / firma adı' : 'Ad soyad') + ' *';
-        const cb = $('#cu-cari', body); if (cb && k === 'kurumsal') cb.checked = true;
       }
     });
     form.addEventListener('submit', e => {
@@ -1500,64 +1501,104 @@ function customerDialog(c) {
         ['cu-name', v => v.length >= 3, 'En az 3 karakterlik bir ad girin.'],
         ['cu-phone', rePhone, 'Telefonu 05XX XXX XX XX biçiminde girin.'],
         ['cu-email', reEmail, 'Geçerli bir e-posta girin veya boş bırakın.'],
-        ...(kind === 'kurumsal' ? [['cu-tax', v => !v || /^\d{10,11}$/.test(v), 'Vergi no 10, TC kimlik no 11 haneli olmalı.']] : [])
+        ['cu-tax', v => !v || /^\d{10,11}$/.test(v), 'Vergi no 10, TC kimlik no 11 haneli olmalı.']
       ]);
       if (!ok) return;
       const v = id => $('#' + id, body).value.trim();
-      const data = { kind, name: v('cu-name'), phone: v('cu-phone'), email: v('cu-email'), city: v('cu-city'), address: v('cu-addr') || v('cu-city'), taxNo: kind === 'kurumsal' ? v('cu-tax') : '' };
+      const data = { kind, name: v('cu-name'), phone: v('cu-phone'), email: v('cu-email'), city: v('cu-city'), address: v('cu-addr') || v('cu-city'), taxNo: v('cu-tax'), taxOffice: v('cu-tof'), invAddr: v('cu-inv'), contact: kind === 'kurumsal' ? (v('cu-contact') || v('cu-name')) : v('cu-name') };
       if (edit) {
         Object.assign(c, data);
-        const k = cariOfCustomer(c.id); if (k) Object.assign(k, { title: c.name, phone: c.phone, city: c.city, taxNo: c.taxNo || k.taxNo });
+        const k = cariOfCustomer(c.id); if (k) Object.assign(k, { title: c.name, phone: c.phone, city: c.city, taxNo: c.taxNo || k.taxNo, taxOffice: c.taxOffice || k.taxOffice });
         save(); closeModal(); toast('Müşteri bilgileri güncellendi'); render(); return;
       }
-      const nc = { id: 'c' + db.seq.c++, ...data, contact: data.name, source: 'web', createdAt: Date.now(), notes: [] };
+      const nc = { id: 'c' + db.seq.c++, ...data, source: 'web', createdAt: Date.now(), notes: [] };
       const note = v('cu-note');
       if (note) nc.notes.push({ at: Date.now(), text: note, by: 'Yönetici' });
       db.customers.push(nc);
-      if ($('#cu-cari', body).checked) createCariForCustomer(nc);
       save(); closeModal(); toast('Müşteri kaydedildi');
       location.hash = '#/musteri/' + nc.id;
     });
   });
 }
 
-function pageCustomer(id) {
+const CUT = {};
+const CU_TABS = [['genel', 'Genel bakış', 'chart'], ['bilgi', 'Bilgiler', 'info'], ['cari', 'Cari hesap', 'ledger'], ['not', 'Notlar ve görüşmeler', 'note']];
+function cariHref(k) { return k.customerId && C(k.customerId) ? `#/musteri/${k.customerId}?sekme=cari` : `#/cari/${k.id}`; }
+function pageCustomer(id, q) {
   const c = C(id);
   if (!c) return notFound('Müşteri bulunamadı', '#/musteriler', 'Müşterilere dön');
+  if (q && q.sekme) CUT[id] = q.sekme;
+  const tab = CU_TABS.some(t => t[0] === CUT[id]) ? CUT[id] : 'genel';
   const os = custOrders(c.id);
   const sales = os.filter(isSale);
   const spent = sales.reduce((s, o) => s + o.total, 0);
   const k = cariOfCustomer(c.id);
+  const bal = k ? balance(k.id) : 0;
+  const moves = k ? cariMoves(k.id).sort((a, b) => a.at - b.at) : [];
+  let run = 0;
+  const rows = moves.map(m => { run = round2(run + MOVE[m.type].sign * m.amount); return { ...m, run }; }).reverse();
+  const debit = moves.filter(m => MOVE[m.type].sign > 0).reduce((a, m) => a + m.amount, 0);
+  const credit = moves.filter(m => MOVE[m.type].sign < 0).reduce((a, m) => a + m.amount, 0);
   const chs = {};
   os.forEach(o => { chs[o.ch] = (chs[o.ch] || 0) + 1; });
+  const orderRows = list => list.map(o => `<a class="list__row" href="#/siparis/${o.id}"><div class="grow"><div class="cell-main">${esc(o.no)}</div><div class="cell-sub">${chTag(o.ch)} · ${fDT(o.at)}</div></div><div class="list__end"><div class="cell-main num">${money(o.total)}</div>${stTag(o.status)}</div></a>`).join('');
+  const panel = (key, body) => `<div class="tabpanel" id="tp-${key}" role="tabpanel" aria-labelledby="tb-${key}" ${key === tab ? '' : 'hidden'}>${body}</div>`;
+  const genel = `<div class="grid g-kpi">
+      ${kpi('Sipariş adedi', 'orders', num(os.length), Object.entries(chs).map(([ch, n]) => `${CH[ch].short} ${n}`).join(', ') || 'Henüz sipariş yok')}
+      ${kpi('Toplam harcama', 'money', money0(spent), 'İptal ve iadeler hariç')}
+      ${kpi('Ortalama sepet', 'box', money0(sales.length ? spent / sales.length : 0), sales.length ? `${num(sales.length)} tamamlanan satış` : '—')}
+      <div class="card kpi"><span class="kpi__l">${ico('ledger')}Borç</span><span class="kpi__val">${money0(Math.max(0, bal))}</span><span class="kpi__d">${bal > 0.004 ? 'Tahsil edilecek' : bal < -0.004 ? `${money0(-bal)} alacaklı` : 'Borcu yok'}</span></div>
+    </div>
+    <div class="grid g-2 mt">
+      <section class="card"><div class="card__h"><h2>Son siparişler</h2><small>${num(os.length)} kayıt</small></div>
+        <div class="card__b--flush">${os.length ? `<div class="list">${orderRows(os.slice(0, 5))}</div>` : '<p class="card__b cell-sub">Bu müşterinin henüz siparişi yok.</p>'}</div></section>
+      <section class="card" style="align-self:start"><div class="card__h"><h2>Özet</h2></div><div class="card__b"><dl class="dl">
+        <dt>Telefon</dt><dd>${esc(c.phone)}</dd><dt>Şehir</dt><dd>${esc(c.city)}</dd>${c.kind === 'kurumsal' && c.contact ? `<dt>Yetkili</dt><dd>${esc(c.contact)}</dd>` : ''}<dt>Son sipariş</dt><dd>${os.length ? fDate(os[0].at) : '—'}</dd><dt>İlk kanal</dt><dd>${chTag(c.source)}</dd></dl></div></section>
+    </div>`;
+  const bilgi = `<div class="grid g-2">
+      <section class="card"><div class="card__h"><h2>Müşteri bilgileri</h2><button class="btn btn--ghost btn--sm" id="cu-edit">Düzenle</button></div><div class="card__b"><dl class="dl">
+        <dt>Tür</dt><dd>${c.kind === 'kurumsal' ? 'Salon / kurumsal' : 'Bireysel'}</dd><dt>${c.kind === 'kurumsal' ? 'Salon / firma' : 'Ad soyad'}</dt><dd>${esc(c.name)}</dd>
+        ${c.kind === 'kurumsal' ? `<dt>Şirket yetkilisi</dt><dd>${esc(c.contact || '—')}</dd>` : ''}
+        <dt>Telefon</dt><dd>${esc(c.phone)}</dd><dt>E-posta</dt><dd>${esc(c.email || '—')}</dd><dt>Şehir</dt><dd>${esc(c.city)}</dd><dt>Adres</dt><dd>${esc(c.address || '—')}</dd>
+        <dt>İlk kanal</dt><dd>${chTag(c.source)}</dd><dt>Kayıt tarihi</dt><dd>${fDate(c.createdAt)}</dd></dl></div></section>
+      <section class="card" style="align-self:start"><div class="card__h"><h2>Fatura bilgileri</h2></div><div class="card__b"><dl class="dl">
+        <dt>Vergi dairesi</dt><dd>${esc(c.taxOffice || '—')}</dd><dt>Vergi / TC kimlik no</dt><dd>${esc(c.taxNo || '—')}</dd><dt>Fatura adresi</dt><dd>${esc(c.invAddr || c.address || '—')}</dd></dl></div></section>
+    </div>`;
+  const cari = `<div class="grid g-kpi">
+      <div class="card kpi"><span class="kpi__l">${ico('ledger')}Bakiye</span><span class="kpi__val">${money(Math.abs(bal))}</span><span class="kpi__d">${balTag(bal)}${bal > 0.004 ? ' tahsil edilecek' : bal < -0.004 ? ' alacaklı' : ''}</span></div>
+      ${kpi('Toplam satış', 'orders', money0(debit), 'Faturalanan tutar')}
+      ${kpi('Toplam ödeme', 'check', money0(credit), 'Tahsilat ve iadeler')}
+      ${kpi('Hareket', 'chart', num(moves.length), moves.length ? `Son: ${fDate(rows[0].at)}` : 'Henüz yok')}
+    </div>
+    <div class="bar mt"><button class="btn" id="cu-pay">${ico('plus')}Ödeme gir</button><button class="btn btn--ghost" id="cu-move">Hareket ekle</button></div>
+    <section class="card mt"><div class="card__h"><h2>Satış detayları</h2><small>${num(os.length)} sipariş</small></div>
+      <div class="card__b--flush">${os.length ? `<div class="list">${orderRows(os.slice(0, 20))}</div>${os.length > 20 ? `<p class="cell-sub" style="padding:12px 16px">Son 20 sipariş gösteriliyor (toplam ${num(os.length)}).</p>` : ''}` : '<p class="card__b cell-sub">Henüz satış yok.</p>'}</div></section>
+    <section class="card mt"><div class="card__h"><h2>Hesap ekstresi</h2><small>Yeniden eskiye</small></div>
+      <div class="card__b--flush">${rows.length ? `<div class="tbl-wrap"><table class="tbl tbl--cards"><thead><tr><th>Tarih</th><th>Açıklama</th><th class="r">Borç</th><th class="r">Alacak</th><th class="r">Bakiye</th></tr></thead><tbody>
+        ${rows.slice(0, 60).map(m => `<tr><td data-l="Tarih">${fDate(m.at)}</td><td class="c-full"><div class="cell-main">${esc(MOVE[m.type].t)}</div><div class="cell-sub">${esc(m.desc)}${m.doc ? ' · ' + esc(m.doc) : ''}</div></td>
+          <td class="r" data-l="Borç"><span class="num">${MOVE[m.type].sign > 0 ? money(m.amount) : '—'}</span></td>
+          <td class="r" data-l="Alacak"><span class="num">${MOVE[m.type].sign < 0 ? money(m.amount) : '—'}</span></td>
+          <td class="r" data-l="Bakiye"><span class="cell-main num">${money(m.run)}</span></td></tr>`).join('')}
+        </tbody></table></div>${rows.length > 60 ? `<p class="cell-sub" style="padding:12px 16px">Son 60 hareket gösteriliyor (toplam ${num(rows.length)}).</p>` : ''}` : emptyBox('Hesap hareketi yok', 'Satış veya ödeme girdiğinizde burada görünür.')}</div></section>`;
+  const not = `<section class="card"><div class="card__h"><h2>Notlar ve görüşmeler</h2><small>${num(c.notes.length)} kayıt</small></div><div class="card__b">
+      <form class="form" id="note-form" novalidate><div class="field"><label for="note-t">Yeni not veya görüşme</label><textarea class="input" id="note-t" maxlength="500" placeholder="Görüşme özeti, tercih veya hatırlatma yazın"></textarea><span class="err" id="note-t-err" hidden></span></div>
+      <div class="form__actions"><button class="btn btn--sm" type="submit">${ico('note')}Kaydet</button></div></form>
+      <div class="timeline" style="margin-top:16px" id="notes">${notesHtml(c)}</div></div></section>`;
   return {
     html: ph(esc(c.name), `${c.kind === 'kurumsal' ? 'Salon / kurumsal müşteri' : 'Bireysel müşteri'} · ${esc(c.city)} · ${fDate(c.createdAt)} tarihinden beri`,
-      `<button class="btn btn--ghost" id="cu-edit">Düzenle</button>${k ? `<a class="btn" href="#/cari/${k.id}">${ico('ledger')}Cari ${esc(k.code)}</a>` : `<button class="btn" id="cu-mk-cari">${ico('ledger')}Cari hesap aç</button>`}`,
-      crumb('#/musteriler', 'Müşteriler')) +
-      `<div class="grid g-kpi">
-        ${kpi('Sipariş', 'orders', num(os.length), Object.entries(chs).map(([ch, n]) => `${CH[ch].short} ${n}`).join(', ') || 'Henüz sipariş yok')}
-        ${kpi('Toplam harcama', 'money', money0(spent), 'İptal ve iadeler hariç')}
-        ${kpi('Ortalama sepet', 'box', money0(sales.length ? spent / sales.length : 0), sales.length ? `${num(sales.length)} tamamlanan satış` : '—')}
-        ${kpi('Cari bakiye', 'ledger', k ? money0(Math.abs(balance(k.id))) : '—', k ? balTag(balance(k.id)) : 'Cari hesap yok')}
-      </div>
-      <div class="grid g-2 mt">
-        <div class="grid" style="align-content:start">
-          <section class="card"><div class="card__h"><h2>Siparişler</h2><small>${num(os.length)} kayıt</small></div>
-            <div class="card__b--flush">${os.length ? `<div class="list">${os.slice(0, 12).map(o => `<a class="list__row" href="#/siparis/${o.id}"><div class="grow"><div class="cell-main">${esc(o.no)}</div><div class="cell-sub">${chTag(o.ch)} · ${fDT(o.at)}</div></div><div class="list__end"><div class="cell-main num">${money(o.total)}</div>${stTag(o.status)}</div></a>`).join('')}</div>` : '<p class="card__b cell-sub">Bu müşterinin henüz siparişi yok.</p>'}</div></section>
-        </div>
-        <div class="grid" style="align-content:start">
-          <section class="card"><div class="card__h"><h2>İletişim</h2></div><div class="card__b"><dl class="dl">
-            ${c.kind === 'kurumsal' ? `<dt>Yetkili</dt><dd>${esc(c.contact)}</dd>` : ''}<dt>Telefon</dt><dd>${esc(c.phone)}</dd><dt>E-posta</dt><dd>${esc(c.email || '—')}</dd><dt>Adres</dt><dd>${esc(c.address)}</dd>${c.taxNo ? `<dt>Vergi no</dt><dd>${esc(c.taxNo)}</dd>` : ''}<dt>İlk kanal</dt><dd>${chTag(c.source)}</dd></dl></div></section>
-          <section class="card"><div class="card__h"><h2>Müşteri notları</h2><small>${num(c.notes.length)} not</small></div><div class="card__b">
-            <form class="form" id="note-form" novalidate><div class="field"><label for="note-t">Yeni not</label><textarea class="input" id="note-t" maxlength="500" placeholder="Görüşme, tercih veya hatırlatma yazın"></textarea><span class="err" id="note-t-err" hidden></span></div>
-            <div class="form__actions"><button class="btn btn--sm" type="submit">${ico('note')}Notu kaydet</button></div></form>
-            <div class="timeline" style="margin-top:16px" id="notes">${notesHtml(c)}</div></div></section>
-        </div>
-      </div>`,
+      `<a class="btn" href="#/siparis-ekle?musteri=${c.id}">${ico('plus')}Satış yap</a>`, crumb('#/musteriler', 'Müşteriler')) +
+      `<div class="tabs" role="tablist" aria-label="Müşteri bölümleri">${CU_TABS.map(([key, t, ic]) => `<button class="tab" role="tab" id="tb-${key}" data-tab="${key}" aria-selected="${key === tab}" aria-controls="tp-${key}">${t}${key === 'cari' && bal > 0.004 ? ' <span class="tab__dot" aria-hidden="true"></span>' : ''}</button>`).join('')}</div>` +
+      panel('genel', genel) + panel('bilgi', bilgi) + panel('cari', cari) + panel('not', not),
     mount() {
+      const show = key => {
+        CUT[id] = key;
+        $$('.tab', main).forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === key)));
+        $$('.tabpanel', main).forEach(p => { p.hidden = p.id !== 'tp-' + key; });
+      };
+      $$('.tab', main).forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
       $('#cu-edit').addEventListener('click', () => customerDialog(c));
-      const mk = $('#cu-mk-cari');
-      if (mk) mk.addEventListener('click', () => { const nk = createCariForCustomer(c); toast(`${nk.code} cari hesabı açıldı`); render(); });
+      $('#cu-pay').addEventListener('click', () => moveDialog(createCariForCustomer(c), 'tahsilat'));
+      $('#cu-move').addEventListener('click', () => moveDialog(createCariForCustomer(c)));
       $('#note-form').addEventListener('submit', e => {
         e.preventDefault();
         const t = $('#note-t');
@@ -1575,110 +1616,62 @@ const notesHtml = c => c.notes.length ? [...c.notes].sort((a, b) => b.at - a.at)
 const balTag = b => b > 0.004 ? '<span class="pill pill--warn">Borçlu</span>' : b < -0.004 ? '<span class="pill pill--info">Alacaklı</span>' : '<span class="pill pill--ok">Kapalı</span>';
 
 /* ---------- Cari ---------- */
-function pageCaris(query) {
+function pageCaris() {
   const f = F.cari;
-  if (query.bakiye) { f.bal = query.bakiye; f.page = 1; }
-  const bals = new Map(db.caris.map(k => [k.id, balance(k.id)]));
-  const recv = [...bals.values()].filter(b => b > 0).reduce((a, b) => a + b, 0);
-  const pay = [...bals.values()].filter(b => b < 0).reduce((a, b) => a + b, 0);
+  const debtors = () => db.caris.map(k => ({ k, b: balance(k.id) })).filter(x => x.b > 0.004);
+  const all = debtors();
+  const recv = all.reduce((a, x) => a + x.b, 0);
   const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
   const coll = db.moves.filter(m => m.type === 'tahsilat' && m.at >= m0.getTime()).reduce((a, m) => a + m.amount, 0);
+  const top = all.reduce((a, x) => x.b > a ? x.b : a, 0);
   return {
-    html: ph('Cari hesaplar', 'Salonların, bireysel müşterilerin ve pazar yerlerinin borç-alacak durumu. Pozitif bakiye tahsil edilecek tutardır.', `<button class="btn" id="new-k">${ico('plus')}Yeni cari hesap</button>`) +
+    html: ph('Cari hesaplar', 'Borcu olan müşteriler. Satış ve ödeme girişleri müşterinin kendi sayfasındaki “Cari hesap” sekmesinden yapılır.') +
       `<div class="grid g-kpi">
-        ${kpi('Tahsil edilecek', 'money', money0(recv), `${num([...bals.values()].filter(b => b > 0).length)} borçlu cari`)}
-        ${kpi('Ödenecek', 'ledger', money0(Math.abs(pay)), `${num([...bals.values()].filter(b => b < 0).length)} alacaklı cari`)}
-        ${kpi('Net bakiye', 'chart', money0(recv + pay), 'Tahsil edilecek − ödenecek')}
+        ${kpi('Tahsil edilecek', 'money', money0(recv), 'Toplam açık borç')}
+        ${kpi('Borçlu müşteri', 'ledger', num(all.length), all.length ? 'Ödeme bekleyen' : 'Borcu olan müşteri yok')}
+        ${kpi('En yüksek borç', 'chart', money0(top), all.length ? 'Tek müşteri' : '—')}
         ${kpi('Bu ay tahsilat', 'check', money0(coll), 'Hakediş ve havaleler dahil')}
       </div>
-      <div class="chips mt" id="k-kind" role="group" aria-label="Cari türü">${[['all', 'Tümü'], ['kurumsal', 'Kurumsal'], ['bireysel', 'Bireysel'], ['pazaryeri', 'Pazar yeri']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${f.kind === k}">${t} <b>${num(k === 'all' ? db.caris.length : db.caris.filter(x => x.kind === k).length)}</b></button>`).join('')}</div>
       <div class="bar mt">
-        <div class="grow search-in">${ico('search')}<label class="sr-only" for="k-q">Carilerde ara</label><input class="input" id="k-q" type="search" placeholder="Cari kodu, unvan veya şehir" value="${esc(f.q)}"></div>
-        <label class="sr-only" for="k-bal">Bakiye durumu</label>
-        <select class="select" id="k-bal">${[['all', 'Tüm bakiyeler'], ['borclu', 'Borçlu'], ['alacakli', 'Alacaklı'], ['kapali', 'Kapalı']].map(([k, t]) => `<option value="${k}"${f.bal === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <div class="grow search-in">${ico('search')}<label class="sr-only" for="k-q">Borçlu müşterilerde ara</label><input class="input" id="k-q" type="search" placeholder="Müşteri adı veya şehir" value="${esc(f.q)}"></div>
       </div>
       <section class="card" id="k-tbl" aria-live="polite"></section>`,
     mount() {
       const draw = () => {
         const q = norm(f.q);
-        const bal = k => bals.get(k.id);
-        let list = db.caris.filter(k => (f.kind === 'all' || k.kind === f.kind) && (!q || norm(k.code + ' ' + k.title + ' ' + k.city).includes(q)) &&
-          (f.bal === 'all' || (f.bal === 'borclu' ? bal(k) > 0.004 : f.bal === 'alacakli' ? bal(k) < -0.004 : Math.abs(bal(k)) <= 0.004)));
-        list.sort((a, b) => Math.abs(bal(b)) - Math.abs(bal(a)));
         const last = new Map();
         for (const m of db.moves) if (!last.has(m.cariId) || last.get(m.cariId) < m.at) last.set(m.cariId, m.at);
+        const list = debtors().filter(x => !q || norm(x.k.title + ' ' + (x.k.city || '')).includes(q)).sort((a, b) => b.b - a.b);
         const size = 20, pages = Math.max(1, Math.ceil(list.length / size));
         if (f.page > pages) f.page = pages;
         const rows = list.slice((f.page - 1) * size, f.page * size);
-        $('#k-tbl').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl tbl--cards"><thead><tr><th>Cari</th><th>Tür</th><th>Son hareket</th><th class="r">Bakiye</th><th>Durum</th></tr></thead><tbody>
-          ${rows.map(k => `<tr data-href="#/cari/${k.id}"><td class="c-full"><a class="cell-main" style="text-decoration:none" href="#/cari/${k.id}">${esc(k.title)}</a><div class="cell-sub">${esc(k.code)} · ${esc(k.city || '—')}</div></td>
-            <td data-l="Tür">${k.kind === 'pazaryeri' ? chTag(k.channel) : esc(CARI_TYPES[k.kind])}</td>
+        $('#k-tbl').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl tbl--cards"><thead><tr><th>Müşteri</th><th>Son hareket</th><th class="r">Borç</th><th></th></tr></thead><tbody>
+          ${rows.map(({ k, b }) => `<tr data-href="${cariHref(k)}"><td class="c-full"><a class="cell-main" style="text-decoration:none" href="${cariHref(k)}">${esc(k.title)}</a><div class="cell-sub">${esc(k.city || '—')}${k.kind === 'pazaryeri' ? ' · ' + esc(CH[k.channel].name) : ''}</div></td>
             <td data-l="Son hareket">${last.has(k.id) ? fDate(last.get(k.id)) : '<span class="cell-sub">Yok</span>'}</td>
-            <td class="r" data-l="Bakiye"><span class="cell-main num">${money(Math.abs(bal(k)))}</span></td>
-            <td data-l="Durum">${balTag(bal(k))}</td></tr>`).join('')}
-          </tbody></table></div>${pager(list.length, f.page, size)}` : emptyBox('Cari hesap bulunamadı', 'Filtreleri değiştirin veya yeni cari hesap açın.');
+            <td class="r" data-l="Borç"><span class="cell-main num">${money(b)}</span></td>
+            <td class="r c-hide"><a class="btn btn--ghost btn--sm" href="${cariHref(k)}">Hesabı aç</a></td></tr>`).join('')}
+          </tbody></table></div>${pager(list.length, f.page, size)}` : emptyBox(q ? 'Eşleşen borçlu müşteri yok' : 'Borcu olan müşteri yok', q ? 'Aramayı değiştirin.' : 'Veresiye satış veya ödenmemiş sipariş olduğunda müşteri burada listelenir.');
       };
       draw();
       let qT = 0;
       $('#k-q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { f.q = e.target.value; f.page = 1; draw(); }, 160); });
-      $('#new-k').addEventListener('click', () => cariDialog());
       function onClick(e) {
         const t = e.target;
-        const k = t.closest('[data-kind]');
-        if (k) { f.kind = k.dataset.kind; f.page = 1; $$('#k-kind .chip').forEach(c => c.setAttribute('aria-pressed', String(c === k))); draw(); return; }
         const pg = t.closest('[data-page]');
         if (pg && !pg.disabled) { f.page = Number(pg.dataset.page); draw(); return; }
         const tr = t.closest('tr[data-href]');
         if (tr && !t.closest('a, button, input')) location.hash = tr.dataset.href;
       }
-      function onChange(e) { if (e.target.id === 'k-bal') { f.bal = e.target.value; f.page = 1; draw(); } }
       main.addEventListener('click', onClick);
-      main.addEventListener('change', onChange);
-      return () => { main.removeEventListener('click', onClick); main.removeEventListener('change', onChange); };
+      return () => main.removeEventListener('click', onClick);
     }
   };
 }
 
-function cariDialog() {
-  openModal('Yeni cari hesap', `<form class="form" id="k-form" novalidate>
-    <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Cari türü</legend>
-      <div class="radios"><label class="radio"><input type="radio" name="k" value="kurumsal" checked><span>Kurumsal</span></label><label class="radio"><input type="radio" name="k" value="bireysel"><span>Bireysel</span></label></div></fieldset>
-    <div class="field"><label for="k-title">Unvan / ad soyad *</label><input class="input" id="k-title" maxlength="80"><span class="err" id="k-title-err" hidden></span></div>
-    <div class="form-2">
-      <div class="field"><label for="k-to">Vergi dairesi</label><input class="input" id="k-to" maxlength="40"></div>
-      <div class="field"><label for="k-tn">Vergi / TC kimlik no</label><input class="input" id="k-tn" inputmode="numeric" maxlength="11"><span class="err" id="k-tn-err" hidden></span></div>
-    </div>
-    <div class="form-2">
-      <div class="field"><label for="k-ph">Telefon</label><input class="input" id="k-ph" type="tel" inputmode="tel" placeholder="0532 123 45 67"><span class="err" id="k-ph-err" hidden></span></div>
-      <div class="field"><label for="k-city">Şehir</label><select class="select" id="k-city">${CITY_NAMES.map(x => `<option${x === 'İstanbul' ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-    </div>
-    <div class="field"><label for="k-open">Açılış bakiyesi (₺, isteğe bağlı)</label><input class="input" id="k-open" type="number" inputmode="decimal" step="0.01" placeholder="0,00"><span class="cell-sub">Pozitif tutar müşterinin borcudur.</span><span class="err" id="k-open-err" hidden></span></div>
-    <div class="form__actions"><button type="button" class="btn btn--ghost" data-close>Vazgeç</button><button type="submit" class="btn">Cari hesabı aç</button></div>
-  </form>`, body => {
-    $('#k-form', body).addEventListener('submit', e => {
-      e.preventDefault();
-      const ok = validateFields(body, [
-        ['k-title', v => v.length >= 3, 'En az 3 karakterlik bir unvan girin.'],
-        ['k-tn', v => !v || /^\d{10,11}$/.test(v), 'Vergi no 10, TC kimlik no 11 haneli olmalı.'],
-        ['k-ph', v => !v || rePhone(v), 'Telefonu 05XX XXX XX XX biçiminde girin.'],
-        ['k-open', v => !v || Number.isFinite(Number(v)), 'Geçerli bir tutar girin.']
-      ]);
-      if (!ok) return;
-      const v = id => $('#' + id, body).value.trim();
-      const k = { id: 'k' + db.seq.k, code: 'C-' + db.seq.k++, kind: body.querySelector('input[name=k]:checked').value, title: v('k-title'), customerId: null, channel: null, taxOffice: v('k-to'), taxNo: v('k-tn'), phone: v('k-ph'), city: v('k-city'), createdAt: Date.now() };
-      db.caris.push(k);
-      const open = Number(v('k-open'));
-      if (open) db.moves.unshift({ id: 'm' + db.seq.m++, cariId: k.id, type: open > 0 ? 'satis' : 'tahsilat', amount: Math.abs(round2(open)), at: Date.now(), desc: 'Açılış bakiyesi', doc: 'ACL-' + k.code });
-      save(); closeModal(); toast(`${k.code} cari hesabı açıldı`);
-      location.hash = '#/cari/' + k.id;
-    });
-  });
-}
-
-function moveDialog(k) {
-  openModal(`Hareket ekle · ${k.code}`, `<form class="form" id="mv-form" novalidate>
+function moveDialog(k, pre) {
+  openModal(pre === 'tahsilat' ? 'Ödeme gir' : 'Hareket ekle', `<form class="form" id="mv-form" novalidate>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:6px">Hareket türü</legend>
-      <div class="radios">${['tahsilat', 'satis', 'iade', 'odeme'].map((t, i) => `<label class="radio"><input type="radio" name="t" value="${t}" ${i === 0 ? 'checked' : ''}><span>${MOVE[t].t}</span></label>`).join('')}</div></fieldset>
+      <div class="radios">${['tahsilat', 'satis', 'iade', 'odeme'].map((t, i) => `<label class="radio"><input type="radio" name="t" value="${t}" ${(pre ? t === pre : i === 0) ? 'checked' : ''}><span>${MOVE[t].t}</span></label>`).join('')}</div></fieldset>
     <p class="cell-sub" id="mv-help"></p>
     <div class="form-2">
       <div class="field"><label for="mv-a">Tutar (₺) *</label><input class="input" id="mv-a" type="number" inputmode="decimal" min="0.01" step="0.01"><span class="err" id="mv-a-err" hidden></span></div>
@@ -2003,7 +1996,7 @@ function softRefresh() { if (/^(siparis-ekle|urun-ekle|urun-duzenle)/.test(CUR_P
 window.addEventListener('storage', e => { if (e.key === 'kn_site_orders' && db) { const n = importSiteOrders(); if (n) { toast(`${n} yeni web siparişi alındı`); softRefresh(); } } });
 window.addEventListener('focus', () => { if (!db) return; const n = importSiteOrders(); if (n) { toast(`${n} yeni web siparişi alındı`); softRefresh(); } });
 
-/* ================= Manuel sipariş (WhatsApp, dükkan) ================= */
+/* ================= Satış ekle (WhatsApp, dükkan) ================= */
 const PAY_METHODS = [['nakit', 'Nakit'], ['pos', 'Kredi kartı (POS)'], ['eft', 'Havale / EFT'], ['veresiye', 'Daha sonra öde']];
 const payLabel = k => (PAY_METHODS.find(m => m[0] === k) || [0, k])[1];
 const canCancel = o => ['new', 'prep'].includes(o.status) || (o.manual && o.status === 'done');
@@ -2033,7 +2026,7 @@ function createManualOrder(d) {
   db.orders.unshift(o);
   for (const it of items) {
     const p = P(it.pid); setStock(p, p.stock - it.qty);
-    db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: 'cikis', qty: it.qty, at: now, note: `Manuel sipariş ${no} (${CH[d.ch].name})` });
+    db.stockMoves.unshift({ id: 's' + db.seq.m++, pid: p.id, type: 'cikis', qty: it.qty, at: now, note: `Satış ${no} (${CH[d.ch].name})` });
   }
   if (d.addr && cust.id !== 'c-walkin' && d.addr !== cust.address) cust.address = d.addr;
   if (cust.id !== 'c-walkin') {
@@ -2065,11 +2058,12 @@ function payDialog(o) {
 }
 
 let MO = null;
-function pageManualOrder() {
-  MO = { ch: 'shop', mode: 'reg', cust: null, lines: [], method: 'nakit', paid: null, discount: 0, shipFee: 0, deliver: 'hand', addr: '', note: '' };
+function pageManualOrder(q) {
+  const pre = q && q.musteri && C(q.musteri) && q.musteri !== 'c-walkin' ? q.musteri : null;
+  MO = { ch: 'shop', mode: 'reg', cust: pre, lines: [], method: 'nakit', paid: null, discount: 0, shipFee: 0, deliver: 'hand', addr: '', note: '' };
   const radio = (name, items, cur) => `<div class="radios">${items.map(([v, t]) => `<label class="radio"><input type="radio" name="${name}" value="${v}" ${v === cur ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   return {
-    html: ph('Manuel sipariş', 'WhatsApp’tan gelen veya dükkandan alınan satışı girin. Stok otomatik düşer, ödeme ve cari hesap kaydedilir.', '', crumb('#/siparisler', 'Siparişler')) +
+    html: ph('Satış ekle', 'WhatsApp’tan gelen veya dükkandan yapılan satışı girin. Stok otomatik düşer, ödeme ve müşteri hesabı kaydedilir.', '', crumb('#/siparisler', 'Siparişler')) +
       `<form id="mo-form" class="grid g-2" novalidate>
         <div class="grid" style="align-content:start;min-width:0">
           <div id="mo-err"></div>
@@ -2379,7 +2373,7 @@ function deleteProductDialog(p) {
 const ROUTES = [
   [/^$/, () => pageDashboard(), ''],
   [/^siparisler$/, (m, q) => pageOrders(q), 'siparisler'],
-  [/^siparis-ekle$/, () => pageManualOrder(), 'siparis-ekle'],
+  [/^siparis-ekle$/, (m, q) => pageManualOrder(q), 'siparis-ekle'],
   [/^siparis\/([\w-]+)$/, m => pageOrder(m[1]), 'siparisler'],
   [/^kargo$/, () => pageCargo(), 'kargo'],
   [/^stok$/, (m, q) => pageStock(q), 'stok'],
@@ -2387,7 +2381,7 @@ const ROUTES = [
   [/^urun-duzenle\/(\d+)$/, m => pageProductForm(m[1]), 'stok'],
   [/^urun\/(\d+)$/, m => pageProduct(m[1]), 'stok'],
   [/^musteriler$/, () => pageCustomers(), 'musteriler'],
-  [/^musteri\/([\w-]+)$/, m => pageCustomer(m[1]), 'musteriler'],
+  [/^musteri\/([\w-]+)$/, (m, q) => pageCustomer(m[1], q), 'musteriler'],
   [/^cari$/, (m, q) => pageCaris(q), 'cari'],
   [/^cari\/([\w-]+)$/, m => pageCari(m[1]), 'cari'],
   [/^raporlar$/, () => pageReports(), 'raporlar'],
