@@ -65,6 +65,7 @@ const img = (src, alt, cls = '', eager = false, w = 600) =>
   `<img src="${imgUrl(src)}" alt="${esc(alt)}" width="${w}" height="${w}" ${cls ? `class="${cls}"` : ''} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 
 function priceHTML(p, cls = 'card__price') {
+  if (p.variants) return `<p class="${cls} price"><span>${money(p.fromPrice)}'den</span></p>`;
   return isSale(p)
     ? `<p class="${cls} price"><span class="sale">${money(p.price)}</span><s>${money(p.reg)}</s></p>`
     : `<p class="${cls} price"><span>${money(p.price)}</span></p>`;
@@ -74,12 +75,13 @@ function card(p) {
   const polish = POLISH.has(p.cat) && p.code;
   const badge = !p.stock ? '<span class="badge badge--out">Tükendi</span>' : isSale(p) ? `<span class="badge badge--sale">%${pct(p)} indirim</span>` : p.col ? '<span class="badge">Yeni</span>' : '';
   const meta = polish ? `<span class="dot" style="background:${p.hex}"></span>#${p.code} ${esc(p.attrs['Ana Renk'] || '')}` : esc(lineOf(p));
+  const low = !p.variants && p.stock && p.qty > 0 && p.qty <= 10 && isSale(p) ? `<p class="card__low">Son ${p.qty} adet</p>` : '';
   return `<article class="card">
-    <div class="card__media">${badge}${img(p.img[0], p.name)}${p.img[1] ? img(p.img[1], '', 'alt') : ''}</div>
+    <div class="card__media">${badge}${img(p.img[0], nm(p))}${p.img[1] ? img(p.img[1], '', 'alt') : ''}</div>
     <p class="card__meta">${meta}</p>
-    <h3 class="card__name"><a href="#/urun/${p.slug}">${esc(p.name)}</a></h3>
-    ${priceHTML(p)}
-    <button class="card__add" data-add="${p.id}" ${p.stock ? '' : 'disabled'}>${p.stock ? 'Sepete ekle' : 'Stokta yok'}</button>
+    <h3 class="card__name"><a href="#/urun/${p.slug}">${esc(nm(p))}</a></h3>
+    ${priceHTML(p)}${low}
+    ${p.variants ? `<a class="card__add card__add--link" href="#/urun/${p.slug}">${p.stock ? p.variants.map(v => v.ml + ' ml').join(' / ') + ' seç' : 'Stokta yok'}</a>` : `<button class="card__add" data-add="${p.id}" ${p.stock ? '' : 'disabled'}>${p.stock ? 'Sepete ekle' : 'Stokta yok'}</button>`}
   </article>`;
 }
 const grid = (list, cls = 'grid') => `<div class="${cls}">${list.map(card).join('')}</div>`;
@@ -242,6 +244,8 @@ function setupSearch() {
 /* ---------------- menü ---------------- */
 const CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const SEARCH_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+/* Fırsat Reyonu: indirimli ve stokta olan ürünler; en az kalan başta */
+function dealsOf() { return D.products.filter(p => (!p.hidden || p.camp) && p.stock && isSale(p) && !p.camp).sort((x, y) => (x.qty > 0 ? x.qty : 1e9) - (y.qty > 0 ? y.qty : 1e9) || pct(y) - pct(x)); }
 function menuDef() {
   return [
     ...D.tree.map(m => {
@@ -249,7 +253,7 @@ function menuDef() {
       return { t: m.name, h: '#/kategori/' + m.slug, sub: subs.length ? subs : null };
     }),
     { t: 'Koleksiyonlar', h: '#/koleksiyonlar', sub: [...D.cols.map(c => [c.name, '#/koleksiyon/' + c.slug, c.season]), ['Tüm koleksiyonlar', '#/koleksiyonlar']] },
-    { t: 'Kampanyalar', h: '#/kampanyalar', sale: true },
+    { t: 'Fırsat Reyonu', h: '#/firsat-reyonu', sale: true, sub: [['Tüm fırsatlar', '#/firsat-reyonu', dealsOf().length + ' ürün'], ['Kampanyalar ve setler', '#/kampanyalar']] },
   ];
 }
 const subMeta = x => x[2] || '';
@@ -379,6 +383,7 @@ function pageHome() {
   const bot = D.cols.find(c => c.slug === 'botanica');
   const botHex = bot.shades.map(s => P.get(s.shield).hex);
   const slowHex = slow.shades.map(s => P.get(s.shield).hex);
+  const deals = dealsOf(), maxPct = Math.max(...deals.map(pct), 0), dealTop = deals.filter(p => p.qty > 0 && p.img[0]).slice(0, 3);
   const best = (D.pop || D.products.map(p => p.id)).map(id => P.get(id)).filter(p => p && !p.hidden && p.stock).slice(0, 8);
 
   return `
@@ -404,14 +409,14 @@ function pageHome() {
         </div>
         <div class="slide__media" style="background:#fff">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
       </article>
-      <article class="slide slide--dark" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
+      <article class="slide slide--deals" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
         <div class="slide__text">
-          <p class="slide__kicker">Fırsat ürünleri</p>
-          <h2 class="slide__title">Seçili Shield<br>renklerinde %20</h2>
-          <p class="slide__lead">750 ₺ yerine 600 ₺. Stoklarla sınırlı.</p>
-          <div><a class="btn btn--light" href="#/kampanyalar">Fırsatları gör</a></div>
+          <p class="slide__kicker">Sınırlı stok</p>
+          <h2 class="slide__title">Fırsat<br>Reyonu</h2>
+          <p class="slide__lead">${deals.length} üründe %${maxPct}'e varan indirim. Stoklar tükenince bu fiyatlar da biter.</p>
+          <div><a class="btn btn--light" href="#/firsat-reyonu">Fırsat Reyonu'na git</a></div>
         </div>
-        <div class="slide__media" style="background:linear-gradient(90deg,#c7cbd2,#d1d7dd)">${img('m/hero-holiday.webp', 'Kinetics Shield kalıcı oje şişeleri', '', false, 1200)}</div>
+        <div class="slide__media deals-media" style="background:#f3f1ee">${dealTop.map(p => `<a class="deal-tile" href="#/urun/${p.slug}" tabindex="-1">${img(p.img[0], nm(p), '', false, 600)}<span class="deal-tile__low">${p.qty > 0 && p.qty <= 10 ? `Son ${p.qty} adet` : `%${pct(p)} indirim`}</span></a>`).join('')}</div>
       </article>
     </div>
     <div class="hero__ui">
@@ -604,6 +609,8 @@ function mountAll() {
 }
 
 /* ürün */
+const priceBlock = x => isSale(x) ? `<span class="sale">${money(x.price)}</span><s>${money(x.reg)}</s><small>%${pct(x)} indirim</small>` : money(x.price);
+const stockText = x => !x.stock ? 'Şu an stokta yok' : x.qty > 0 && x.qty <= 10 ? `Son ${x.qty} adet, hemen kargoya hazır` : 'Stokta, hemen kargoya hazır';
 /* ürüne göre tamamlayıcı öneri: oje alana aynı sistemin baz ve top katı */
 function recsFor(p, mo) {
   const m = mo.m.slug, sb = mo.sub && mo.sub.slug;
@@ -624,7 +631,10 @@ function recsFor(p, mo) {
   return null;
 }
 function pageProduct(slug) {
-  const p = S.get(slug); if (!p) return pageNotFound();
+  let p = S.get(slug); if (!p) return pageNotFound();
+  let vSel = p.id; if (p.vOf) p = P.get(p.vOf);
+  const V = p.variants ? (p.variants.find(v => v.id === vSel) || p.variants.find(v => v.stock) || p.variants[0]) : null;
+  const pv = V ? { price: V.price, reg: V.reg, stock: V.stock, qty: V.qty } : p;
   const mo = mainOf(p) || { m: D.tree[0], sub: null };
   const c = mo.sub || mo.m;
   const cHref = '#/kategori/' + mo.m.slug + (mo.sub ? '/' + mo.sub.slug : '');
@@ -636,7 +646,7 @@ function pageProduct(slug) {
   const specs = Object.entries(p.attrs).filter(([k]) => k !== 'Marka');
   if (p.sku) specs.push(['Stok kodu', p.sku]);
   const col = p.col ? D.cols.find(x => x.slug === p.col) : null;
-  return `${crumbs(...[['#/kategori/' + mo.m.slug, mo.m.name], mo.sub ? [cHref, mo.sub.name] : null, [null, polish ? shadeName(p) : p.name]].filter(Boolean))}
+  return `${crumbs(...[['#/kategori/' + mo.m.slug, mo.m.name], mo.sub ? [cHref, mo.sub.name] : null, [null, polish ? shadeName(p) : nm(p)]].filter(Boolean))}
   <div class="wrap pdp">
     <div class="gallery">
       <div class="gallery__thumbs" role="group" aria-label="Ürün görselleri">${p.img.map((s, i) => `<button aria-pressed="${i === 0}" data-g="${i}" aria-label="Görsel ${i + 1}">${img(s, '')}</button>`).join('')}</div>
@@ -644,15 +654,16 @@ function pageProduct(slug) {
     </div>
     <div class="pdp__info">
       <div><p class="pdp__line">${esc(lineOf(p))}${col ? ` / <a class="link" href="#/koleksiyon/${col.slug}">${esc(col.name)} koleksiyonu</a>` : ''}</p>
-      <h1 class="pdp__name">${esc(p.name)}</h1></div>
+      <h1 class="pdp__name">${esc(nm(p))}</h1></div>
       ${polish ? `<p class="pdp__shade"><span class="dot" style="background:${p.hex}"></span><span><strong>#${p.code}</strong> ${esc([p.attrs['Ana Renk'], p.attrs['Bitiş'] && p.attrs['Bitiş'] + ' bitiş', p.attrs['Alt Ton'] && p.attrs['Alt Ton'].toLocaleLowerCase('tr') + ' alt ton'].filter(Boolean).join(', '))}</span></p>` : ''}
-      <div class="pdp__price price">${isSale(p) ? `<span class="sale">${money(p.price)}</span><s>${money(p.reg)}</s><small>%${pct(p)} indirim</small>` : money(p.price)}</div>
-      <p class="stock ${p.stock ? '' : 'stock--out'}">${p.stock ? 'Stokta, hemen kargoya hazır' : 'Şu an stokta yok'}</p>
+      <div class="pdp__price price" id="pdp-price">${priceBlock(pv)}</div>
+      <p class="stock ${pv.stock ? '' : 'stock--out'}" id="pdp-stock">${stockText(pv)}</p>
       ${p.short ? `<p style="color:#33302d">${esc(p.short)}</p>` : ''}
       <div class="buy">
         <div class="qty"><button type="button" data-q="-1" aria-label="Adedi azalt">${I.minus}</button><input id="qty" type="number" min="1" max="99" value="1" inputmode="numeric" aria-label="Adet"><button type="button" data-q="1" aria-label="Adedi artır">${I.plus}</button></div>
-        <button class="btn" id="pdp-add" ${p.stock ? '' : 'disabled'}>${p.stock ? 'Sepete ekle' : 'Stokta yok'}</button>
+        <button class="btn" id="pdp-add" ${pv.stock ? '' : 'disabled'}>${pv.stock ? 'Sepete ekle' : 'Stokta yok'}</button>
       </div>
+      ${V ? `<div class="sizes" role="radiogroup" aria-label="Boyut"><p class="sizes__label">Boyut</p><div class="sizes__opts">${p.variants.map(v => `<button type="button" class="size ${v.id === V.id ? 'is-on' : ''} ${v.stock ? '' : 'is-out'}" role="radio" aria-checked="${v.id === V.id}" data-v="${v.id}"><strong>${v.ml} ml</strong><small>${v.stock ? money(v.price) : 'Tükendi'}</small></button>`).join('')}</div></div>` : ''}
       ${twin ? `<div class="twin">${img(twin.img[0], '')}<p>Bu ton ${twin.cat === 'kalici-oje' ? 'kalıcı oje' : 'günlük oje'} olarak da var: <a class="link" href="#/urun/${twin.slug}">${esc(twin.name)}</a>, ${money(twin.price)}</p></div>` : ''}
       <div class="perks"><div>${I.shield}<span>Türkiye resmi Kinetics mağazası</span></div><div>${I.truck}<span>${money(DEMO.freeShip).replace(',00', '')} üzeri kargo ücretsiz</span></div><div>${I.back}<span>14 gün içinde koşulsuz iade</span></div></div>
       <div class="acc">${p.desc.map((s, i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(s.t || 'Ürün hakkında')}</summary><div class="acc__body">${s.p.map(x => `<p>${esc(x)}</p>`).join('')}${s.l.length ? (/kullan/i.test(s.t) ? '<ol>' : '<ul>') + s.l.map(x => `<li>${esc(x)}</li>`).join('') + (/kullan/i.test(s.t) ? '</ol>' : '</ul>') : ''}</div></details>`).join('')}
@@ -663,7 +674,10 @@ function pageProduct(slug) {
   <section class="section section--fog"><div class="wrap"><div class="section__head"><h2 class="section__title">${esc(c.name)} serisinden</h2><a class="link" href="${cHref}">Tümünü gör</a></div>${grid(rel, 'grid grid--5')}</div></section>`;
 }
 function mountProduct(slug) {
-  const p = S.get(slug); if (!p) return;
+  let p = S.get(slug); if (!p) return;
+  let cur = p; if (p.vOf) p = P.get(p.vOf);
+  if (p.variants) cur = P.get(p.variants.find(v => v.id === cur.id)?.id || p.variants.find(v => v.stock)?.id || p.variants[0].id);
+  else cur = p;
   const main = $('.gallery__main img');
   $$('[data-g]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.g; main.src = imgUrl(p.img[i]);
@@ -672,17 +686,25 @@ function mountProduct(slug) {
   }));
   const q = $('#qty');
   $$('[data-q]').forEach(b => b.addEventListener('click', () => { q.value = Math.max(1, Math.min(99, (+q.value || 1) + +b.dataset.q)); }));
-  $('#pdp-add').addEventListener('click', e => { Cart.add(p.id, Math.max(1, Math.min(99, +q.value || 1))); flashAdded(e.currentTarget); });
+  $('#pdp-add').addEventListener('click', e => { Cart.add(cur.id, Math.max(1, Math.min(99, +q.value || 1))); flashAdded(e.currentTarget); });
+  $$('[data-v]').forEach(b => b.addEventListener('click', () => {
+    const v = p.variants.find(x => x.id === +b.dataset.v); cur = P.get(v.id);
+    $$('[data-v]').forEach(x => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', on); });
+    $('#pdp-price').innerHTML = priceBlock(v); const st = $('#pdp-stock'); st.textContent = stockText(v); st.classList.toggle('stock--out', !v.stock);
+    const ad = $('#pdp-add'); ad.disabled = !v.stock; ad.textContent = v.stock ? 'Sepete ekle' : 'Stokta yok';
+    history.replaceState(null, '', '#/urun/' + v.slug);
+  }));
 }
 
 /* koleksiyonlar */
 const COL_COVER = { slow: ['m/col-slow.webp', '#aba9a3'], botanica: ['m/hero-botanica.webp', '#161e19'], sensory: ['m/col-sensory.webp', '#fff'] };
 const COL_HERO = { slow: 'm/hero-slow.webp', botanica: 'm/kv-botanica.webp', sensory: 'm/col-sensory.webp' };
 const COL_HERO_BG = { botanica: '#011616' };
-const colCover = c => COL_COVER[c.slug] || [P.get(c.shades[0].shield).img[1], '#fff'];
-const colCard = c => { const cv = colCover(c); return `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img" style="background:${cv[1]}">${img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900)}</div>
+const soonBands = c => `<div class="bands" aria-hidden="true">${c.shades.map(s => `<i style="background:${s.hex}"></i>`).join('')}</div>`;
+const colCover = c => c.soon ? [null, '#fff'] : COL_COVER[c.slug] || [P.get(c.shades[0].shield).img[1], '#fff'];
+const colCard = c => { const cv = colCover(c); return `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img" style="background:${cv[1]}">${c.soon ? soonBands(c) + '<span class="soon-tag">Yakında</span>' : img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900)}</div>
   <div class="col-card__text"><span class="col-card__season">${esc(c.season)}</span><span class="col-card__name" lang="en">${esc(c.name)}</span>
-  <span class="col-card__meta">${c.shades.length} ton, kalıcı ve günlük ojede</span><span class="link">Renkleri gör</span></div></a>`; };
+  <span class="col-card__meta">${c.shades.length} ton${c.soon ? ', çok yakında satışta' : ', kalıcı ve günlük ojede'}</span><span class="link">Renkleri gör</span></div></a>`; };
 function pageCollections() {
   return `${crumbs([null, 'Koleksiyonlar'])}<div class="wrap"><header class="page-head"><div><h1>Koleksiyonlar</h1><p>Kinetics her sezon sekiz yeni ton çıkarır. Her ton hem Shield kalıcı ojede hem SolarGel günlük ojede aynı numarayla bulunur.</p></div></header>
   <div class="cols" style="padding-block:40px 96px">${D.cols.map(colCard).join('')}</div></div>`;
@@ -692,6 +714,7 @@ const hexRGB = h => { const n = parseInt(h.replace('#', '').padEnd(6, '0').slice
 const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 const mixRGB = (list, k = 1) => list.reduce((s, c) => s.map((v, i) => v + c[i] / list.length), [0, 0, 0]).map(v => Math.round(v * k));
 function colShades(c) {
+  if (c.soon) return c.shades.map(s => ({ code: s.code, sh: null, so: null, name: s.name, hex: s.hex, fam: s.fam, soon: true }));
   return c.shades.map(s => { const sh = P.get(s.shield), so = P.get(s.solargel); return { code: s.code, sh, so, name: shadeName(sh || so), hex: (sh || so).hex, fam: (sh || so).attrs['Ana Renk'] || '' }; }).filter(x => x.sh || x.so);
 }
 function colStories(shades) {
@@ -710,15 +733,15 @@ function pageCollection(slug) {
   const fam = x => `<p class="pfam"><i style="background:${x.hex}"></i>${esc(x.fam)}</p>`;
   const bg = COL_HERO_BG[c.slug] || '#fff', dark = lum(hexRGB(bg.length === 4 ? bg.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : bg)) < 0.5;
   return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}
-  <section class="cfilm" style="background:${bg}">${img(COL_HERO[c.slug] || (sh[1] || sh[0]).sh.img[1], `${c.name} koleksiyonu`, '', true, 1400)}</section>
+  <section class="cfilm" style="background:${c.soon ? '#fff' : bg}">${c.soon ? soonBands(c) : img(COL_HERO[c.slug] || (sh[1] || sh[0]).sh.img[1], `${c.name} koleksiyonu`, '', true, 1400)}</section>
   <header class="chead"><h1 lang="en">${esc(c.name)}</h1><p class="chead__season">${esc(c.season.toLocaleUpperCase('tr'))}</p></header>
   <section class="cintro wrap"><p><strong>${sh.length} YENİ TON. TEK KOLEKSİYON.</strong></p><p>${esc(c.desc)}</p></section>
-  <section class="cshades wrap" id="renkler"><h2>Koleksiyon renkleri</h2><div class="cgrid">${sh.map(x => `<article class="ccard"><a class="ccard__img" href="#/urun/${(x.sh || x.so).slug}" aria-label="${esc(x.name)} #${x.code}">${img((x.sh || x.so).img[1] || (x.sh || x.so).img[0], `${x.name} #${x.code} ton görseli`, '', false, 600)}</a>
+  <section class="cshades wrap" id="renkler"><h2>Koleksiyon renkleri</h2>${c.soon ? '<p class="csoon">Bu koleksiyon çok yakında satışa çıkıyor. Renkler, ürünler stoğa girince bu sayfada alışverişe açılacak.</p>' : ''}<div class="cgrid">${sh.map(x => x.soon ? `<article class="ccard ccard--soon"><div class="ccard__img" style="background:${x.hex}"></div><div class="ccard__body"><p class="pnm">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</p>${fam(x)}<div class="cta2"><span class="atc is-soon">Çok yakında</span></div></div></article>` : `<article class="ccard"><a class="ccard__img" href="#/urun/${(x.sh || x.so).slug}" aria-label="${esc(x.name)} #${x.code}">${img((x.sh || x.so).img[1] || (x.sh || x.so).img[0], `${x.name} #${x.code} ton görseli`, '', false, 600)}</a>
     <div class="ccard__body"><p class="pnm"><a href="#/urun/${(x.sh || x.so).slug}">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</a></p>${fam(x)}
     <div class="cta2">${x.sh ? `<a class="atc" href="#/urun/${x.sh.slug}">Shield kalıcı oje</a>` : ''}${x.so ? `<a class="atc alt" href="#/urun/${x.so.slug}">SolarGel günlük oje</a>` : ''}</div></div></article>`).join('')}</div></section>
   <section class="ctrend-intro"><div class="wrap"><h2>${esc(c.name)} renk hikâyesi</h2><p>${sh.length} ton, üç ruh hâli. Açıktan koyuya hangi tonla başlayacağını seç.</p></div></section>
   ${st.map(s => `<section class="ctrend" style="--bg:${s.bg};--fg:${s.fg}"><div class="wrap ctrend__in"><div class="ctrend__side"><h2>${esc(s.title)}</h2><p class="lead">${esc(s.lead)}</p><p>${s.list.map(x => esc(x.name)).join(', ')}.</p></div>
-    <div class="cmosaic" tabindex="0" aria-label="${esc(s.title)} ürünleri, yatay kaydırılır">${s.list.map(x => `<a class="ctile" href="#/urun/${(x.sh || x.so).slug}"><span class="ctile__img">${img((x.sh || x.so).img[0], `${x.name} #${x.code}`, '', false, 600)}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></a>`).join('')}</div></div>
+    <div class="cmosaic" tabindex="0" aria-label="${esc(s.title)} ürünleri, yatay kaydırılır">${s.list.map(x => x.soon ? `<div class="ctile"><span class="ctile__img" style="background:${x.hex}"></span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></div>` : `<a class="ctile" href="#/urun/${(x.sh || x.so).slug}"><span class="ctile__img">${img((x.sh || x.so).img[0], `${x.name} #${x.code}`, '', false, 600)}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></a>`).join('')}</div></div>
     <p class="swipe" aria-hidden="true">Kaydır ››</p></section>`).join('')}
   <section class="cmore wrap"><h2>Diğer koleksiyonlar</h2><div class="cols" style="padding-block:0 8px">${D.cols.filter(x => x.slug !== slug).map(colCard).join('')}</div></section>
   <div class="cstick" id="cstick"><a href="#/koleksiyon/${slug}" data-jump="renkler">${esc(c.name.toLocaleUpperCase('tr'))} | ${esc(c.season.toLocaleUpperCase('tr'))} ALIŞVERİŞİ</a></div>`;
@@ -728,6 +751,25 @@ function mountCollection(slug) {
   const jump = $('[data-jump]'), sec = $('#renkler'), stick = $('#cstick');
   if (jump) jump.addEventListener('click', e => { e.preventDefault(); sec.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
   if (stick && 'IntersectionObserver' in window) { const io = new IntersectionObserver(es => es.forEach(en => stick.classList.toggle('is-off', en.isIntersecting)), { rootMargin: '0px 0px -30% 0px' }); io.observe(sec); }
+}
+
+/* fırsat reyonu */
+let DL = { sort: 'az', n: PAGE, sig: '' };
+function pageDeals() {
+  const l = dealsOf(), mx = Math.max(...l.map(pct), 0), low = l.filter(p => p.qty > 0 && p.qty <= 10).length;
+  return `${crumbs([null, 'Fırsat Reyonu'])}<div class="wrap"><header class="page-head deals-head"><div><p class="deals-head__tag">Sınırlı stok</p><h1>Fırsat Reyonu</h1><p>Stoklarımızı eritmek için seçtiğimiz ürünler. İndirimli fiyat yalnızca eldeki adetle geçerli, biten ürün yeniden gelmeyebilir.</p></div>
+    <ul class="deals-stats"><li><strong>${l.length}</strong><span>fırsat ürünü</span></li><li><strong>%${mx}</strong><span>en yüksek indirim</span></li><li><strong>${low}</strong><span>üründe son 10 adet ve altı</span></li></ul></header>
+    <div class="toolbar"><div class="toolbar__filters" role="group" aria-label="Sıralama"><button class="pill" data-ds="az" aria-pressed="true">En az kalan</button><button class="pill" data-ds="pct" aria-pressed="false">En yüksek indirim</button><button class="pill" data-ds="price" aria-pressed="false">Fiyat artan</button></div></div>
+    <div id="deal-list" style="padding-block:24px 96px"></div></div>`;
+}
+function mountDeals() {
+  DL = { sort: 'az', n: PAGE, sig: '' };
+  const draw = () => {
+    let l = dealsOf(); if (DL.sort === 'pct') l.sort((x, y) => pct(y) - pct(x)); else if (DL.sort === 'price') l.sort((x, y) => x.price - y.price);
+    const pg = paged(l, DL, DL.sort, draw); $('#deal-list').innerHTML = pg.html; pg.bind();
+  };
+  $$('[data-ds]').forEach(b => b.addEventListener('click', () => { DL.sort = b.dataset.ds; $$('[data-ds]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
+  draw();
 }
 
 /* kampanyalar */
@@ -1001,6 +1043,7 @@ function renderRoute(scroll = true) {
     case 'urun': html = pageProduct(seg[1]); mount = () => mountProduct(seg[1]); title = (S.get(seg[1])?.name || 'Ürün') + ' | Kinetics'; break;
     case 'koleksiyonlar': html = pageCollections(); title = 'Koleksiyonlar | Kinetics'; break;
     case 'koleksiyon': html = pageCollection(seg[1]); mount = () => mountCollection(seg[1]); title = 'Koleksiyon | Kinetics'; break;
+    case 'firsat-reyonu': html = pageDeals(); mount = mountDeals; title = 'Fırsat Reyonu | Kinetics'; break;
     case 'kampanyalar': html = pageCampaigns(); title = 'Kampanyalar | Kinetics'; break;
     case 'dijital': html = pageDigital(); mount = mountDigital; title = 'Kinetics Dijital | Kinetics'; break;
     case 'egitimler': html = pageEducation(); mount = () => mountEducation(anchor); title = 'Eğitimler | Kinetics'; break;
@@ -1077,10 +1120,35 @@ function loadData() {
   D = JSON.parse(RAW);
   applyCatalog(D);
   P.clear(); S.clear(); C.clear();
-  D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
-  D.cats.forEach(c => C.set(c.slug, c));
   TM = new Map((D.tree || []).map(m => [m.slug, m]));
+  groupVariants(D);
+  D.products.forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
+  (D.vSecondary || []).forEach(p => { P.set(p.id, p); S.set(p.slug, p); });
+  D.cats.forEach(c => C.set(c.slug, c));
 }
+/* Aynı ürünün farklı hacimleri (15 ml / 50 ml) tek ürün olur: boyut ürün sayfasında seçilir */
+const SIZE_RE = /[,\s]*(\d+(?:[.,]\d+)?)\s*ml\s*$/i;
+function groupVariants(data) {
+  const g = new Map();
+  data.products.forEach(p => {
+    const m = !p.hidden && p.name.match(SIZE_RE); if (!m || !p.places || !p.places.length) return;
+    const key = p.name.replace(SIZE_RE, '').trim().toLowerCase() + '|' + p.places[0];
+    if (!g.has(key)) g.set(key, []);
+    g.get(key).push({ p, ml: parseFloat(m[1].replace(',', '.')) });
+  });
+  const drop = new Set(); data.vSecondary = [];
+  g.forEach(list => {
+    if (new Set(list.map(x => x.ml)).size < 2) return;
+    list.sort((x, y) => x.ml - y.ml);
+    const vs = list.map(({ p, ml }) => ({ id: p.id, slug: p.slug, ml, price: p.price, reg: p.reg, stock: !!p.stock, qty: p.qty, sku: p.sku }));
+    const prim = (list.find(x => x.p.stock) || list[0]).p;
+    prim.title = prim.name.replace(SIZE_RE, '').trim(); prim.variants = vs; prim.vOwn = { stock: !!prim.stock, price: prim.price, reg: prim.reg };
+    prim.stock = vs.some(v => v.stock); prim.fromPrice = Math.min(...vs.filter(v => v.stock || !vs.some(x => x.stock)).map(v => v.price));
+    list.forEach(({ p }) => { if (p !== prim) { p.vOf = prim.id; drop.add(p.id); data.vSecondary.push(p); } });
+  });
+  data.products = data.products.filter(p => !drop.has(p.id));
+}
+const nm = p => p.title || p.name;
 /* Panelde ürün ya da stok değişince açık site sekmesi de güncellenir (ödeme ve sepet sayfaları hariç, yazılan bilgi kaybolmasın) */
 window.addEventListener('storage', e => {
   if (e.key !== 'kn_catalog' || !RAW) return;
@@ -1089,7 +1157,7 @@ window.addEventListener('storage', e => {
 });
 
 async function init() {
-  const res = await fetch('data.json?v=10');
+  const res = await fetch('data.json?v=11');
   RAW = await res.text();
   loadData();
   buildIndex(); setupNav(); setupSearch();
