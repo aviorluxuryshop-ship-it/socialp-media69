@@ -955,3 +955,10 @@ body:has(.addbar.show) #asst { bottom: calc(96px + env(safe-area-inset-bottom, 0
 @media (max-width: 480px) { .abt-proc ol { grid-template-columns: 1fr; } .abt-facts { gap: 16px; } .abt-facts strong { font-size: 1.8rem; } }
 .mnav__grp ul small { flex: 0 0 auto; min-width: 64px; text-align: right; }
 .nav__sub { min-width: 320px; } .nav__sub a > span:first-child { white-space: nowrap; }
+
+/* v19: Fırsat Reyonu bannerı hazır görsel */
+.slide--img { display: block; min-height: 0; background: #8f1117; }
+.slide--img .slide__imglink { display: block; }
+.slide--img img { display: block; width: 100%; height: clamp(520px, 78vh, 760px); object-fit: cover; object-position: left center; }
+@media (max-width: 760px) { .slide--img { grid-template-rows: none; } .slide--img img { height: auto; aspect-ratio: 4 / 5; object-position: center; } }
+@media (max-width: 760px) { .slide--img { background: linear-gradient(90deg, #6f0d10, #5d0b0e); align-content: start; } }

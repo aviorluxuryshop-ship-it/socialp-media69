@@ -417,14 +417,8 @@ function pageHome() {
         </div>
         <div class="slide__media" style="background:#fff">${img('m/hero-slow.webp', 'Slow tonunda manikür ve SolarGel şişesi', '', false, 1400)}</div>
       </article>
-      <article class="slide slide--deals" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
-        <div class="slide__text">
-          <p class="slide__kicker">Sınırlı stok</p>
-          <h2 class="slide__title">Fırsat<br>Reyonu</h2>
-          <p class="slide__lead">Seçili ürünlerde %${maxPct}'e varan indirim. Adetler sınırlı, biten ürün geri gelmeyebilir.</p>
-          <div><a class="btn btn--light" href="#/firsat-reyonu">Fırsat Reyonu'na git</a></div>
-        </div>
-        <div class="slide__media deals-art" aria-hidden="true"><span class="deals-art__pct">%</span><span class="deals-art__txt">Stoklarla sınırlı</span></div>
+      <article class="slide slide--img slide--deals" aria-roledescription="slide" aria-label="3 / 3" data-tone="light">
+        <a class="slide__imglink" href="#/firsat-reyonu"><picture><source media="(max-width: 760px)" srcset="img/m/kv-firsat.webp"><img src="img/m/banner-firsat.webp" alt="Fırsat Reyonu: sınırlı stok, seçili ürünlerde indirim. Fırsat Reyonu'na git" width="1600" height="800" loading="lazy" decoding="async"></picture></a>
       </article>
     </div>
     <div class="hero__ui">
