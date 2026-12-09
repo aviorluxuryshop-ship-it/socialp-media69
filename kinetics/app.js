@@ -244,8 +244,8 @@ function setupSearch() {
 /* ---------------- menü ---------------- */
 const CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const SEARCH_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
-/* Fırsat Reyonu: indirimli ve stokta olan ürünler; en az kalan başta */
-function dealsOf() { return D.products.filter(p => (!p.hidden || p.camp) && p.stock && isSale(p) && !p.camp).sort((x, y) => (x.qty > 0 ? x.qty : 1e9) - (y.qty > 0 ? y.qty : 1e9) || pct(y) - pct(x)); }
+/* Fırsat Reyonu: panelden seçilen (p.deal) ve stokta olan ürünler; en az kalan başta. Demoda data.json'da 10 ürün işaretli */
+function dealsOf() { return D.products.filter(p => p.deal && !p.hidden && p.stock && !p.camp).sort((x, y) => (x.qty > 0 ? x.qty : 1e9) - (y.qty > 0 ? y.qty : 1e9) || pct(y) - pct(x)); }
 function menuDef() {
   return [
     ...D.tree.map(m => {
@@ -272,8 +272,16 @@ function setupNav() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
   document.addEventListener('click', e => { if (!e.target.closest('.nav__item')) closeAll(); });
 
-  $('#mobile-list').innerHTML = items.map(m => `<li class="mnav__grp"><a class="mnav__top" href="${m.h}">${esc(m.t)}</a>${m.sub ? `<ul>${m.sub.map(x => `<li><a href="${x[1]}">${esc(x[0])}${x[3] ? proTag : ''}<small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul>` : ''}</li>`).join('') +
+  $('#mobile-list').innerHTML = items.map((m, i) => m.sub
+    ? `<li class="mnav__grp"><button type="button" class="mnav__top mnav__btn" aria-expanded="false" aria-controls="msub-${i}"><span>${esc(m.t)}</span>${CARET}</button><ul id="msub-${i}" hidden><li><a href="${m.h}" class="mnav__all">Tümünü gör</a></li>${m.sub.map(x => `<li><a href="${x[1]}">${esc(x[0])}${x[3] ? proTag : ''}<small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
+    : `<li class="mnav__grp"><a class="mnav__top" href="${m.h}">${esc(m.t)}</a></li>`).join('') +
     `<li class="mnav__grp"><a class="mnav__top" href="#/dijital">Kinetics Dijital <small>Yakında</small></a></li><li class="mnav__grp"><a class="mnav__top" href="#/egitimler">Eğitimler</a></li><li class="mnav__grp"><a class="mnav__top" href="#/sepet">Sepetim</a></li>`;
+  $('#mobile-list').addEventListener('click', e => {
+    const b = e.target.closest('.mnav__btn'); if (!b) return;
+    const open = b.getAttribute('aria-expanded') !== 'true';
+    $$('.mnav__btn').forEach(x => { x.setAttribute('aria-expanded', 'false'); $('#' + x.getAttribute('aria-controls')).hidden = true; });
+    b.setAttribute('aria-expanded', open); $('#' + b.getAttribute('aria-controls')).hidden = !open;
+  });
 
   // üst menü sayfayla birlikte iner; yükseklik, sayfa içi yapışkan çubuklar için CSS değişkeni olur
   const hdr = $('#header');
@@ -383,7 +391,7 @@ function pageHome() {
   const bot = D.cols.find(c => c.slug === 'botanica');
   const botHex = bot.shades.map(s => P.get(s.shield).hex);
   const slowHex = slow.shades.map(s => P.get(s.shield).hex);
-  const deals = dealsOf(), maxPct = Math.max(...deals.map(pct), 0), dealTop = deals.filter(p => p.qty > 0 && p.img[0]).slice(0, 3);
+  const deals = dealsOf(), maxPct = Math.max(...deals.map(pct), 0), dealLow = deals.filter(p => p.qty > 0 && p.qty <= 10).length;
   const best = (D.pop || D.products.map(p => p.id)).map(id => P.get(id)).filter(p => p && !p.hidden && p.stock).slice(0, 8);
 
   return `
@@ -413,10 +421,10 @@ function pageHome() {
         <div class="slide__text">
           <p class="slide__kicker">Sınırlı stok</p>
           <h2 class="slide__title">Fırsat<br>Reyonu</h2>
-          <p class="slide__lead">${deals.length} üründe %${maxPct}'e varan indirim. Stoklar tükenince bu fiyatlar da biter.</p>
+          <p class="slide__lead">Seçili ürünlerde %${maxPct}'e varan indirim. Adetler sınırlı, biten ürün geri gelmeyebilir.</p>
           <div><a class="btn btn--light" href="#/firsat-reyonu">Fırsat Reyonu'na git</a></div>
         </div>
-        <div class="slide__media deals-media" style="background:#f3f1ee">${dealTop.map(p => `<a class="deal-tile" href="#/urun/${p.slug}" tabindex="-1">${img(p.img[0], nm(p), '', false, 600)}<span class="deal-tile__low">${p.qty > 0 && p.qty <= 10 ? `Son ${p.qty} adet` : `%${pct(p)} indirim`}</span></a>`).join('')}</div>
+        <div class="slide__media deals-art" aria-hidden="true"><span class="deals-art__pct">%</span><span class="deals-art__txt">Stoklarla sınırlı</span></div>
       </article>
     </div>
     <div class="hero__ui">
@@ -514,6 +522,16 @@ function mountVideo(box) {
 }
 
 /* kategori */
+const CAT_BAN = {
+  'solargel-gunluk-oje': ['Lamba gerektirmeyen jel parlaklığı', 'SolarGel günlük ojeler kuruyunca jel gibi parlar ve lambasız çıkar. Renkler, baz kat ve top kat tek yerde.'],
+  'tirnak-bakimi': ['Sağlıklı tırnak, güçlü başlangıç', 'Tırnak eti yağları ve tırnak sertleştiriciler, tırnağı hem manikürden önce hem sonra korur.'],
+  'shield-kalici-oje': ['Yüksek pigmentli kalıcı oje', 'HEMA ve TPO içermeyen Shield formülü, lambada kuruyan yoğun renkler verir. Baz ve top katlarıyla tam sistem.'],
+  'gel-sistem': ['Dolgu ve uzatma için jel sistemleri', 'Gel in Bottle, Classic Gel ve Jelly Gel ile tırnağı güçlendir, şekillendir ve uzat. Boyut seçeneği ürün sayfasında.'],
+  'el-ve-ayak-bakimi': ['El ve ayak için nemlendirici bakım', 'Parfümlü losyonlar, el ve ayak kremleri ve SPA serileri cildi yumuşatır, manikür ve pedikürü tamamlar.'],
+  'ekipmanlar': ['Salon ve evde profesyonel ekipman', 'Törpüler, fırçalar, UV LED lambalar ve salon materyalleri. Düzgün bir uygulama için doğru araç.'],
+};
+const catBanner = (c, sub) => { const b = CAT_BAN[c.slug] || [c.name, c.desc], ph = CAT_PHOTO[c.slug];
+  return `<section class="cban" aria-label="${esc(c.name)} tanıtımı"><div class="cban__txt"><h2>${esc(sub ? sub.name : b[0])}</h2><p>${esc(sub ? c.name + ' içinde ' + visibleIn(c.slug, sub.slug).length + ' ürün. ' + b[1].split('. ')[0] + '.' : b[1])}</p></div>${ph ? `<div class="cban__img">${img(ph[0], ph[1], '', false, 600)}</div>` : ''}</section>`; };
 const LST = { stock: false, sale: false, colors: new Set(), sort: 'rec' };
 function pageCategory(slug, subSlug) {
   const c = TM.get(slug); if (!c) return pageNotFound();
@@ -522,7 +540,7 @@ function pageCategory(slug, subSlug) {
   const items = visibleIn(slug, subSlug);
   const colors = [...new Map(items.filter(p => p.attrs['Ana Renk']).map(p => [p.attrs['Ana Renk'], p.hex])).entries()];
   return `${crumbs(...[['#/urunler', 'Ürünler'], sub ? ['#/kategori/' + slug, c.name] : null, [null, sub ? sub.name : c.name]].filter(Boolean))}
-  <div class="wrap">
+  <div class="wrap">${catBanner(c, sub)}
     <header class="page-head"><div><h1>${esc(sub ? c.name + ': ' + sub.name : c.name)}</h1><p>${esc(c.desc)}</p></div><p class="count" id="count"></p></header>
     <div class="listbar">
     <div class="subcats" aria-label="Kategoriler">${D.tree.map(x => `<a class="pill ${x.slug === slug ? 'is-active' : ''}" href="#/kategori/${x.slug}" ${x.slug === slug ? 'aria-current="page"' : ''}>${esc(x.name)}</a>`).join('')}</div>
@@ -701,8 +719,8 @@ const COL_COVER = { slow: ['m/col-slow.webp', '#aba9a3'], botanica: ['m/hero-bot
 const COL_HERO = { slow: 'm/hero-slow.webp', botanica: 'm/kv-botanica.webp', sensory: 'm/col-sensory.webp' };
 const COL_HERO_BG = { botanica: '#011616' };
 const soonBands = c => `<div class="bands" aria-hidden="true">${c.shades.map(s => `<i style="background:${s.hex}"></i>`).join('')}</div>`;
-const colCover = c => c.soon ? [null, '#fff'] : COL_COVER[c.slug] || [P.get(c.shades[0].shield).img[1], '#fff'];
-const colCard = c => { const cv = colCover(c); return `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img" style="background:${cv[1]}">${c.soon ? soonBands(c) + '<span class="soon-tag">Yakında</span>' : img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900)}</div>
+const colCover = c => c.soon ? [c.cover || null, '#000'] : COL_COVER[c.slug] || [P.get(c.shades[0].shield).img[1], '#fff'];
+const colCard = c => { const cv = colCover(c); return `<a class="col-card" href="#/koleksiyon/${c.slug}"><div class="col-card__img" style="background:${cv[1]}">${c.soon ? (cv[0] ? img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900) : soonBands(c)) + '<span class="soon-tag">Yakında</span>' : img(cv[0], `${c.name} koleksiyonu kapak görseli`, '', false, 900)}</div>
   <div class="col-card__text"><span class="col-card__season">${esc(c.season)}</span><span class="col-card__name" lang="en">${esc(c.name)}</span>
   <span class="col-card__meta">${c.shades.length} ton${c.soon ? ', çok yakında satışta' : ', kalıcı ve günlük ojede'}</span><span class="link">Renkleri gör</span></div></a>`; };
 function pageCollections() {
@@ -714,7 +732,7 @@ const hexRGB = h => { const n = parseInt(h.replace('#', '').padEnd(6, '0').slice
 const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 const mixRGB = (list, k = 1) => list.reduce((s, c) => s.map((v, i) => v + c[i] / list.length), [0, 0, 0]).map(v => Math.round(v * k));
 function colShades(c) {
-  if (c.soon) return c.shades.map(s => ({ code: s.code, sh: null, so: null, name: s.name, hex: s.hex, fam: s.fam, soon: true }));
+  if (c.soon) return c.shades.map(s => ({ code: s.code, sh: null, so: null, name: s.name, hex: s.hex, fam: s.fam, soon: true, img: s.img, text: s.text, insp: s.insp, photo: s.photo }));
   return c.shades.map(s => { const sh = P.get(s.shield), so = P.get(s.solargel); return { code: s.code, sh, so, name: shadeName(sh || so), hex: (sh || so).hex, fam: (sh || so).attrs['Ana Renk'] || '' }; }).filter(x => x.sh || x.so);
 }
 function colStories(shades) {
@@ -733,16 +751,17 @@ function pageCollection(slug) {
   const fam = x => `<p class="pfam"><i style="background:${x.hex}"></i>${esc(x.fam)}</p>`;
   const bg = COL_HERO_BG[c.slug] || '#fff', dark = lum(hexRGB(bg.length === 4 ? bg.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : bg)) < 0.5;
   return `${crumbs(['#/koleksiyonlar', 'Koleksiyonlar'], [null, c.name])}
-  <section class="cfilm" style="background:${c.soon ? '#fff' : bg}">${c.soon ? soonBands(c) : img(COL_HERO[c.slug] || (sh[1] || sh[0]).sh.img[1], `${c.name} koleksiyonu`, '', true, 1400)}</section>
+  <section class="cfilm" style="background:${c.soon ? '#000' : bg}">${c.soon ? (c.hero || c.cover ? img(c.cover || c.hero, `${c.name} koleksiyonu`, '', true, 1400) : soonBands(c)) : img(COL_HERO[c.slug] || (sh[1] || sh[0]).sh.img[1], `${c.name} koleksiyonu`, '', true, 1400)}</section>
   <header class="chead"><h1 lang="en">${esc(c.name)}</h1><p class="chead__season">${esc(c.season.toLocaleUpperCase('tr'))}</p></header>
-  <section class="cintro wrap"><p><strong>${sh.length} YENİ TON. TEK KOLEKSİYON.</strong></p><p>${esc(c.desc)}</p></section>
-  <section class="cshades wrap" id="renkler"><h2>Koleksiyon renkleri</h2>${c.soon ? '<p class="csoon">Bu koleksiyon çok yakında satışa çıkıyor. Renkler, ürünler stoğa girince bu sayfada alışverişe açılacak.</p>' : ''}<div class="cgrid">${sh.map(x => x.soon ? `<article class="ccard ccard--soon"><div class="ccard__img" style="background:${x.hex}"></div><div class="ccard__body"><p class="pnm">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</p>${fam(x)}<div class="cta2"><span class="atc is-soon">Çok yakında</span></div></div></article>` : `<article class="ccard"><a class="ccard__img" href="#/urun/${(x.sh || x.so).slug}" aria-label="${esc(x.name)} #${x.code}">${img((x.sh || x.so).img[1] || (x.sh || x.so).img[0], `${x.name} #${x.code} ton görseli`, '', false, 600)}</a>
+  <section class="cintro wrap"><p><strong>${sh.length} YENİ TON. TEK KOLEKSİYON.</strong></p><p>${esc(c.intro || c.desc)}</p>${c.lead ? `<p>${esc(c.lead)}</p>` : ''}</section>
+  <section class="cshades wrap" id="renkler"><h2>Koleksiyon renkleri</h2>${c.soon ? '<p class="csoon">Bu koleksiyon çok yakında satışa çıkıyor. Renkler, ürünler stoğa girince bu sayfada alışverişe açılacak.</p>' : ''}<div class="cgrid">${sh.map(x => x.soon ? `<article class="ccard ccard--soon"><div class="ccard__img" style="background:${x.hex}">${x.img ? img(x.img, `${x.name} #${x.code} ton görseli`, '', false, 600) : ''}</div><div class="ccard__body"><p class="pnm">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</p>${fam(x)}${x.text ? `<p class="ptxt">${esc(x.text)}</p>` : ''}<div class="cta2"><span class="atc is-soon">Çok yakında</span></div></div></article>` : `<article class="ccard"><a class="ccard__img" href="#/urun/${(x.sh || x.so).slug}" aria-label="${esc(x.name)} #${x.code}">${img((x.sh || x.so).img[1] || (x.sh || x.so).img[0], `${x.name} #${x.code} ton görseli`, '', false, 600)}</a>
     <div class="ccard__body"><p class="pnm"><a href="#/urun/${(x.sh || x.so).slug}">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</a></p>${fam(x)}
     <div class="cta2">${x.sh ? `<a class="atc" href="#/urun/${x.sh.slug}">Shield kalıcı oje</a>` : ''}${x.so ? `<a class="atc alt" href="#/urun/${x.so.slug}">SolarGel günlük oje</a>` : ''}</div></div></article>`).join('')}</div></section>
   <section class="ctrend-intro"><div class="wrap"><h2>${esc(c.name)} renk hikâyesi</h2><p>${sh.length} ton, üç ruh hâli. Açıktan koyuya hangi tonla başlayacağını seç.</p></div></section>
   ${st.map(s => `<section class="ctrend" style="--bg:${s.bg};--fg:${s.fg}"><div class="wrap ctrend__in"><div class="ctrend__side"><h2>${esc(s.title)}</h2><p class="lead">${esc(s.lead)}</p><p>${s.list.map(x => esc(x.name)).join(', ')}.</p></div>
-    <div class="cmosaic" tabindex="0" aria-label="${esc(s.title)} ürünleri, yatay kaydırılır">${s.list.map(x => x.soon ? `<div class="ctile"><span class="ctile__img" style="background:${x.hex}"></span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></div>` : `<a class="ctile" href="#/urun/${(x.sh || x.so).slug}"><span class="ctile__img">${img((x.sh || x.so).img[0], `${x.name} #${x.code}`, '', false, 600)}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></a>`).join('')}</div></div>
+    <div class="cmosaic" tabindex="0" aria-label="${esc(s.title)} ürünleri, yatay kaydırılır">${s.list.map(x => x.soon ? `<div class="ctile"><span class="ctile__img" style="background:${x.hex}">${x.photo || x.img ? img(x.photo || x.img, `${x.name} #${x.code}`, '', false, 600) : ''}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></div>` : `<a class="ctile" href="#/urun/${(x.sh || x.so).slug}"><span class="ctile__img">${img((x.sh || x.so).img[0], `${x.name} #${x.code}`, '', false, 600)}</span><span class="cap">#${x.code} ${esc(x.name.toLocaleUpperCase('tr'))}</span></a>`).join('')}</div></div>
     <p class="swipe" aria-hidden="true">Kaydır ››</p></section>`).join('')}
+  ${c.gallery ? `<section class="clook"><div class="wrap"><h2>${esc(c.name)} lookbook</h2></div><div class="clook__row" tabindex="0" aria-label="${esc(c.name)} lookbook görselleri, yatay kaydırılır">${c.gallery.map(g => `<figure>${img(g, `${c.name} ${esc(c.season)} lookbook görseli`, '', false, 800)}</figure>`).join('')}</div></section>` : ''}
   <section class="cmore wrap"><h2>Diğer koleksiyonlar</h2><div class="cols" style="padding-block:0 8px">${D.cols.filter(x => x.slug !== slug).map(colCard).join('')}</div></section>
   <div class="cstick" id="cstick"><a href="#/koleksiyon/${slug}" data-jump="renkler">${esc(c.name.toLocaleUpperCase('tr'))} | ${esc(c.season.toLocaleUpperCase('tr'))} ALIŞVERİŞİ</a></div>`;
 }
@@ -1157,7 +1176,7 @@ window.addEventListener('storage', e => {
 });
 
 async function init() {
-  const res = await fetch('data.json?v=11');
+  const res = await fetch('data.json?v=12');
   RAW = await res.text();
   loadData();
   buildIndex(); setupNav(); setupSearch();
