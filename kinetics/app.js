@@ -261,7 +261,7 @@ function setupNav() {
   const items = menuDef();
   $('#nav-list').innerHTML = items.map((m, i) => m.sub
     ? `<li class="nav__item has-sub"><a href="${m.h}">${esc(m.t)}</a><button type="button" class="nav__caret" aria-expanded="false" aria-controls="sub-${i}" aria-label="${esc(m.t)} alt menüsü">${CARET}</button>
-        <ul class="nav__sub" id="sub-${i}">${m.sub.map(x => `<li><a href="${x[1]}"><span>${esc(x[0])}${x[3] ? proTag : ''}</span><small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
+        <ul class="nav__sub" id="sub-${i}">${m.sub.map(x => `<li><a href="${x[1]}"><span>${esc(x[0])}</span><span class="pro-col">${x[3] ? proTag : ''}</span><small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
     : `<li class="nav__item${m.sale ? ' nav__item--sale' : ''}"><a href="${m.h}">${esc(m.t)}</a></li>`).join('');
   const closeAll = () => $$('.nav__item.open').forEach(li => { li.classList.remove('open'); li.querySelector('.nav__caret').setAttribute('aria-expanded', 'false'); });
   $('#nav-list').addEventListener('click', e => {
@@ -273,9 +273,9 @@ function setupNav() {
   document.addEventListener('click', e => { if (!e.target.closest('.nav__item')) closeAll(); });
 
   $('#mobile-list').innerHTML = items.map((m, i) => m.sub
-    ? `<li class="mnav__grp"><button type="button" class="mnav__top mnav__btn" aria-expanded="false" aria-controls="msub-${i}"><span>${esc(m.t)}</span>${CARET}</button><ul id="msub-${i}" hidden><li><a href="${m.h}" class="mnav__all">Tümünü gör</a></li>${m.sub.map(x => `<li><a href="${x[1]}">${esc(x[0])}${x[3] ? proTag : ''}<small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
+    ? `<li class="mnav__grp"><button type="button" class="mnav__top mnav__btn" aria-expanded="false" aria-controls="msub-${i}"><span>${esc(m.t)}</span>${CARET}</button><ul id="msub-${i}" hidden><li><a href="${m.h}" class="mnav__all">Tümünü gör</a></li>${m.sub.map(x => `<li><a href="${x[1]}"><span>${esc(x[0])}</span><span class="pro-col">${x[3] ? proTag : ''}</span><small>${esc(subMeta(x))}</small></a></li>`).join('')}</ul></li>`
     : `<li class="mnav__grp"><a class="mnav__top" href="${m.h}">${esc(m.t)}</a></li>`).join('') +
-    `<li class="mnav__grp"><a class="mnav__top" href="#/dijital">Kinetics Dijital <small>Yakında</small></a></li><li class="mnav__grp"><a class="mnav__top" href="#/egitimler">Eğitimler</a></li><li class="mnav__grp"><a class="mnav__top" href="#/sepet">Sepetim</a></li>`;
+    `<li class="mnav__grp"><a class="mnav__top" href="#/dijital">Kinetics Dijital <small>Yakında</small></a></li><li class="mnav__grp"><a class="mnav__top" href="#/egitimler">Eğitimler</a></li><li class="mnav__grp"><a class="mnav__top" href="#/hakkinda">Kinetics Hakkında</a></li><li class="mnav__grp"><a class="mnav__top" href="#/sepet">Sepetim</a></li>`;
   $('#mobile-list').addEventListener('click', e => {
     const b = e.target.closest('.mnav__btn'); if (!b) return;
     const open = b.getAttribute('aria-expanded') !== 'true';
@@ -853,6 +853,27 @@ function mountDigital() {
     $('#dg-msg').textContent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Kaydın alındı. Kinetics Dijital açıldığında e-posta göndereceğiz.' : 'Geçerli bir e-posta adresi girin.';
   });
 }
+/* kinetics hakkında: kineticsbeauty.com/about-us içeriği ve düzeni */
+function pageAbout() {
+  const steps = [['Renk laboratuvarı', 'Podyumdaki trendler tırnağa uygun tonlara çevrilir. Her ton küçük ayarlarla kusursuz olana kadar rafine edilir.'], ['Formül', 'Her yeni formül şu soruyla başlar: bunu nasıl daha güvenli yapabiliriz? Formüller en güvenli hammaddelerle kurulur.'], ['Güvenlik', 'HEMA, TPO\'dan yıllar önce çıkarıldı. Her formül daha parlaklık, daha güçlü tutunma ve daha düşük ısı için sürekli geliştirilir.'], ['Koleksiyon', 'Yılda dört sezonluk koleksiyon çıkar. Her ton hem Shield kalıcı hem SolarGel günlük ojede aynı numarayla gelir.']];
+  return `${crumbs([null, 'Kinetics Hakkında'])}
+  <section class="abt-hero"><div class="abt-hero__img">${img('shore/veil.jpg', 'Kinetics modeli şeffaf tül arkasında, nude tırnaklar', '', true, 1000)}</div>
+    <div class="abt-hero__txt"><h1>Kinetics. Modern tırnak markası.</h1><p>Güzel tasarım. Güvenli formüller. Riga'daki laboratuvarımızda geliştirildi.</p></div></section>
+  <section class="abt-sec wrap abt-sec--text"><h2>Önce güvenli formül</h2><p class="abt-big">En büyük zorluğumuz ve gururumuz, dünyanın en güvenli tırnak formüllerinden bazılarını geliştirmek.</p>
+    <p>Ürünlerimizi mevcut en güvenli hammaddelerle üretiyoruz. HEMA'yı moda olmadan çok önce tüm ürünlerimizden çıkaran ilk markalardan biriyiz. TPO'yu da yasal bir zorunluluk gelmeden çıkardık. Yeni bir formüle başlarken kendimize tek soru soruyoruz: bunu nasıl daha güvenli yapabiliriz?</p></section>
+  <section class="abt-split wrap"><div class="abt-split__img">${img('shore/steel.jpg', 'Metal yüzeyde Kinetics SolarGel ve Shield oje şişeleri', '', false, 900)}</div>
+    <div class="abt-split__txt"><h2>Yenilik laboratuvarımızda başlıyor</h2><p>Riga'daki laboratuvarımızın kalbi, 17 kimyagerden oluşan güçlü bir Ar-Ge ekibi. 15 yılı aşkın deneyimle her yıl 500'den fazla formül geliştiriyorlar ve tek bir hedefleri var: her yeni formülü bir öncekinden daha iyi yapmak.</p><p>Daha iyi parlaklık, daha güçlü tutunma, daha düşük ısı ve daha güvenli formüller için bitmeyen bir arayış.</p>
+    <ul class="abt-facts"><li><strong>17</strong><span>kimyager Ar-Ge ekibinde</span></li><li><strong>15+</strong><span>yıl deneyim</span></li><li><strong>500+</strong><span>formül her yıl</span></li></ul></div></section>
+  <section class="abt-split abt-split--rev wrap"><div class="abt-split__img">${img('shore/face.jpg', 'Kinetics Shore koleksiyonu, siyah zeminde nude tırnaklı model', '', false, 900)}</div>
+    <div class="abt-split__txt"><h2>Modadan ilham alan renkler</h2><p>Yılda dört sezonluk koleksiyon çıkarıyoruz ve moda renklerini tırnak dünyasına taşıyoruz. En yeni podyum trendlerini tırnağa uygun tonlara çevirmekte uzmanız.</p><p>Her ton kendi renk laboratuvarımızda üretilir ve kusursuz olana kadar sayısız küçük ayarla rafine edilir. Her tonun kendi karakteri ve hikâyesi var: modanın bir anı, renkte yakalanmış.</p><a class="link" href="#/koleksiyonlar">Koleksiyonları gör</a></div></section>
+  <section class="abt-split wrap"><div class="abt-split__img">${img('shore/water.jpg', 'Kinetics modeli ışıklı yüzeyde oje şişesi tutuyor', '', false, 900)}</div>
+    <div class="abt-split__txt"><h2>Modern tırnaklar</h2><p>Sade, minimal bir tırnak estetiğine inanıyoruz. Ürünlerimiz dünyadaki tırnak uzmanlarına jel in bottle uygulamalarından sade manikürlere kadar modern teknikler kullanma ilhamı veriyor.</p><p>Kinetics ürünlerinin Dua Lipa, Naomi Campbell ve Bobby Brown gibi moda ikonları tarafından kullanılmasından büyük gurur duyuyoruz.</p></div></section>
+  <section class="abt-split abt-split--rev wrap"><div class="abt-split__img">${img('m/cat-gunluk.webp', 'Beyaz zeminde SolarGel günlük oje şişeleri', '', false, 800)}</div>
+    <div class="abt-split__txt"><h2>Minimal tasarım</h2><p>Tasarımımız sade, zamansız ve modern. İyi tasarımın kısa vadeli trendleri izlemediğine inanıyoruz ve yıllarca dayanacak ambalajlar üretiyoruz.</p><p>SolarGel şişesi ve Parfümlü Losyon, minimal tasarım hikâyemizi anlatan iki Kinetics ikonu.</p><a class="link" href="#/kategori/solargel-gunluk-oje">SolarGel'i incele</a></div></section>
+  <section class="abt-proc"><div class="wrap"><h2>Bir tonun yolculuğu</h2><ol>${steps.map(x => `<li><h3>${x[0]}</h3><p>${x[1]}</p></li>`).join('')}</ol></div></section>
+  <section class="abt-mission"><div class="wrap"><p class="abt-mission__k">Misyonumuz</p><p class="abt-mission__t">Kinetics'in misyonu, modern tırnak ürünlerini dünyanın her yerindeki tırnak sevenlerle buluşturmak.</p>
+    <div class="abt-cta"><a class="btn" href="#/urunler">Ürünleri keşfet</a><a class="btn btn--ghost" href="#/egitimler">Eğitimlere göz at</a></div></div></section>`;
+}
 function pageEducation() {
   return `${crumbs([null, 'Eğitimler'])}
   <div class="wrap edu-hero">
@@ -1065,6 +1086,7 @@ function renderRoute(scroll = true) {
     case 'firsat-reyonu': html = pageDeals(); mount = mountDeals; title = 'Fırsat Reyonu | Kinetics'; break;
     case 'kampanyalar': html = pageCampaigns(); title = 'Kampanyalar | Kinetics'; break;
     case 'dijital': html = pageDigital(); mount = mountDigital; title = 'Kinetics Dijital | Kinetics'; break;
+    case 'hakkinda': html = pageAbout(); title = 'Kinetics Hakkında | Kinetics'; break;
     case 'egitimler': html = pageEducation(); mount = () => mountEducation(anchor); title = 'Eğitimler | Kinetics'; break;
     case 'ara': html = pageSearch(seg.slice(1).join('/')); title = 'Arama | Kinetics'; break;
     case 'sepet': html = pageCart(); mount = () => $('#cart-back')?.addEventListener('click', goBackFromCart); title = 'Sepet | Kinetics'; break;

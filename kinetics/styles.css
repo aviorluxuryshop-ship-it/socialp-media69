@@ -924,3 +924,34 @@ body:has(.addbar.show) #asst { bottom: calc(96px + env(safe-area-inset-bottom, 0
 .deals-art { display: grid; place-items: center; background: linear-gradient(135deg, #b3141a 0%, #5c0b0e 100%); color: #fff; position: relative; overflow: hidden; }
 .deals-art__pct { font-size: clamp(9rem, 26vw, 22rem); font-weight: 200; line-height: .8; opacity: .18; }
 .deals-art__txt { position: absolute; font-size: clamp(1.3rem, 3vw, 2.2rem); font-weight: 300; letter-spacing: .3em; text-transform: uppercase; text-align: center; padding: 0 16px; }
+
+/* v18: PRO etiketi sütunu, Kinetics Hakkında */
+.nav__sub a { align-items: center; gap: 0; } .nav__sub a > span:first-child { flex: 1; }
+.pro-col { flex: 0 0 52px; display: flex; justify-content: flex-start; } .pro-col .pro { margin-left: 0; }
+.nav__sub a small { flex: 0 0 auto; min-width: 56px; text-align: right; }
+.mnav__grp ul a { display: flex; align-items: center; gap: 0; } .mnav__grp ul a > span:first-child { flex: 1; }
+.abt-hero { display: grid; grid-template-columns: 1fr 1fr; background: #000; color: #fff; min-height: clamp(360px, 62vh, 640px); }
+.abt-hero__img { display: flex; justify-content: center; overflow: hidden; } .abt-hero__img img { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.abt-hero__txt { display: flex; flex-direction: column; justify-content: center; padding: clamp(24px, 5vw, 72px); }
+.abt-hero h1 { margin: 0; font-size: clamp(2rem, 4.6vw, 3.6rem); font-weight: 300; line-height: 1.1; letter-spacing: -.01em; }
+.abt-hero p { margin: 18px 0 0; color: #d9d6d1; max-width: 40ch; }
+.abt-sec--text { max-width: 820px; padding-block: clamp(48px, 8vw, 104px) 24px; }
+.abt-sec h2, .abt-split h2, .abt-proc h2 { margin: 0 0 18px; font-weight: 300; font-size: clamp(1.4rem, 2.6vw, 2rem); letter-spacing: -.01em; }
+.abt-big { font-size: clamp(1.3rem, 2.6vw, 1.9rem); font-weight: 300; line-height: 1.35; margin: 0 0 20px; }
+.abt-sec p, .abt-split p { color: var(--stone); max-width: 62ch; }
+.abt-split { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 5vw, 80px); align-items: center; padding-block: clamp(32px, 5vw, 64px); }
+.abt-split--rev .abt-split__img { order: 2; }
+.abt-split__img { background: #f4f3f1; display: flex; justify-content: center; } .abt-split__img img { width: 100%; height: auto; max-height: 640px; object-fit: contain; }
+.abt-facts { display: flex; gap: clamp(20px, 4vw, 48px); list-style: none; padding: 0; margin: 28px 0 0; }
+.abt-facts strong { display: block; font-size: 2.2rem; font-weight: 300; line-height: 1; } .abt-facts span { font-size: var(--fs-sm); color: var(--stone); }
+.abt-proc { background: #f4f3f1; padding-block: clamp(48px, 7vw, 96px); margin-top: clamp(24px, 4vw, 56px); }
+.abt-proc ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; list-style: none; padding: 0; margin: 32px 0 0; counter-reset: s; }
+.abt-proc li { border-top: 1px solid #1a1a1a; padding-top: 16px; counter-increment: s; } .abt-proc li::before { content: counter(s); display: block; font-size: var(--fs-sm); color: var(--stone); margin-bottom: 8px; }
+.abt-proc h3 { margin: 0 0 8px; font-size: var(--fs-lg); font-weight: 500; } .abt-proc p { margin: 0; color: var(--stone); font-size: var(--fs-sm); }
+.abt-mission { padding-block: clamp(56px, 9vw, 120px); text-align: center; } .abt-mission__k { margin: 0; color: var(--stone); letter-spacing: .16em; text-transform: uppercase; font-size: var(--fs-sm); }
+.abt-mission__t { margin: 16px auto 0; max-width: 24ch; font-size: clamp(1.6rem, 4vw, 2.8rem); font-weight: 300; line-height: 1.2; }
+.abt-cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+@media (max-width: 860px) { .abt-hero { grid-template-columns: 1fr; } .abt-hero__img { max-height: 420px; } .abt-hero__img img { width: auto; } .abt-split { grid-template-columns: 1fr; } .abt-split--rev .abt-split__img { order: 0; } .abt-proc ol { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .abt-proc ol { grid-template-columns: 1fr; } .abt-facts { gap: 16px; } .abt-facts strong { font-size: 1.8rem; } }
+.mnav__grp ul small { flex: 0 0 auto; min-width: 64px; text-align: right; }
+.nav__sub { min-width: 320px; } .nav__sub a > span:first-child { white-space: nowrap; }
