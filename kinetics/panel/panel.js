@@ -139,11 +139,12 @@ function orderNo(ch) {
 let CATS = {};
 let db = null;
 
+const DEMO_SALES = false;
 function generate(products) {
   R = rngFrom(20261201);
   const now = Date.now();
   const today = startOfDay(now);
-  const D = { v: 4, anchor: dayKey(now), seq: { o: 1, c: 1, k: 1001, m: 1, man: 0 }, siteSeen: [], products: [], customers: [], orders: [], caris: [], moves: [], stockMoves: [], syncs: [], intg: {} };
+  const D = { v: 5, anchor: dayKey(now), seq: { o: 1, c: 1, k: 1001, m: 1, man: 0 }, siteSeen: [], products: [], customers: [], orders: [], caris: [], moves: [], stockMoves: [], syncs: [], intg: {} };
 
   /* Ürünler ve stok */
   for (const p of products) {
@@ -153,6 +154,13 @@ function generate(products) {
     if (p.qty != null) stock = p.inStock ? p.qty : 0;
     else if (p.inStock) { const roll = R(); stock = roll < .08 ? rint(1, min - 1) : rint(min + 2, big ? 40 : 220); }
     D.products.push({ id: p.id, slug: p.slug, sku: p.sku || 'KN-' + p.id, name: p.name, cat: p.cat, price: p.price, reg: p.reg, img: p.img, hidden: !!p.hidden, stock, min });
+  }
+
+  /* Örnek satış yok: müşteri, sipariş, cari ve hareketler gerçek kullanımla oluşur (demo üretimi için DEMO_SALES = true) */
+  if (!DEMO_SALES) {
+    for (const c of MP_KEYS) D.intg[c] = { on: true, orders: true, stock: true, price: c !== 'amz', lastSync: now };
+    R = Math.random;
+    return D;
   }
 
   /* Müşteriler */
@@ -1883,9 +1891,9 @@ function pageSettings() {
           <div class="field"><label for="set-car">Web siparişleri için varsayılan kargo firması</label><select class="select" id="set-car">${CARRIERS.map(c => `<option${c === car ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
           <p class="cell-sub">Web sitesinde 3.000 ₺ ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde 89,90 ₺ kargo ücreti alınır.</p>
         </div></section>
-        <section class="card"><div class="card__h"><h2>Demo verisi</h2></div><div class="card__b form">
-          <p>Paneldeki siparişler, müşteriler ve cari hareketler örnek veridir. Sıfırlarsanız eklediğiniz ürünler, manuel siparişler ve siteden gelen siparişler dahil tüm değişiklikler silinir; web sitesi de ilk haline döner.</p>
-          <div id="reset-box"><button class="btn btn--danger" id="reset-1">Demo verisini sıfırla</button></div>
+        <section class="card"><div class="card__h"><h2>Verileri sıfırla</h2></div><div class="card__b form">
+          <p>Panel, örnek satış verisi olmadan açılır. Sıfırlarsanız eklediğiniz ürünler, manuel siparişler ve siteden gelen siparişler dahil tüm değişiklikler silinir; web sitesi de ilk haline döner.</p>
+          <div id="reset-box"><button class="btn btn--danger" id="reset-1">Verileri sıfırla</button></div>
         </div></section>
         <section class="card"><div class="card__h"><h2>Hesap</h2></div><div class="card__b"><dl class="dl"><dt>Firma</dt><dd>Kinetics Türkiye</dd><dt>Kullanıcı</dt><dd>Yönetici</dd><dt>Bağlı kanallar</dt><dd>${MP_KEYS.filter(c => db.intg[c].on).map(c => CH[c].name).join(', ') || 'Yok'}</dd></dl></div></section>
       </div>`,
@@ -1902,7 +1910,7 @@ function pageSettings() {
           db = generate(SRC_PRODUCTS);
           save(); publishCatalog();
           Object.values(F).forEach(x => { if (x.sel) x.sel.clear(); if ('page' in x) x.page = 1; });
-          toast('Demo verisi sıfırlandı');
+          toast('Veriler sıfırlandı');
           location.hash = '#/';
           render();
         });
@@ -2461,7 +2469,7 @@ async function boot() {
     return;
   }
   const saved = store.get('kp_db', null);
-  if (saved && saved.v === 4 && Array.isArray(saved.orders)) { db = saved; shiftDates(db); restoreAdded(); normalizeDb(); }
+  if (saved && saved.v === 5 && Array.isArray(saved.orders)) { db = saved; shiftDates(db); restoreAdded(); normalizeDb(); }
   else db = generate(SRC_PRODUCTS);
   importSiteOrders();
   save(); publishCatalog();
